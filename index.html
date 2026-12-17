@@ -112,12 +112,13 @@ input[type=range]{width:100%;touch-action:pan-x}
  #qc-shot-preview{display:block;max-height:60dvh;max-width:100%;width:auto;object-fit:contain;margin:auto;border-radius:8px;touch-action:auto}
  @media(orientation:landscape) and (max-height:360px){#qc-shot .panel{gap:5px}#qc-shot-preview{max-height:50dvh}#qc-shot button{padding:7px}}
  
- #qc-skin{border:1px solid #47596e;border-radius:10px;padding:10px;text-align:left}
- #qc-skin summary{cursor:pointer}
+ #qc-skin,#qc-pack{border:1px solid #47596e;border-radius:10px;padding:10px;text-align:left}
+ #qc-skin summary,#qc-pack summary{cursor:pointer}
  .qc-skin-pane,#qc-armor-rack{display:flex;gap:10px;align-items:center;text-align:left}
- .qc-skin-pane{margin-top:8px}
- .qc-skin-pane button{display:block;font-size:12px;padding:6px 9px;margin:3px 0}
- #qc-skin-status{min-height:1em;color:#ecdb9b}
+ .qc-skin-pane,#qc-pack[open] #qc-pack-help{margin-top:8px}
+ .qc-skin-pane button,#qc-pack button{display:block;font-size:12px;padding:6px 9px;margin:3px 0}
+ #qc-skin-status,#qc-pack-status{min-height:1em;color:#ecdb9b}
+ #qc-pack button:disabled{opacity:.55;cursor:default}
  #qc-skin-preview,#qc-armor-avatar{width:60px;height:90px;image-rendering:pixelated;border-radius:8px;background:#222c3f}
  #qc-armor-rack{background:#222c3f;border-radius:9px;padding:6px 8px}
  #qc-armor-avatar{width:48px;height:72px;flex:0 0 48px}
