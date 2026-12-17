@@ -1,9 +1,11 @@
-[![Version](https://img.shields.io/badge/version-1.1.0-green.svg)](https://github.com/jerseydrush/qubecraft)
+[![Version](https://img.shields.io/badge/version-1.2.0-green.svg)](https://github.com/jerseydrush/qubecraft)
 [![License](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
 
 # Qubecraft
 
-[English](#english) | [Українська](#українська) | [Русский](#русский)
+Qubecraft is an independent fan project. It is not owned by, affiliated with, or endorsed by Mojang or Microsoft. Minecraft and associated marks belong to their respective owners.
+
+[English](#english) | [Українська](#українська) | [Русский](#русский) | [Español](#español)
 
 ---
 
@@ -13,7 +15,7 @@
 
 ### Features
 - **Game Modes**: Survival (health, hunger, tools, crafting, furnace recipes, item drops, respawn), Creative (flight and full item catalogue), and Spectator (noclip).
-- **Worlds**: 96×96×48 worlds, normal terrain, cave-free flat worlds, and single-biome worlds. Biomes include plains, desert, winter, ocean, jungle, and swamp.
+- **Worlds**: 128×128×64 for new worlds, normal terrain, cave-free flat worlds, and single-biome worlds. Biomes include plains, desert, winter, ocean, jungle, and swamp.
 - **Jungle**: Tropical logs, planks, doors, fences, gates, saplings, bamboo, vines, and pandas.
 - **Mobs**: Passive animals and hostile zombies, skeletons, and creepers; surface hostiles can spawn at night.
 - **Blocks & Items**: Tools, food, ores, TNT, plants, doors, fences, and other building blocks. Raw meat restores less hunger than cooked meat.
@@ -21,8 +23,18 @@
 - **Game Rules**: `/gamerule keepInventory true|false`, `/gamerule randomTickSpeed 0-5`, `/gamerule doDaylightCycle true|false`, and `/gamerule doWeatherCycle true|false`. Rules can also be configured when creating a world.
 - **Chat & Commands**: `/time set day|night`, `/weather clear|rain|thunder`, `/gamemode`, `/give`, `/seed`, plus the `F3` debug overlay.
 - **Local Save / Load**: Export and import worlds as JSON files.
-- **Languages**: English, Українська, Русский.
+- **Languages**: English, Українська, Русский, Español.
 
+
+### 1.2.0: Caves and dimensions
+- **Controls:** Set FOV and desktop hotkeys in Options. Press `U` to toggle pointer capture without pausing (rebindable). On touch screens, adjust the joystick and action buttons separately. The pause button stays clear in landscape.
+- **New worlds:** 128×128×64 terrain, rocky Mountains with higher snow cover, and ordinary, mossy, dripstone, icy, sulfur and dark caves. Some new caves contain small springs. Existing saves keep their original generator and size; export a JSON backup before updating.
+- **Survival progression:** Mix water with lava to make obsidian or cobblestone. Light an obsidian portal to reach the Nether. Craft Eyes of Ender from pearls and blaze powder, then use them in the underground End portal. Visit a dark cave and use the note-block puzzle to reach Sift.
+- **Finding the vaults:** In a new non-flat world, use `/locate end` or `/locate sift` for coordinates. In a Sift vault, play the left, middle and right note blocks in order before the timer expires. After defeating the dragon, the exit opens; place four End Crystals around the exit to summon it again.
+- **Audio and light:** New biome ambience, optional sound captions, an original synthesized menu tune, note blocks, a jukebox with original generated records, and hanging or standing lanterns.
+- **Tools and building:** Six tool materials from wood to netherite. Fish with a rod and reel in when the float dips. Craft bowls, mushroom stew and fish soup, or choose a bed color by matching its wool. Water and lava are animated. Winter grass looks snowy even before snow layers accumulate. Clear and tinted panes connect, and items use custom pixel-art icons.
+- **More to explore:** Taiga has spruce, foxes, wild berries, mushrooms and podzol. Rabbits have several coats. Look for amethyst geodes underground and ancient debris and gold in the Nether.
+- **Languages:** English, Ukrainian, Russian and Spanish.
 
 ### 1.1.0 - World transitions
 - Bamboo grows from the ground; unsupported bamboo is cleaned up on world load.
@@ -65,7 +77,7 @@ JavaScript syntax and automated game-logic tests were run using Node.js and the 
 
 ### Особливості
 - **Режими гри**: Виживання (здоровʼя, голод, інструменти, крафт, рецепти печі, випадіння предметів), Креатив (політ і повний каталог предметів) та Спектатор.
-- **Світи**: Розмір 96×96×48, звичайний рельєф, плаский світ або світ з одним біомом. Є рівнини, пустелі, зимові біоми, океани, джунглі та болота.
+- **Світи**: Нові світи 128×128×64, звичайний рельєф, плаский світ або світ з одним біомом. Є рівнини, пустелі, зимові біоми, океани, джунглі та болота.
 - **Джунглі**: Тропічна деревина, дошки, двері, паркани, хвіртки, саджанці, бамбук, ліани та панди.
 - **Моби**: Мирні тварини та ворожі зомбі, скелети й кріпери; ворожі моби можуть зʼявлятися на поверхні вночі.
 - **Блоки та предмети**: Інструменти, їжа, руди, TNT, рослини, двері, паркани та будівельні блоки. Сира їжа відновлює менше ситості, ніж приготована.
@@ -73,8 +85,13 @@ JavaScript syntax and automated game-logic tests were run using Node.js and the 
 - **Правила гри**: `/gamerule keepInventory true|false`, `/gamerule randomTickSpeed 0-5`, `/gamerule doDaylightCycle true|false`, `/gamerule doWeatherCycle true|false`. Правила можна налаштувати під час створення світу.
 - **Команди**: `/time`, `/weather`, `/gamemode`, `/give`, `/seed`, а також меню налагодження `F3`.
 - **Збереження**: Експорт та імпорт світів у JSON.
-- **Мови**: English, Українська, Русский.
+- **Мови**: English, Українська, Русский, Español.
 
+
+### 1.2.0: Печери та виміри
+- У налаштуваннях можна змінити поле зору, клавіші на ПК та розташування мобільних кнопок.
+- Нові світи мають розмір 128×128×64, гори зі снігом на висоті та кілька видів печер. Старі світи зберігають свій генератор і розмір.
+- Додано Нижній світ, Край і Сіфт, нових мобів і босів, досвід, музичні блоки, платівки, ліхтарі та іспанський переклад. Є тайга, аметистові жеоди, риболовля, кольорові ліжка, субтитри звуків і анімовані вода та лава.
 
 ### 1.1.0 - Переходи між біомами
 - Бамбук росте із землі. Небо, туман і опади змінюються плавніше. М’якші межі рельєфу діють у нових світах.
@@ -105,11 +122,13 @@ JavaScript syntax and automated game-logic tests were run using Node.js and the 
 
 ## Русский
 
+Qubecraft — независимый фанатский проект. Игра не принадлежит Mojang или Microsoft, не связана с ними и не одобрена ими.
+
 **Qubecraft** — лёгкая 3D-воксельная песочница на Three.js для **Telegram Mini Apps** и браузеров.
 
 ### Особенности
 - **Режимы игры**: Выживание (здоровье, голод, инструменты, крафт, рецепты печи, выпадение предметов), Креатив (полёт и полный каталог предметов) и Спектатор.
-- **Миры**: Размер 96×96×48, обычная генерация, плоский мир или мир из одного выбранного биома. Добавлены джунгли и болота наряду с равнинами, пустынями, зимними биомами и океаном.
+- **Миры**: Новые миры 128×128×64, обычная генерация, плоский мир или мир из одного выбранного биома. Добавлены джунгли и болота наряду с равнинами, пустынями, зимними биомами и океаном.
 - **Джунгли**: Тропические брёвна, доски, двери, заборы, калитки, саженцы, бамбук, лианы и панды.
 - **Мобы**: Мирные животные и враждебные зомби, скелеты и криперы; враждебные мобы могут появляться на поверхности ночью.
 - **Блоки и предметы**: Инструменты, еда, руды, TNT, растения, двери, заборы и строительные блоки. Сырая еда восстанавливает меньше сытости, чем приготовленная.
@@ -117,8 +136,20 @@ JavaScript syntax and automated game-logic tests were run using Node.js and the 
 - **Правила игры**: `/gamerule keepInventory true|false`, `/gamerule randomTickSpeed 0-5`, `/gamerule doDaylightCycle true|false`, `/gamerule doWeatherCycle true|false`. Правила также настраиваются при создании мира.
 - **Команды**: `/time`, `/weather`, `/gamemode`, `/give`, `/seed`, а также меню отладки `F3`.
 - **Сохранение**: Экспорт и импорт миров в JSON-файл.
-- **Языки**: English, Українська, Русский.
+- **Языки**: English, Українська, Русский, Español.
 
+
+### 1.2.0: Пещеры и измерения
+- В настройках можно изменить FOV и клавиши на ПК. На телефоне джойстик и кнопки действий настраиваются отдельно, а в горизонтальном режиме не перекрывают паузу.
+- Новые миры имеют размер 128×128×64. Добавлены горы, где снег гуще на высоте, редкие подземные источники и моховые, сталактитовые, ледяные, серные и тёмные пещеры. Старые миры сохраняют прежний размер и генератор.
+- Вода и лава образуют булыжник или обсидиан. Обсидиановая рама ведёт в Незер, жемчуг и порошок ифритов нужны для ока Эндера, а подземная рама с глазами открывает Край.
+- В тёмной пещере есть варден и музыкальная загадка для входа в Сифт. Добавлены нотные блоки, проигрыватель, пластинки с оригинальными мелодиями, фонари и новые звуки окружения.
+- Добавлены тайга с елями, подзолом, лисами, ягодами и грибами, кролики разных окрасов и жеоды аметиста. В новых обычных мирах деревья не укореняются в песке, а границы биомов переходят мягче.
+- Есть инструменты из дерева, камня, железа, золота, алмазов и незерита. Древние обломки и золото можно найти под землёй в Незере. Удочку подсекай, когда поплавок дёрнется. Из мисок получаются грибное рагу и рыбный суп, а кровати окрашиваются по шерсти.
+- День, ночь и осадки сменяются плавнее; вода и лава анимированы. В меню играет оригинальная мелодия, субтитры звуков включаются в настройках. На ПК `U` переключает захват курсора без паузы.
+- Зимняя трава выглядит заснеженной даже без слоя снега. Обычные и цветные стёкла и панели соединяются, а предметы используют пиксельные значки.
+- В новом неплоском мире `/locate end` и `/locate sift` покажут координаты подземных залов. Портал в Сифт открывается быстрым нажатием нотных блоков слева направо. После победы над драконом откроется выход; поставить четыре кристалла вокруг него можно для повторного призыва.
+- Добавлен испанский перевод. Перед обновлением можно экспортировать мир в JSON.
 
 ### 1.1.0 - Переходы между биомами
 - Бамбук растёт из земли. Небо, туман и осадки меняются плавнее. Плавные границы рельефа действуют в новых мирах.
@@ -154,3 +185,14 @@ JavaScript syntax and automated game-logic tests were run using Node.js and the 
 ### Проверка
 Проверка синтаксиса JavaScript и автоматические проверки игровой логики выполнялись через Node.js с настоящей библиотекой Three.js и имитацией DOM/рендера. Визуальное отображение WebGL, управление жестами, воспроизведение звуков и работу Telegram Mini App на реальных устройствах ещё необходимо проверить.
 
+---
+
+## Español
+
+Qubecraft es un juego independiente de construcción y supervivencia en vóxeles, disponible en navegador y como miniaplicación de Telegram. No es un producto de Mojang ni de Microsoft y no está afiliado a ellas.
+
+### Versión 1.2.0
+- Ajustes de campo de visión, teclas personalizables y posición de los controles táctiles.
+- Nuevos mundos de 128×128×64, montañas nevadas y cuevas con biomas distintos. Las partidas anteriores conservan su tamaño y su generación.
+- Viaja al Nether, al End y a Sift. Hay nuevos jefes, experiencia, bloques musicales, discos, faroles y subtítulos de sonido. Explora la taiga y las geodas, pesca, fabrica herramientas y camas de colores, y mira la animación del agua y la lava.
+- Abre `index.html` en el navegador. Exporta tu partida en JSON si quieres guardar una copia antes de actualizar.
