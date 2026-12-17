@@ -1634,11 +1634,12 @@ function qcPaintTool(ctx,id,size=32){
  ctx.restore();
 }
 
-const QC_CHARCOAL=375,QC_BUCKET=376,QC_WATER_BUCKET=377,QC_LAVA_BUCKET=378;
+const QC_CHARCOAL=375,QC_BUCKET=376,QC_WATER_BUCKET=377,QC_LAVA_BUCKET=378,QC_PEARL_BUCKET=499;
 for(const [id,icon,en,ru,uk,es] of [
  [QC_CHARCOAL,'🔥','Charcoal','Древесный уголь','Деревне вугілля','Carbón vegetal'],
  [QC_BUCKET,'🪣','Bucket','Ведро','Відро','Cubo'],
  [QC_WATER_BUCKET,'💧','Water Bucket','Ведро воды','Відро води','Cubo de agua'],
+ [QC_PEARL_BUCKET,'🫧','Pearlescent Water Bucket','Ведро перламутровой воды','Відро перламутрової води','Cubo de agua nacarada'],
  [QC_LAVA_BUCKET,'🌋','Lava Bucket','Ведро лавы','Відро лави','Cubo de lava']
 ]){
  ITEM_EMOJI[id]=icon;
@@ -2810,6 +2811,10 @@ function qcGenerateSift(){
   for(const [a,b] of [[-1,0],[0,1],[0,-1]])qcBuild(x+a,y,z+b,250);
   qcBuild(x,y,z,210);
  }
+ // Reserve the terrace and spring before planting, including two blocks for crowns.
+ const springDistance=(a,b)=>Math.hypot(a+8,(b-2)*.91);
+ const nearGate=(a,b)=>(Math.abs(a)<=6&&Math.abs(b)<=10)||
+  (Math.abs(a)<=7&&Math.abs(b-4)<=7)||springDistance(a,b)<=7.8;
  const blooms=[242,455,456,457];
  for(let x=3;x<N-4;x++)for(let z=3;z<N-4;z++){
   const k=x+N*z,b=qcDimensionBiome(x,z);
@@ -2817,7 +2822,7 @@ function qcGenerateSift(){
    if(!top||isWater(get(x,top,z))||get(x,top+1,z))continue;
    const roll=qcDimNumber(x,island?508:509,z);
    const space=[1,2,3,4,5,6,7].every(j=>!get(x,top+j,z));
-   if(roll>(b==='Turquoise Groves'?.936:.974)&&space)qcNativeTree(x,top+1,z,243,244,4+Math.floor(roll*92)%3);
+   if(roll>(b==='Turquoise Groves'?.936:.974)&&space&&!(island&&nearGate(x-c,z-c)))qcNativeTree(x,top+1,z,243,244,4+Math.floor(roll*92)%3);
    else if(roll>(island?.58:.52))qcBuild(x,top+1,z,blooms[Math.floor(roll*481)%blooms.length]);
   }
  }
@@ -2828,19 +2833,16 @@ function qcGenerateSift(){
   for(let h=0;h<=5;h++)qcBuild(c+a,24+h,z,0);
  }
  qcSiftRing(c,24,c-4,250,true);
- // Healing water sits one full block below the grass terrace, past its dry margin.
- for(let a=-11;a<=-5;a++)for(let b=-1;b<=5;b++){
-  const x=c+a,z=c+b,wall=a===-11||a===-5||b===-1||b===5;
-  qcBuild(x,21,z,250);qcBuild(x,22,z,wall?250:210);qcBuild(x,23,z,wall?209:0);
-  for(let h=0;h<=3;h++)qcBuild(x,24+h,z,0);
- }
- // Broad descending bridge to the lower red garden, so no leap across the void is required.
- qcPlatform(c+8,24,c+5,3,209);
- const floor=lower[(c+27)+N*(c+5)];
- const below=Math.max(5,floor+1);
- for(let k=-3;k<=24-below+3;k++)for(let j=-1;j<=1;j++){
-  const x=c+8+k,z=c+5+j,y=Math.max(below,24-Math.max(0,k));
-  qcBuild(x,y-1,z,250);for(let h=0;h<=3;h++)qcBuild(x,y+h,z,0);
+ // Keep a dry rim around the healing spring and taper it into the island.
+ for(let a=-13;a<=-5;a++)for(let b=-3;b<=7;b++){
+  const d=springDistance(a,b);
+  if(d>5)continue;
+  const x=c+a,z=c+b,top=upper[yf(x,z)],water=d<=2.65;
+  const bank=23+Math.round(((top||19)-23)*smooth(3.65,5,d));
+  const surface=water?22:bank;
+  for(let y=Math.min(top||19,21);y<surface;y++)qcBuild(x,y,z,250);
+  qcBuild(x,surface,z,water?210:209);
+  for(let y=surface+1;y<=Math.max(24,top+1);y++)qcBuild(x,y,z,0);
  }
 }
 
@@ -3419,6 +3421,7 @@ function build(cxi,czi,targetScene=scene,targetChunks=chunks,targetMats=mats){
    continue;
   }
   const shaped=SHAPED.has(id)||isLava(id);
+  const water=qcFlowableWater(id);
   const joined=qcJoinedChestId(id)?qcChestJoin(x,y,z,id):null;
   for(const bx of shaped?boxes(x,y,z,id):[[0,0,0,16,16,16]])for(const [n,l,cs] of FACES){
    const ax=x+n[0],ay=y+n[1],az=z+n[2];let o=get(ax,ay,az);if(o===81)o=9;
@@ -3430,10 +3433,11 @@ function build(cxi,czi,targetScene=scene,targetChunks=chunks,targetMats=mats){
     if(o&&!soft(o)&&!SHAPED.has(o)&&(n[1]<=0||bx[4]===16))continue;
    }
    if(isSnowLayer(id)&&n[1]===0&&isSnowLayer(o)&&snowDepth(o)>=snowDepth(id))continue;
-   if(qcOccludesVoxelFace(id,o,shaped))continue;
+   const shore=water&&o===id&&n[1]===0;
+   if(shore?waterHeight(ax,ay,az)>=waterHeight(x,y,z):qcOccludesVoxelFace(id,o,shaped))continue;
    if((id===9||id===210)&&o===56)continue;
    const sh=isLava(id)?(.88+.12*l):QC_PORTAL_BLOCKS.has(id)?1:l*(shaped?getLight(x,y,z):getLight(ax,ay,az)),g=geo[isLava(id)?2:(id===9||id===210)?1:id==56?3:torchLit?2:0];
-   const pts=cs.split(' ').map(q=>{const [a,b,c]=[...q].map(Number),px=bx[a?3:0]/16,py=bx[b?4:1]/16,pz=bx[c?5:2]/16;
+   const pts=cs.split(' ').map(q=>{const [a,b,c]=[...q].map(Number),px=bx[a?3:0]/16,py=water?(b?waterHeight(x,y,z):shore?waterHeight(ax,ay,az):0)/16:bx[b?4:1]/16,pz=bx[c?5:2]/16;
     return[x+px,y+py,z+pz,qcIsTorch(id)?(.42+.16*+q[3]):shaped?(n[0]?pz:px):+q[3],qcIsTorch(id)?(n[1]>0?.92:n[1]<0?.05:+q[4]):shaped?(n[1]?pz:py):+q[4]]});
    const tile=bx[6]??faceTile(id,x,y,z,n);
     quad(g,pts,tile,sh,false,generatorVersion>=3&&id===1&&n[1]>=0,id===9||id===210,qcCopperTint(id,x,y,z));
@@ -3487,7 +3491,7 @@ function refreshLava(){
  };
  const advance=({x,y,z,level})=>{
   if(isWater(get(x,y-1,z))){hardenLava(x,y-1,z,3);return}
-  if(spread(x,y-1,z,level))return;
+  if(spread(x,y-1,z,1))return;
   if(level<3)for(const [dx,dz] of horizontal)spread(x+dx,y,z+dz,level+1);
  };
  for(const k of lavaSources)advance({x:k%N,y:k/(N*N)|0,z:(k/N|0)%N,level:0});
@@ -3541,14 +3545,60 @@ function stepIceHeat(dt){
 /* Water flow physics */
 const waterQueue=[],fallQueue=[];let wl=new Map(),waterTimer=0,fallTimer=0,chokeT=0,cactusT=0;
 const qcFlowableWater=id=>id===9||id===210;
+function waterHeight(x,y,z){
+ const l=wl.get(idx(x,y,z));
+ return !l||isWater(get(x,y+1,z))?16:16-2*l;
+}
 const qcWaterMayFill=(x,y,z)=>inside(x,y,z)&&(get(x,y,z)===0||qcIsFire(get(x,y,z)))&&(typeof qcSiftWaterProtected!=="function"||!qcSiftWaterProtected(x,y,z));
+let waterDirty=false;
+// Trace only flowing cells, starting at their contacts with real sources.
+function reconnectWater(){
+ waterDirty=false;
+ const levels=new Map(),queue=[];
+ function feed(x,y,z,fluid,level){
+  if(get(x,y,z)!==fluid)return;
+  const k=idx(x,y,z);
+  if(!(wl.get(k)>0)||level>=(levels.get(k)??Infinity))return;
+  levels.set(k,level);queue.push([x,y,z,fluid,level]);
+ }
+ function grounded(x,y,z){
+  return !qcFlowableWater(get(x,y-1,z))&&!(y>1&&qcWaterMayFill(x,y-1,z));
+ }
+ for(const [k,l] of wl){
+  const fluid=data[k];
+  if(!qcFlowableWater(fluid)){wl.delete(k);continue}
+  if(!l)continue;
+  const x=k%N,y=k/(N*N)|0,z=(k/N|0)%N;
+  if(get(x,y+1,z)===fluid&&!wl.get(idx(x,y+1,z)))feed(x,y,z,fluid,1);
+  else for(const [a,b] of horizontal){
+   if(get(x+a,y,z+b)===fluid&&!wl.get(idx(x+a,y,z+b))&&grounded(x+a,y,z+b)){
+    feed(x,y,z,fluid,1);break;
+   }
+  }
+ }
+ for(let i=0;i<queue.length;i++){
+  const [x,y,z,fluid,l]=queue[i];
+  if(levels.get(idx(x,y,z))!==l)continue;
+  if(y>1)feed(x,y-1,z,fluid,1);
+  if(l<(fluid===210?4:6)&&grounded(x,y,z))
+   for(const [a,b] of horizontal)feed(x+a,y,z+b,fluid,l+1);
+ }
+ for(const [k,l] of wl){
+  if(!l||levels.get(k)===l)continue;
+  const x=k%N,y=k/(N*N)|0,z=(k/N|0)%N;
+  if(!levels.has(k)){setBlock(x,y,z,0,true);scheduleWater(x,y,z)}
+  else{wl.set(k,levels.get(k));markLavaMesh(x,z);waterQueue.push([x,y,z])}
+ }
+}
 function scheduleWater(x,y,z){
+ waterDirty=true;
  for(const [dx,dy,dz] of [[0,0,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,1,0]])
   if(qcFlowableWater(get(x+dx,y+dy,z+dz)))waterQueue.push([x+dx,y+dy,z+dz]);
 }
 function flow(x,y,z,l,fluid=9){setBlock(x,y,z,fluid,true);wl.set(idx(x,y,z),l);waterQueue.push([x,y,z])}
 function stepWater(dt){
  waterTimer+=dt;if(waterTimer<.22)return;waterTimer=0;
+ if(waterDirty)reconnectWater();
  for(const [x,y,z] of waterQueue.splice(0,24)){
   const fluid=get(x,y,z);if(!qcFlowableWater(fluid))continue;
   for(const [a,b,c] of [[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,-1,0]]){
@@ -5631,7 +5681,7 @@ function start(fresh,custom,customSeed,customMode,newConfig,newRules){
  else Object.keys(P.inv).slice(0,cfg.hbar).forEach((id,i)=>hotbar[i]=+id);
  if(gameMode==='creative')for(const id of hotbar)if(validItem(id)&&!(P.inv[id]>0))P.inv[id]=1;
  activeSlot=clamp(s?.activeSlot,0,cfg.hbar-1,0)|0;
- dirty=true;worldLoaded=true;qcEchoCooldown=0;qcMineVibration=0;qcClearFishing();waterQueue.length=0;fuses.forEach(f=>disposeMesh(f.m));fuses.length=0;
+ dirty=true;worldLoaded=true;qcEchoCooldown=0;qcMineVibration=0;qcClearFishing();waterQueue.length=0;waterDirty=true;fuses.forEach(f=>disposeMesh(f.m));fuses.length=0;
  drops.forEach(d=>disposeMesh(d.m,true));drops.length=0;falling.forEach(f=>disposeMesh(f.m));falling.length=0;
  shots.forEach(q=>disposeMesh(q.m,true));shots.length=0;particles.forEach(p=>{scene.remove(p.m);if(--p.m.material.userData.remaining===0)p.m.material.dispose()});particles.length=0;leafQueue.length=0;nightSpawnT=0;hgTimer=0;hurtFlash=0;snowTick=0;
  for(const d of Array.isArray(s?.drops)?s.drops.slice(0,1000):[])if(validItem(d.id)&&[d.x,d.y,d.z].every(Number.isFinite)&&d.x>=0&&d.x<N&&d.z>=0&&d.z<N&&d.y>=0&&d.y<H+80)spawnDrop(d.x,d.y-.3,d.z,d.id,0,0,0,0,clamp(Math.floor(d.count),1,100000,1),d.wear);
@@ -5807,7 +5857,7 @@ function setBlock(x,y,z,id,noWater){
  data[idx(x,y,z)]=edits[idx(x,y,z)]=id;dirty=true;
  const radius=(qcIsTorch(id)||qcIsTorch(was)||id===0)?5:qcJoinedChestId(id)||qcJoinedChestId(was)?3:1;
  for(let cx=Math.max(0,(x-radius)/C|0);cx<=Math.min(CHUNKS-1,(x+radius)/C|0);cx++)for(let cz=Math.max(0,(z-radius)/C|0);cz<=Math.min(CHUNKS-1,(z+radius)/C|0);cz++)dirtyChunks.add(cx+cz*CHUNKS);
- if(!qcFlowableWater(id))wl.delete(idx(x,y,z));
+ if(!noWater||!qcFlowableWater(id))wl.delete(k);
  if(id===78&&[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,1,0],[0,-1,0]].some(([a,b,c])=>isLava(get(x+a,y+b,z+c))))ignite(x,y,z,2.5);
  if(id===87)for(const [dx,dy,dz] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]])if(get(x+dx,y+dy,z+dz)===78)ignite(x+dx,y+dy,z+dz,2.5);
  if(!noWater){scheduleWater(x,y,z);fallQueue.push([x,y,z],[x,y+1,z])}
@@ -6166,7 +6216,7 @@ function openInv(craftTab,table,pos){
   ['Copper','Медь','Мідь',QC_COPPER_NAMES.map(x=>x[0])],
   ['Chests','Сундуки','Скрині',[450,451]],
   ['Music & lighting','Музыка и свет','Музика й освітлення',[220,221,222,224,QC_SOUL_TORCH,320,321,322,323]],
-  ['Tools & equipment','Инструменты и снаряжение','Інструменти й спорядження',[...QC_TOOL_BY_ID.keys(),37,79,92,93,65,66,67,68,...QC_GOLD_ARMOR,...qcNewArmor.flatMap(([ids])=>ids),QC_BUCKET,QC_WATER_BUCKET,QC_LAVA_BUCKET]],
+  ['Tools & equipment','Инструменты и снаряжение','Інструменти й спорядження',[...QC_TOOL_BY_ID.keys(),37,79,92,93,65,66,67,68,...QC_GOLD_ARMOR,...qcNewArmor.flatMap(([ids])=>ids),QC_BUCKET,QC_WATER_BUCKET,QC_PEARL_BUCKET,QC_LAVA_BUCKET]],
   ['Fishing','Рыбалка','Риболовля',[340,QC_SPYGLASS]],
   ['Food','Еда','Їжа',[QC_GOLD_APPLE,QC_ENCHANTED_APPLE,15,16,17,18,105,QC_ROTTEN_FLESH,341,342,344,345,346]],
   ['Terrain & ores','Природа и руды','Природа й руди',[1,2,3,23,5,64,55,56,83,106,11,24,25,26,88,9,87,52,...QC_CAVE_BLOCKS,229,235,...QC_DUNGEON_BRICKS,466]],
@@ -6310,7 +6360,7 @@ function qcBucketRay(){
   const x=Math.floor(origin.x+dir.x*t),y=Math.floor(origin.y+dir.y*t),z=Math.floor(origin.z+dir.z*t);
   if(!inside(x,y,z))continue;const k=idx(x,y,z);if(k===last)continue;last=k;
   const b=get(x,y,z);
-  if(b===9&&!(wl.get(k)>0)||b===LAVA_SOURCE)return [x,y,z,b];
+  if(qcFlowableWater(b)&&!(wl.get(k)>0)||b===LAVA_SOURCE)return [x,y,z,b];
  }
  // Some renderers consider the lowered lava source itself a solid ray target.
  if(h&&get(...h.c)===LAVA_SOURCE)return [...h.c,LAVA_SOURCE];
@@ -6327,17 +6377,18 @@ function qcExchangeBucket(from,to){
  dirty=true;sfx('plc');haptic();
 }
 function qcUseBucket(put,id){
- if(!put||![QC_BUCKET,QC_WATER_BUCKET,QC_LAVA_BUCKET].includes(id))return false;
+ if(!put||![QC_BUCKET,QC_WATER_BUCKET,QC_PEARL_BUCKET,QC_LAVA_BUCKET].includes(id))return false;
  if(id===QC_BUCKET){
   const b=qcBucketRay();if(!b)return true;
   const [x,y,z,block]=b;setBlock(x,y,z,0);
-  qcExchangeBucket(id,block===9?QC_WATER_BUCKET:QC_LAVA_BUCKET);return true;
+  qcExchangeBucket(id,block===9?QC_WATER_BUCKET:block===210?QC_PEARL_BUCKET:QC_LAVA_BUCKET);return true;
  }
  const p=ray()?.prev;if(!p||!inside(...p)||get(...p)!==0)return true;
- if(id===QC_WATER_BUCKET&&qcDimension()==='nether'){
+ const water=id===QC_WATER_BUCKET?9:id===QC_PEARL_BUCKET?210:0;
+ if(water&&qcDimension()==='nether'){
   qcExchangeBucket(id,QC_BUCKET);sfx('hiss');spawnParticles(p[0],p[1],p[2],'#dadada',5);return true;
  }
- if(id===QC_WATER_BUCKET){setBlock(...p,9);wl.set(idx(...p),0)}
+ if(water){setBlock(...p,water);wl.set(idx(...p),0)}
  else setBlock(...p,LAVA_SOURCE);
  qcExchangeBucket(id,QC_BUCKET);return true;
 }
