@@ -893,7 +893,7 @@ function qcTickCaptions(inMenu,now=performance.now()){
 }
 
 /* Procedural 16x16 texture atlas */
-const TILES=261;
+const TILES=263;
 const atlas=document.createElement('canvas');atlas.width=TILES*16;atlas.height=16;
 const cx=atlas.getContext('2d');
 const COL=['#62b044','#8a5f3c','#8a5f3c','#888c91','#b9894f','#f3e3ae','#a84c3a','#cdefff','#3575d6','#6b4a2b','#3d8a35','#303338',
@@ -1027,7 +1027,7 @@ COL.forEach((c,i)=>{for(let x=0;x<16;x++)for(let y=0;y<16;y++){
  if(i==12&&(y%4==1&&((x+(y>>2)*5)%9<3)))col='#3a3a3a';
  if(i==16&&((x+y)%4==0||x%5==0))col='#5c6066';
  if(i==17&&((x-5)**2+(y-5)**2<5||(x-11)**2+(y-11)**2<5))col='#222';
- if(i==18&&((x-5)**2+(y-6)**2<5||(x-10)**2+(y-10)**2<5))col='#d89c6a';
+
  if(i==20&&y>2&&y<13&&(x%3==0))col=x%6==0?'#c94a4a':'#4a8ac9';
  if(i==21&&y>5&&y<10)col='#eee';
  if(i==22&&(x%4==0||y%4==0))col='#5c3d22';
@@ -1155,6 +1155,24 @@ COL.forEach((c,i)=>{for(let x=0;x<16;x++)for(let y=0;y<16;y++){
  cx.fillStyle=col;cx.fillRect(i*16+x,y,1,1);
  cx.fillStyle=`rgba(${Math.random()<.5?'0,0,0':'255,255,255'},${Math.random()*(i==5?.05:.13)})`;cx.fillRect(i*16+x,y,1,1);
 }});
+// Each ore keeps the same stone grain, with independently placed mineral facets.
+const qcOreTiles=[
+ [18,['#68727e','#aebdc9','#dce5ea','#ffffff'],[[1,2],[8,1],[5,6],[11,8],[2,11],[8,12]]],
+ [19,['#985606','#e99d05','#ffdb13','#fff792'],[[3,1],[10,3],[1,7],[7,7],[5,12],[12,11]]],
+ [261,['#134692','#097adb','#27cff9','#acffff'],[[2,2],[7,4],[12,1],[1,9],[6,12],[11,9]]],
+ [262,['#882f20','#d14822','#ff772e','#ffb16a'],[[1,4],[5,1],[11,2],[8,7],[3,10],[11,12]]]
+];
+for(const [tile,palette,clusters] of qcOreTiles){
+ COL[tile]=COL[3];
+ cx.drawImage(atlas,3*16,0,16,16,tile*16,0,16,16);
+ clusters.forEach(([a,b],j)=>{
+  const mask=['.32.','3221','.110'];
+  mask.forEach((row,y)=>[...row].forEach((v,x)=>{
+   if(v==='.'||j%2&&x===3)return;
+   cx.fillStyle=palette[v];cx.fillRect(tile*16+a+x,b+y,1,1);
+  }));
+ });
+}
 const tex=new THREE.CanvasTexture(atlas);
 tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;
 
@@ -1164,7 +1182,7 @@ const T={1:[0,1,2],2:[2,2,2],3:[3,3,3],4:[4,4,4],5:[5,5,5],6:[6,6,6],7:[92,92,92
  29:[22,22,4],30:[16,94,16],34:[24,24,24],35:[25,25,25],
  36:[26,26,26],38:[27,27,27],39:[84,83,84],40:[30,30,30],41:[29,29,29],42:[31,31,31],
  43:[32,32,32],44:[33,33,33],45:[34,34,34],48:[35,4,4],49:[4,4,4],50:[16,16,16],52:[2,1,2],53:[4,4,4],54:[13,13,13],
- 55:[36,36,36],56:[37,37,37],58:[4,4,4],59:[13,13,13],60:[15,15,15],61:[38,38,38],62:[39,39,39],63:[76,77,77],64:[41,41,41],87:[25,25,25],88:[19,19,19],91:[31,31,31],99:[27,27,27]};
+ 55:[36,36,36],56:[37,37,37],58:[4,4,4],59:[13,13,13],60:[15,15,15],61:[38,38,38],62:[39,39,39],63:[76,77,77],64:[41,41,41],87:[25,25,25],88:[261,261,261],91:[31,31,31],99:[27,27,27]};
 for(const [l,a,b] of [['en','Snowy leaves','Gravel'],['uk','Засніжене листя','Гравій'],['ru','Заснеженная листва','Гравий']])if(I18N[l])Object.assign(I18N[l].items,{63:a,64:b});
 T[100]=[82,53,82];T[101]=[54,54,54];T[102]=[50,50,50];T[103]=[56,56,56];
 const EGG_DATA=[
@@ -1855,7 +1873,7 @@ function qcStepOrchard(dt){
 }
 
 for(const id of [469,470,471,472,473,474,475,476,477,478,479,489]){
- const tile=id===469?18:id===478?256:75;
+ const tile=id===469?262:id===478?256:75;
  T[id]=id===479?[247,248,247]:[tile,tile,tile];
 }
 const QC_SOUL_TORCH=583;
@@ -2075,7 +2093,13 @@ function qcDressCaves(heights){
     natural[idx(x,y,z-1)]===0||natural[idx(x,y,z+1)]===0||
     natural[idx(x,y-1,z)]===0||natural[idx(x,y+1,z)]===0;
    if(!adjacent)continue;
-   if(qcCaveRandom(x,y,z)<[0,.75,.76,.82,.83,.91][t])data[k]=tileByType[t];
+   const coat=qcCaveRandom(x,y,z);
+   if(t===3){
+    const patch=qcCaveRandom(x>>1,y>>1,z>>1);
+    if(patch<.14)data[k]=226;
+    else if(patch<.41)data[k]=56;
+    else if(coat<.82)data[k]=214;
+   }else if(coat<[0,.75,.76,.82,.83,.91][t])data[k]=tileByType[t];
   }
  }
 }
@@ -3209,6 +3233,14 @@ function generate(){
    else if(n<.066)data[idx(x,h+1,z)]=n<.047?255:158;
   }
   qcDressCaves(heights);qcBuildGeodes(heights);
+  // Small outcrops just below mountain summits, replacing only plain stone.
+  for(let x=2;x<N-2;x++)for(let z=2;z<N-2;z++){
+   const h=heights[x+N*z];
+   if(h<24||qcCaveRandom(x,413,z)>.026||getBiome(x,z)!=='Mountains')continue;
+   const y=h-Math.floor(qcCaveRandom(x,414,z)*5);
+   for(const [a,b,c] of [[0,0,0],[1,0,0],[0,-1,0],[0,0,1]])
+    if(get(x+a,y+b,z+c)===3)data[idx(x+a,y+b,z+c)]=226;
+  }
   if(generatorVersion>=5){qcCaveLava(heights);const treasureRooms=qcTreasureRooms(heights);qcSurfaceClay(heights,waterLevel);qcMossPools(heights,treasureRooms);qcAzaleas(heights);if(generatorVersion>=6)qcCaveBerryVines(heights);qcGenerateHives(heights);qcCopperVeins(heights)}
  }
 }
@@ -3322,6 +3354,10 @@ function hasSky(x,y,z){
 function getLight(x,y,z){
  if(qcIsTorch(get(x,y,z))){torchLit=true;return 1}
  torchLit=false;let l=hasSky(x,y,z)?1:.55;
+ if(l<1&&(get(x,y,z)===219||get(x,y+1,z)===219||get(x,y-1,z)===219||
+  get(x-1,y,z)===219||get(x+1,y,z)===219||get(x,y,z-1)===219||get(x,y,z+1)===219)){
+  l=.69;torchLit=true;
+ }
  if(l<1&&(get(x,y-1,z)===217||get(x,y,z)===217||get(x-1,y,z)===217||get(x+1,y,z)===217||get(x,y,z-1)===217||get(x,y,z+1)===217))l=.29;
  if(l<1&&(get(x,y-1,z)===212||get(x,y,z)===212))l=.66;
  for(const f of furnaceGlow.values()){
@@ -3436,7 +3472,7 @@ function build(cxi,czi,targetScene=scene,targetChunks=chunks,targetMats=mats){
    const shore=water&&o===id&&n[1]===0;
    if(shore?waterHeight(ax,ay,az)>=waterHeight(x,y,z):qcOccludesVoxelFace(id,o,shaped))continue;
    if((id===9||id===210)&&o===56)continue;
-   const sh=isLava(id)?(.88+.12*l):QC_PORTAL_BLOCKS.has(id)?1:l*(shaped?getLight(x,y,z):getLight(ax,ay,az)),g=geo[isLava(id)?2:(id===9||id===210)?1:id==56?3:torchLit?2:0];
+   const sh=id===219?.78+.16*l:isLava(id)?(.88+.12*l):QC_PORTAL_BLOCKS.has(id)?1:l*(shaped?getLight(x,y,z):getLight(ax,ay,az)),g=geo[id===219||isLava(id)?2:(id===9||id===210)?1:id==56?3:torchLit?2:0];
    const pts=cs.split(' ').map(q=>{const [a,b,c]=[...q].map(Number),px=bx[a?3:0]/16,py=water?(b?waterHeight(x,y,z):shore?waterHeight(ax,ay,az):0)/16:bx[b?4:1]/16,pz=bx[c?5:2]/16;
     return[x+px,y+py,z+pz,qcIsTorch(id)?(.42+.16*+q[3]):shaped?(n[0]?pz:px):+q[3],qcIsTorch(id)?(n[1]>0?.92:n[1]<0?.05:+q[4]):shaped?(n[1]?pz:py):+q[4]]});
    const tile=bx[6]??faceTile(id,x,y,z,n);
@@ -3512,11 +3548,40 @@ function stepLava(dt){
 }
 
 /* Nearby torches melt ice gradually; mining ice never creates a source. */
+const icicleHeat=new Map();
+function warmIcicles(elapsed){
+ const hot=new Set();
+ for(const k of torchSet){
+  const x=k%N,y=k/(N*N)|0,z=(k/N|0)%N;
+  // Heat travels up to three blocks through open space.
+  for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)for(let h=-1;h<=3;h++){
+   if(a*a+b*b+h*h>9||get(x+a,y+h,z+b)!==219)continue;
+   const steps=Math.max(Math.abs(a),Math.abs(b),Math.abs(h));
+   let open=true;
+   for(let j=1;j<steps;j++)if(!soft(get(x+Math.round(a*j/steps),y+Math.round(h*j/steps),z+Math.round(b*j/steps)))){open=false;break}
+   if(open)hot.add(idx(x+a,y+h,z+b));
+  }
+ }
+ for(const k of icicleHeat.keys())if(!hot.has(k))icicleHeat.delete(k);
+ for(const k of hot){
+  const x=k%N,y=k/(N*N)|0,z=(k/N|0)%N,t=(icicleHeat.get(k)||0)+elapsed;
+  if(t<4){
+   icicleHeat.set(k,t);
+   if(t>1&&particles.length<100&&Math.hypot(P.x-x,P.y-y,P.z-z)<16){
+    spawnParticles(x,y,z,'#92ddff',1);
+    const drop=particles.at(-1);drop.m.position.set(x+.5,y+.1,z+.5);drop.vx=drop.vz=0;drop.vy=-1;
+   }
+  }else{
+   setBlock(x,y,z,0);qcDropIcicle(x,y,z);
+  }
+ }
+}
 const iceHeat=new Map();let iceHeatTick=0,qcTorchFxPhase=0;
 function stepIceHeat(dt){
- if(!torchSet.size){iceHeat.clear();iceHeatTick=0;return}
+ if(!torchSet.size){iceHeat.clear();icicleHeat.clear();iceHeatTick=0;return}
  iceHeatTick+=dt;if(iceHeatTick<.30)return;
  const elapsed=iceHeatTick;iceHeatTick=0;let sparks=7;const phase=qcTorchFxPhase++%3;
+ warmIcicles(elapsed);
  const warm=new Map(),directions=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
  for(const k of torchSet){
   const x=k%N,y=k/(N*N)|0,z=(k/N|0)%N;
@@ -3698,9 +3763,38 @@ function decayLeaves(dt){
   if(linked)continue;setBlock(x,y,z,0);if(Math.random()<.09)spawnDrop(x+.5,y,z+.5,Math.random()<.2?15:57);
  }
 }
+function qcDropIcicle(x,y,z){
+ const m=new THREE.Group();
+ for(const [a,b,c,d,e,f] of boxes(x,y,z,219)){
+  const part=new THREE.Mesh(new THREE.BoxGeometry((d-a)/16,(e-b)/16,(f-c)/16),
+   new THREE.MeshBasicMaterial({color:b===2?0xe0faff:b===7?0xadeaff:0x87c8ed}));
+  part.position.y=(b+e)/32;m.add(part);
+ }
+ m.position.set(x+.5,y,z+.5);scene.add(m);falling.push({id:219,x,y,z,v:0,m});
+}
+function qcFallIcicle(f,i,dt){
+ const x=f.x+.5,z=f.z+.5,prev=f.y+.125;
+ f.v=Math.min(18,f.v+20*dt);f.y-=f.v*dt;
+ let tip=f.y+.125,hit=false;
+ for(let y=Math.floor(prev);y>=Math.floor(tip);y--){
+  if(y<=0||!soft(get(f.x,y,f.z))){tip=y+1;hit=true;break}
+ }
+ if(gameMode==='survival'&&Math.abs(P.x-x)<.4&&Math.abs(P.z-z)<.4&&prev>P.y&&tip<=P.y+playerHeight()){
+  damagePlayer(4);hit=true;
+ }else for(const mob of mobs){
+  if(mob.dead>0)continue;
+  const {min,max}=qcMobTargetBounds(mob,qcBoundsScratch);
+  if(x>=min.x&&x<=max.x&&z>=min.z&&z<=max.z&&prev>min.y&&tip<=max.y){
+   mob.hp-=4;mob.hurt=.35;if(mob.hp<=0)mob.dead=.45;hit=true;break;
+  }
+ }
+ if(!hit){f.m.position.y=f.y;return}
+ if(Math.hypot(P.x-x,P.y-tip,P.z-z)<16){spawnParticles(f.x,tip,f.z,'#b9ecff',8);sfx('hit')}
+ disposeMesh(f.m);falling.splice(i,1);dirty=true;
+}
 function updateFalling(dt){
  for(let i=falling.length-1;i>=0;i--){
-  const f=falling[i];if(f.id===QC_DRAGON_EGG){qcUpdateEggFall(f,i,dt);continue}f.v=Math.min(12,f.v+20*dt);f.y-=f.v*dt;
+  const f=falling[i];if(f.id===219){qcFallIcicle(f,i,dt);continue}if(f.id===QC_DRAGON_EGG){qcUpdateEggFall(f,i,dt);continue}f.v=Math.min(12,f.v+20*dt);f.y-=f.v*dt;
   const by=Math.floor(f.y+.001),u=get(f.x,by,f.z);
   if(by<=0||u!==0&&u!==9){
    const dest=by+1;
@@ -5523,7 +5617,7 @@ let qcCopperAgeTimer=0;
 function qcIsTorch(id){return id===35||id===QC_COPPER_TORCH||id===QC_SOUL_TORCH}
 function qcCopperTint(id,x,y,z){
  if(id>=470&&id<=477)return QC_COPPER_COLOR[(id-470)%4][1];
- if(id===469)return [1.00,.91,.79];
+
  if(id===479)return [1.18,.86,.61];
  if(id===489)return qcCopperFlashes.has(idx(x,y,z))?[1.80,1.37,.88]:[1.22,.69,.40];
  return undefined;
@@ -5595,11 +5689,11 @@ function qcCopperLightning(x,z){
  return [a+.5,b+.92,c+.5];
 }
 function qcPaintCopper(c,id){
- const tint=(id>=470&&id<=477)?QC_COPPER_COLOR[(id-470)%4][0]:id===469?'#ed8e59':id===479?'#df9a76':null;
+ const tint=(id>=470&&id<=477)?QC_COPPER_COLOR[(id-470)%4][0]:id===479?'#df9a76':null;
  if(tint){
   const tile=T[id]?.[1];if(tile===undefined)return false;
   c.save();c.imageSmoothingEnabled=false;c.drawImage(atlas,tile*16,0,16,16,0,0,32,32);
-  c.globalCompositeOperation='multiply';c.globalAlpha=id===469?.34:.76;c.fillStyle=tint;c.fillRect(0,0,32,32);c.restore();return true;
+  c.globalCompositeOperation='multiply';c.globalAlpha=.76;c.fillStyle=tint;c.fillRect(0,0,32,32);c.restore();return true;
  }
  c.save();c.scale(2,2);
  const fill=(x,y,w,h,s)=>{c.fillStyle=s;c.fillRect(x,y,w,h)};
@@ -5685,7 +5779,7 @@ function start(fresh,custom,customSeed,customMode,newConfig,newRules){
  drops.forEach(d=>disposeMesh(d.m,true));drops.length=0;falling.forEach(f=>disposeMesh(f.m));falling.length=0;
  shots.forEach(q=>disposeMesh(q.m,true));shots.length=0;particles.forEach(p=>{scene.remove(p.m);if(--p.m.material.userData.remaining===0)p.m.material.dispose()});particles.length=0;leafQueue.length=0;nightSpawnT=0;hgTimer=0;hurtFlash=0;snowTick=0;
  for(const d of Array.isArray(s?.drops)?s.drops.slice(0,1000):[])if(validItem(d.id)&&[d.x,d.y,d.z].every(Number.isFinite)&&d.x>=0&&d.x<N&&d.z>=0&&d.z<N&&d.y>=0&&d.y<H+80)spawnDrop(d.x,d.y-.3,d.z,d.id,0,0,0,0,clamp(Math.floor(d.count),1,100000,1),d.wear);
- for(const f of Array.isArray(s?.falling)?s.falling:[])if(f?.id===QC_DRAGON_EGG&&[f.x,f.y,f.z].every(Number.isFinite)&&Number.isInteger(f.x)&&Number.isInteger(f.z)&&inside(f.x,Math.max(1,Math.floor(f.y)),f.z))qcEggFall(f.x,f.y,f.z);else if(f&&loose(f.id)&&inside(f.x,Math.max(1,Math.floor(f.y)),f.z)&&!get(f.x,Math.floor(f.y),f.z)){data[idx(f.x,Math.floor(f.y),f.z)]=edits[idx(f.x,Math.floor(f.y),f.z)]=f.id;fallQueue.push([f.x,Math.floor(f.y),f.z])}
+ for(const f of Array.isArray(s?.falling)?s.falling:[])if((f?.id===QC_DRAGON_EGG||f?.id===219)&&[f.x,f.y,f.z].every(Number.isFinite)&&Number.isInteger(f.x)&&Number.isInteger(f.z)&&inside(f.x,Math.max(1,Math.floor(f.y)),f.z))(f.id===219?qcDropIcicle:qcEggFall)(f.x,f.y,f.z);else if(f&&loose(f.id)&&inside(f.x,Math.max(1,Math.floor(f.y)),f.z)&&!get(f.x,Math.floor(f.y),f.z)){data[idx(f.x,Math.floor(f.y),f.z)]=edits[idx(f.x,Math.floor(f.y),f.z)]=f.id;fallQueue.push([f.x,Math.floor(f.y),f.z])}
  for(const q of Array.isArray(s?.leafQueue)?s.leafQueue.slice(0,2000):[])if(inside(q.x,q.y,q.z))leafQueue.push({...q,t:clamp(q.t,0,5,1)});
  if(P.hp>0&&collides(P.x,P.y,P.z)){
   const lower=[CROUCH_HEIGHT,CRAWL_HEIGHT].find(h=>!collides(P.x,P.y,P.z,h));
@@ -5698,7 +5792,7 @@ function start(fresh,custom,customSeed,customMode,newConfig,newRules){
  }
  lavaSources.clear();lavaLevels.clear();lavaTimer=0;
  for(let i=0;i<data.length;i++)if(data[i]===LAVA_SOURCE)lavaSources.add(i);
- refreshLava();iceHeat.clear();iceHeatTick=0;dirtyChunks.clear();grassTint.clear();waterTint.clear();buildAll();if(qcDimension()==='overworld')spawnMobs();else{mobs.forEach(m=>disposeMesh(m.mesh));mobs.length=0}
+ refreshLava();iceHeat.clear();icicleHeat.clear();iceHeatTick=0;dirtyChunks.clear();grassTint.clear();waterTint.clear();buildAll();if(qcDimension()==='overworld')spawnMobs();else{mobs.forEach(m=>disposeMesh(m.mesh));mobs.length=0}
  if(typeof qcSpawnDimensionMobs==='function')qcSpawnDimensionMobs(s);
  if(qcDimName==='end'&&(qcProgress.endDefeated||s?.qcBossFlags?.dragon===true))qcAwardDragonEgg();
  if(Array.isArray(s?.eggMobs))for(const m of s.eggMobs.slice(0,80))if(m&&[m.x,m.y,m.z].every(Number.isFinite))spawnEggMob(m.id,m.x,m.y,m.z,m);
@@ -5853,7 +5947,7 @@ function setBlock(x,y,z,id,noWater){
   [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].some(([a,b,c])=>isLava(get(x+a,y+b,z+c))))lavaDirty=true;
  if(qcNetherLight(was)||qcNetherLight(id)){qcSetNetherLight(x,y,z,id);markFurnaceArea(x,z)}
  if(qcIsTorch(id))torchSet.add(k);else torchSet.delete(k);
- if(was===56)iceHeat.delete(k);
+ if(was===56)iceHeat.delete(k);if(was===219)icicleHeat.delete(k);
  data[idx(x,y,z)]=edits[idx(x,y,z)]=id;dirty=true;
  const radius=(qcIsTorch(id)||qcIsTorch(was)||id===0)?5:qcJoinedChestId(id)||qcJoinedChestId(was)?3:1;
  for(let cx=Math.max(0,(x-radius)/C|0);cx<=Math.min(CHUNKS-1,(x+radius)/C|0);cx++)for(let cz=Math.max(0,(z-radius)/C|0);cz<=Math.min(CHUNKS-1,(z+radius)/C|0);cz++)dirtyChunks.add(cx+cz*CHUNKS);
