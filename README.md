@@ -1,4 +1,4 @@
-[![Version](https://img.shields.io/badge/version-1.0.9a-green.svg)](https://github.com/jerseydrush/qubecraft)
+[![Version](https://img.shields.io/badge/version-1.1.0-green.svg)](https://github.com/jerseydrush/qubecraft)
 [![License](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
 
 # Qubecraft
@@ -23,6 +23,21 @@
 - **Local Save / Load**: Export and import worlds as JSON files.
 - **Languages**: English, Українська, Русский.
 
+
+### 1.1.0 - World transitions
+- Bamboo grows from the ground; unsupported bamboo is cleaned up on world load.
+- Sky, fog and precipitation blend across biome boundaries. New terrain has softer edges; existing saves keep their original generator.
+- The main menu uses an animated, blurred panorama rendered from real voxel terrain. The pause menu still shows the active world.
+- A torch melts adjacent ice into one water source; breaking ice leaves no water.
+- All logs have end grain, and exposed ground accumulates up to eight snow layers during snowfall.
+- Players in Survival and mobs take damage after falling more than three blocks, except when landing in water.
+- Lava flows and has a lowered, graduated surface. Hay has a straw texture, bedrock can be broken in Creative, and seaweed can be harvested. Leaf blocks have individual species and snowy variants.
+
+- Hold Shift to sneak safely at ledges. Tap, release, then press and hold Shift (or the mobile crouch button) to crawl through gaps down to about 0.9 blocks. Hands show the selected item.
+- Holding the break button mines consecutive blocks. F3 shows local weather and rules changed from defaults. Escape or the close button restores controls after chat.
+- Added 13 spawn eggs. Creative middle-click on a mob puts its egg into your hotbar; eggs spawn mobs that are saved with the world.
+- Shearing drops 1–3 matching wool and removes the fleece until the sheep grazes or enough time passes.
+- Swamp water blends to brown, and vines can hang from blocks and grow downward. Biome selection appears only in Single biome worlds. Zombies and skeletons burn in daylight and have more health. Fish spawn only in water, including in flat worlds.
 
 ### 1.0.9a – Stability update
 - Fixed a terrain-generation reference error, world creation settings, world boundaries, and invalid item IDs.
@@ -59,6 +74,20 @@ JavaScript syntax and automated game-logic tests were run using Node.js and the 
 - **Мови**: English, Українська, Русский.
 
 
+### 1.1.0 - Переходи між біомами
+- Бамбук росте із землі. Небо, туман і опади змінюються плавніше. М’якші межі рельєфу діють у нових світах.
+- У головному меню показано розмиту рухому панораму справжнього ігрового рельєфу. У меню паузи видно поточний світ.
+- Смолоскип плавить сусідній лід в одне джерело води. Зламаний лід не залишає води.
+- На торцях колод видно річні кільця; під час снігопаду сніг накопичується до восьми шарів.
+- У виживанні гравець і моби отримують шкоду від падіння з висоти понад три блоки, крім приземлення у воду.
+- Лава розтікається; сіно має нову текстуру, корінну породу можна ламати в творчому режимі, а водорості можна збирати. Листя кожного дерева має звичайний і засніжений варіанти.
+
+- Присідання захищає від падіння з краю, а подвійне натискання з утриманням дає змогу проповзти у прохід заввишки близько 0,9 блока. У руці видно вибраний предмет.
+- Утримання кнопки ламання руйнує блоки поспіль. F3 показує погоду й змінені правила. Закриття чату повертає керування.
+- Додано 13 яєць виклику. У творчому режимі середня кнопка миші на мобі вибирає його яйце.
+- Вівця дає 1–3 блоки вовни її кольору. Повторна стрижка можлива після відростання вовни.
+- Вода в болотах коричнева, а ліани звисають із блоків і ростуть донизу. Вибір біому доступний лише в однобіомному світі. Зомбі й скелети горять на сонці та мають більше здоров’я. Риби з’являються лише у воді, зокрема в пласких світах.
+
 ### 1.0.9a – Оновлення стабільності
 - Виправлено генерацію, налаштування світу, некоректні ID предметів та збереження хотбару.
 - Біле листя засніжених дерев має окрему снігову текстуру лише на відкритій верхній грані; працює для дуба, берези, ялини й тропічних дерев.
@@ -86,6 +115,20 @@ JavaScript syntax and automated game-logic tests were run using Node.js and the 
 - **Сохранение**: Экспорт и импорт миров в JSON-файл.
 - **Языки**: English, Українська, Русский.
 
+
+### 1.1.0 - Переходы между биомами
+- Бамбук растёт из земли. Небо, туман и осадки меняются плавнее. Плавные границы рельефа действуют в новых мирах.
+- В главном меню видна размытая движущаяся панорама настоящего игрового рельефа. В меню паузы остаётся текущий мир.
+- Факел растапливает соседний лёд в один источник воды. При ломании льда вода не появляется.
+- На торцах брёвен видны годичные кольца; во время снегопада снег нарастает до восьми слоёв.
+- Игрок в выживании и мобы получают урон от падения с высоты больше трёх блоков, кроме приземления в воду.
+- Лава растекается; у сена новая текстура, бедрок можно ломать в креативе, а водоросли можно добывать. У листвы каждой породы свои обычные и заснеженные блоки.
+
+- Приседание защищает от падения с края. Два быстрых нажатия с удержанием второго включают ползание в проходах высотой около 0,9 блока. Выбранный предмет виден в руке.
+- Удержание кнопки ломания добывает блоки подряд. F3 показывает погоду и изменённые правила, а закрытие чата возвращает управление.
+- Добавлено 13 яиц призыва. В креативе средняя кнопка по мобу выбирает его яйцо.
+- При стрижке выпадает 1–3 блока шерсти цвета овцы. Повторная стрижка возможна после отрастания шерсти.
+- Болотная вода становится коричневой. Лианы свисают с блоков и растут вниз. Выбор биома доступен только для Single biome. Зомби и скелеты горят на солнце и имеют больше здоровья. Рыбы появляются только в воде, в том числе в плоских мирах.
 
 ### 1.0.9a – Обновление стабильности
 - Исправлены ошибки генератора, сброс настроек при создании мира, неверные ID предметов и сохранение хотбара.
