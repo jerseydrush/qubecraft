@@ -8257,8 +8257,14 @@ const STACK_SIZE=64;
 const foldItemName=s=>String(s??'').toLowerCase().replace(/ё/g,'е').normalize('NFKC').replace(/[’'ʼ`]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 function matchCreativeItem(id,query){
  const words=foldItemName(query).split(' ').filter(Boolean);
- const names=['en','ru','uk','es'].map(l=>foldItemName(I18N[l].items[id])).join(' ')+' '+id;
- return words.every(word=>names.includes(word));
+ const names=['en','ru','uk','es'].map(l=>foldItemName(I18N[l].items[id]));
+ const book=QC_ENCHANT_BOOKS.get(id);
+ if(book){
+  names.push(foldItemName('Enchanted Book Enchanted Books Зачарованная книга Зачарованные книги Зачарована книга Зачаровані книги Libro encantado Libros encantados'));
+  if(book.key==='flame')names.push(foldItemName('Flame Горящая стрела Полум’я Llama'));
+ }
+ const haystack=names.join(' ')+' '+id;
+ return words.every(word=>haystack.includes(word));
 }
 function bindTapHold(el,action,holdAllowed=true){
  let press=null,timer=null,ignoreClick=false;
