@@ -1,4 +1,4 @@
-[![Version](https://img.shields.io/badge/version-1.2.0-green.svg)](https://github.com/jerseydrush/qubecraft)
+[![Version](https://img.shields.io/badge/version-1.3.0-green.svg)](https://github.com/jerseydrush/qubecraft)
 [![License](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
 
 # Qubecraft
@@ -25,6 +25,15 @@ Qubecraft is an independent fan project. It is not owned by, affiliated with, or
 - **Local Save / Load**: Export and import worlds as JSON files.
 - **Languages**: English, Українська, Русский, Español.
 
+
+### 1.3.0: Nether and dungeons
+- **Finding portals:** In the Overworld use an Eye of Ender or `/locate end` to find the underground stronghold. There is no prebuilt surface staircase. There are no surface stairs to Deep Dark; mine underground and listen for the Warden’s distant rumble. Use an Eye of Ender away from a portal frame to see the stronghold direction. Existing saves are supported.
+- **Nether:** More lava, lava falls, distinct crimson and warped vegetation, dangerous bastions with gold and loot, fortress Blaze spawners, Ghasts and hoglins. Piglins barter with gold; gold armor keeps ordinary Piglins neutral, and attacking a zombified Piglin alerts nearby kin.
+- **Underground:** Vertically layered cave biomes and treasure rooms with two chests and a monster spawner in newly generated worlds. The Warden responds to noise in Deep Dark instead of spawning automatically.
+- **Building and storage:** Ordinary/double chests, shared Ender chests, egg-configured spawners, name tags and an anvil. Eight placed snow layers form a full snow block. Lava no longer hides nearby solid faces and burns loose items except netherite.
+- **Controls:** `F3+B` toggles entity hitboxes, `F3+G` toggles chunk borders; hold `F3` and tap `F4` to choose a mode. Spectator can search the catalog but cannot take items. Hardcore worlds disallow respawning. A blank seed creates a fresh random world.
+- **Sift:** Restored return portal, smoother islands, inset pools and pearlescent waterfalls. Explore the lower landscape, listen to friendly Singers and mine pearl ore to craft fast, durable pearlescent equipment. Survival tools and armor now wear down and retain their condition.
+- **Axolotls:** Mossy cave pools have clay beds and axolotls. Clay can also be found under surface water in new worlds.
 
 ### 1.2.0: Caves and dimensions
 - **Controls:** Set FOV and desktop hotkeys in Options. Press `U` to toggle pointer capture without pausing (rebindable). On touch screens, adjust the joystick and action buttons separately. The pause button stays clear in landscape.
@@ -88,6 +97,10 @@ JavaScript syntax and automated game-logic tests were run using Node.js and the 
 - **Мови**: English, Українська, Русский, Español.
 
 
+### 1.3.0: Незер і скарбниці
+- `/locate end` показує наземний вхід; Темні глибини можна знайти за звуком під час копання; око Енду вказує шлях. Є гасти, гогліни, небезпечніші бастіони, спавнери, скрині та ковадло.
+- `F3+G` показує межі чанків, а `F3+F4` відкриває перемикання режиму. У хардкорі не можна відродитися. Вісім шарів снігу утворюють повний блок.
+
 ### 1.2.0: Печери та виміри
 - У налаштуваннях можна змінити поле зору, клавіші на ПК та розташування мобільних кнопок.
 - Нові світи мають розмір 128×128×64, гори зі снігом на висоті та кілька видів печер. Старі світи зберігають свій генератор і розмір.
@@ -138,6 +151,17 @@ Qubecraft — независимый фанатский проект. Игра �
 - **Сохранение**: Экспорт и импорт миров в JSON-файл.
 - **Языки**: English, Українська, Русский, Español.
 
+
+### 1.3.0: Незер и сокровищницы
+- **Как найти порталы:** Готовых лестниц с поверхности нет. В обычном мире `/locate end` показывает координаты подземной крепости. В Deep Dark нет готовой лестницы: при копании рядом с залом слышен приглушённый гул вардена. Око Эндера указывает направление до крепости. Это работает и в старых сохранениях.
+- **Незер:** Стало больше лавы, появились лавопады, гасты и хоглины. В бастионах есть золото, лава и сундуки; в крепостях стоят спавнеры ифритов. Пиглины торгуются за золото и не нападают, если на игроке есть хотя бы одна часть золотой брони. Удар по свинозомби поднимает тревогу среди ближайших свинозомби.
+- **Подземелья:** Пещерные биомы меняются с глубиной. В новых мирах есть сокровищницы с двумя сундуками и спавнером. Варден появляется в Deep Dark только при шуме.
+- **Блоки и предметы:** Добавлены обычные, двойные и эндер-сундуки, наковальня и бирки. Спавнер можно настроить яйцом моба. Восемь уложенных слоёв снега образуют снежный блок. Лава больше не открывает просветы сквозь блоки и сжигает выброшенные вещи, кроме незеритовых.
+- **Управление:** `F3+B` показывает хитбоксы, `F3+G` показывает границы чанков, `F3+F4` открывает выбор режима. В наблюдателе доступен поиск по каталогу без взятия вещей. В хардкоре нельзя возрождаться. Пустой сид создаёт новый случайный мир. `F2` или кнопка камеры на телефоне делает чистый PNG со скрытым интерфейсом.
+- **Сифт:** Портал возврата достроен. На островах есть внутренние водоёмы, редкие водопады, больше растений и певцы. Внизу тоже растут деревья и трава. Перламутровая руда даёт быстрые прочные инструменты и броню; у инструментов и брони в выживании теперь есть прочность. Броню можно сделать из тех же материалов, что и инструменты, а из осколка аметиста и двух золотых слитков крафтится подзорная труба.
+- **Аксолотли:** В новых мирах аксолотли появляются в моховых пещерах рядом с глиной и водой. Глина встречается и под водой на поверхности. В моховых пещерах растут цветущие азалии; ковры можно сделать из мха или шерсти.
+- **Медь, пчёлы и слизни:** В новых обычных мирах можно добыть медь. Из неё делаются блоки, факелы, сундуки, громоотвод и снаряжение. Соты защищают медь от окисления. Блок слизи пружинит, а вдоль медового блока можно скользить вниз.
+- **Яйцо дракона:** После победы над драконом яйцо телепортируется при щелчке. Если дать ему упасть на факел, оно выпадет предметом. Портал возврата оставляет игрока рядом с порталом Края в обычном мире.
 
 ### 1.2.0: Пещеры и измерения
 - В настройках можно изменить FOV и клавиши на ПК. На телефоне джойстик и кнопки действий настраиваются отдельно, а в горизонтальном режиме не перекрывают паузу.
@@ -191,8 +215,17 @@ Qubecraft — независимый фанатский проект. Игра �
 
 Qubecraft es un juego independiente de construcción y supervivencia en vóxeles, disponible en navegador y como miniaplicación de Telegram. No es un producto de Mojang ni de Microsoft y no está afiliado a ellas.
 
+### Versión 1.3.0
+- Nuevas mazmorras, bastiones, cofres, generadores y dificultad Extremo. Usa `/locate end` para encontrar la fortaleza subterránea sin escaleras desde la superficie. Busca las profundidades oscuras bajo tierra y escucha al Warden.
+
 ### Versión 1.2.0
 - Ajustes de campo de visión, teclas personalizables y posición de los controles táctiles.
 - Nuevos mundos de 128×128×64, montañas nevadas y cuevas con biomas distintos. Las partidas anteriores conservan su tamaño y su generación.
 - Viaja al Nether, al End y a Sift. Hay nuevos jefes, experiencia, bloques musicales, discos, faroles y subtítulos de sonido. Explora la taiga y las geodas, pesca, fabrica herramientas y camas de colores, y mira la animación del agua y la lava.
 - Abre `index.html` en el navegador. Exporta tu partida en JSON si quieres guardar una copia antes de actualizar.
+
+### 1.3.0 · Player and planting
+- The inventory has dedicated helmet, chestplate, leggings and boots slots. In Appearance, preview the original Qubecraft avatar or load a 64×64 or 64×32 PNG skin. Skins stay in your browser.
+- Picked-up items briefly show their localized name. In chat, ↑ recalls a previous command and ↓ returns to your draft.
+- Plant chorus on end stone, Nether fungi on their native soils, Sift flowers on Sift terrain, and flowering azalea on moss. End portal blocks and frames cannot be mined in Survival.
+- Harvest ripe taiga berries with the use button. Golden apples require a regular apple and eight gold ingots; enchanted golden apples use eight gold blocks instead.
