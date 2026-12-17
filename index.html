@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Qubecraft</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<style>
+:root{--acc:#57b846;--bg:rgba(18,24,34,.82);
+--t:calc(var(--tg-safe-area-inset-top,env(safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px));
+--b:var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
+--l:var(--tg-safe-area-inset-left,env(safe-area-inset-left,0px));
+--r:var(--tg-safe-area-inset-right,env(safe-area-inset-right,0px))}
+*{box-sizing:border-box;margin:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;position:fixed;overscroll-behavior:none;touch-action:none;background:#8fc7f0;font:16px system-ui,sans-serif;color:#eef2f7}
+canvas{display:block}
+.screen{position:fixed;inset:0;display:flex;background:rgba(8,12,20,.55);overflow:auto;touch-action:pan-y;padding:var(--t) 16px var(--b);z-index:5}
+.panel{margin:auto;width:min(340px,100%);background:var(--bg);border-radius:18px;padding:22px;display:grid;gap:10px;text-align:center}
+h1{font:900 40px ui-monospace,monospace;color:#fff;text-shadow:3px 3px 0 #3d7d2e,6px 6px 0 #5a3d24;margin-bottom:8px}
+button{font:600 16px system-ui,sans-serif;color:#fff;background:#2c3647;border:0;border-radius:12px;padding:13px;cursor:pointer;touch-action:none}
+.main{background:var(--acc);color:#08210a}
+label{display:grid;gap:4px;text-align:left}
+input[type=range]{width:100%;touch-action:pan-x}
+.hide{display:none!important}
+#cross{position:fixed;left:50%;top:50%;translate:-50% -50%;font:24px monospace;text-shadow:0 0 3px #000;pointer-events:none}
+#bar{position:fixed;bottom:calc(8px + var(--b));left:50%;translate:-50%;display:flex;gap:3px;padding:5px;background:var(--bg);border-radius:12px;width:max-content;max-width:calc(100% - 8px)}
+#bar button{padding:3px;width:42px;min-width:0;flex-shrink:1;aspect-ratio:1;border:2px solid transparent}
+#bar button.on{border-color:#fff}
+#bar canvas{width:100%;height:100%;image-rendering:pixelated}
+#pause{position:fixed;top:calc(8px + var(--t));right:calc(8px + var(--r));background:var(--bg)}
+#joy{position:fixed;left:calc(18px + var(--l));bottom:calc(74px + var(--b));width:120px;height:120px;border-radius:50%;background:rgba(18,24,34,.45);touch-action:none}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.6);pointer-events:none}
+#acts{position:fixed;right:calc(14px + var(--r));bottom:calc(74px + var(--b));display:grid;grid-template-columns:72px 72px;gap:8px}
+#acts button{height:60px;padding:0;background:var(--bg);font-size:13px}
+#jump{grid-column:2}
+</style>
+</head>
+<body>
+<div id="hud" class="hide">
+ <div id="cross">+</div><div id="bar"></div>
+ <button id="pause" aria-label="Пауза">❚❚</button>
+ <div id="touch"><div id="joy"><div id="knob"></div></div>
+  <div id="acts"><button id="jump">Прыжок</button><button id="break">Сломать</button><button id="place">Поставить</button></div></div>
+</div>
+<div id="menu" class="screen"><div class="panel">
+ <h1>Qubecraft</h1>
+ <button id="play" class="main">Играть</button>
+ <button id="save" class="hide">Сохранить мир</button>
+ <button id="new">Новый мир</button>
+ <button id="opts">Настройки</button>
+ <button id="channel">Канал @qubecraft</button>
+</div></div>
+<div id="settings" class="screen hide"><div class="panel">
+ <label>Дальность прорисовки<input id="dist" type="range" min="20" max="80" step="4"></label>
+ <label>Чувствительность камеры<input id="sens" type="range" min="0.3" max="3" step="0.1"></label>
+ <label><span><input id="snd" type="checkbox"> Звук</span></label>
+ <button id="back" class="main">Готово</button>
+</div></div>
+<script>
+const $=id=>document.getElementById(id),tg=window.Telegram&&Telegram.WebApp;
+const safe=f=>{try{return f()}catch(e){}};
+safe(()=>{tg.ready();tg.expand()});
+safe(()=>tg.disableVerticalSwipes());
+safe(()=>{tg.setHeaderColor('#121822');tg.setBackgroundColor('#121822')});
+safe(()=>{if(tg.colorScheme==='dark'&&tg.themeParams.button_color){const s=document.documentElement.style;s.setProperty('--acc',tg.themeParams.button_color)}});
+const haptic=()=>safe(()=>tg.HapticFeedback.impactOccurred('light'));
+const load=k=>safe(()=>JSON.parse(localStorage.getItem(k)));
+const store=(k,v)=>safe(()=>{localStorage.setItem(k,JSON.stringify(v));return true});
+const touch=matchMedia('(pointer:coarse)').matches;
+$('touch').classList.toggle('hide',!touch);
+const cfg=Object.assign({dist:48,sens:1,snd:true},load('qc_cfg'));
+
+let audio;
+function beep(f){if(!cfg.snd)return;safe(()=>{audio=audio||new AudioContext();audio.resume();
+ const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
+ o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.06,t);g.gain.exponentialRampToValueAtTime(.001,t+.09);
+ o.connect(g).connect(audio.destination);o.start(t);o.stop(t+.1)})}
+
+/* Текстуры: атлас 11 тайлов 16x16 */
+const atlas=document.createElement('canvas');atlas.width=176;atlas.height=16;
+const cx=atlas.getContext('2d');
+const COL=['#62b044','#8a5f3c','#8a5f3c','#888c91','#b9894f','#ddcf8d','#a84c3a','#cdefff','#3575d6','#6b4a2b','#3d8a35'];
+COL.forEach((c,i)=>{for(let x=0;x<16;x++)for(let y=0;y<16;y++){
+ let col=c;
+ if(i==1&&y<4+(x*7%3))col=COL[0];
+ if(i==4&&(y%4==3||(x+(y>>2)*5)%16==0))col='#7b5630';
+ if(i==6&&(y%4==3||(x+(y>>2)%2*4)%8==0))col='#d6c9bb';
+ if(i==9&&x%4==0)col='#4b321c';
+ if(i==7&&x&&y&&x<15&&y<15&&!(x+y==9||x+y==11))continue;
+ cx.fillStyle=col;cx.fillRect(i*16+x,y,1,1);
+ cx.fillStyle=`rgba(${Math.random()<.5?'0,0,0':'255,255,255'},${Math.random()*.13})`;cx.fillRect(i*16+x,y,1,1);
+}});
+const tex=new THREE.CanvasTexture(atlas);
+tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;
+
+/* Блоки: id -> [верх, бок, низ] */
+const T={1:[0,1,2],2:[2,2,2],3:[3,3,3],4:[4,4,4],5:[5,5,5],6:[6,6,6],7:[7,7,7],8:[9,9,9],9:[8,8,8],10:[10,10,10]};
+const NAMES=['Трава','Земля','Камень','Доски','Песок','Кирпич','Стекло','Дерево','Вода'];
+
+const N=48,H=24,C=16;
+let data,seed,edits,dirty=false;
+const P={x:24,y:15,z:24,vy:0,yaw:0,pitch:-.2,ground:false};
+const idx=(x,y,z)=>x+N*(z+N*y);
+const inside=(x,y,z)=>x>=0&&x<N&&z>=0&&z<N&&y>=0&&y<H;
+const get=(x,y,z)=>inside(x,y,z)?data[idx(x,y,z)]:0;
+
+function generate(){
+ data=new Uint8Array(N*N*H);let a=seed;const rnd=()=>(a=a*16807%2147483647)/2147483647;
+ const s=seed%100,height=(x,z)=>Math.round(7+2.5*Math.sin((x+s)/7)+2*Math.cos((z+s*2)/9)+Math.sin((x+z)/4));
+ for(let x=0;x<N;x++)for(let z=0;z<N;z++){
+  const h=height(x,z);
+  for(let y=0;y<=Math.max(h,5);y++)
+   data[idx(x,y,z)]=y>h?9:y<h-3?3:h<=6?5:y==h?1:2;
+ }
+ for(let i=0;i<30;i++){
+  const x=2+rnd()*(N-4)|0,z=2+rnd()*(N-4)|0,h=height(x,z);
+  if(h<=6)continue;
+  for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=3;dy<=6;dy++)
+   if(Math.abs(dx)+Math.abs(dz)+Math.max(0,dy-4)*2<4)data[idx(x+dx,h+dy,z+dz)]=10;
+  for(let y=1;y<=4;y++)data[idx(x,h+y,z)]=8;
+ }
+}
+
+/* Сцена и меши чанков: только видимые грани */
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));document.body.prepend(renderer.domElement);
+const canvas=renderer.domElement,scene=new THREE.Scene();
+scene.background=new THREE.Color('#8fc7f0');scene.fog=new THREE.Fog('#8fc7f0',20,48);
+const camera=new THREE.PerspectiveCamera(75,1,.08,200);camera.rotation.order='YXZ';
+const mats=[new THREE.MeshBasicMaterial({map:tex,vertexColors:true,alphaTest:.5}),
+ new THREE.MeshBasicMaterial({map:tex,vertexColors:true,transparent:true,opacity:.65,depthWrite:false,side:THREE.DoubleSide})];
+// грань: нормаль, яркость, 4 угла (x y z u v)
+const FACES=[[[-1,0,0],.75,'01001 00000 01111 00110'],[[1,0,0],.75,'11101 10100 11011 10010'],
+ [[0,-1,0],.5,'10110 00100 10011 00001'],[[0,1,0],1,'01111 11101 01010 11000'],
+ [[0,0,-1],.65,'10000 00010 11001 01011'],[[0,0,1],.85,'00100 10110 01101 11111']];
+const chunks=[];
+function build(cxi,czi){
+ const geo=[0,1].map(()=>({p:[],u:[],c:[],i:[]}));
+ for(let x=cxi*C;x<cxi*C+C;x++)for(let z=czi*C;z<czi*C+C;z++)for(let y=0;y<H;y++){
+  const id=get(x,y,z);if(!id)continue;
+  const g=geo[id==9?1:0];
+  for(const [n,l,cs] of FACES){
+   const o=get(x+n[0],y+n[1],z+n[2]);
+   if(o&&!((o==7||o==9||o==10)&&o!=id))continue;
+   const s=g.p.length/3,tile=T[id][n[1]>0?0:n[1]<0?2:1];
+   for(const q of cs.split(' ')){
+    const [a,b,c,u,v]=[...q].map(Number);
+    g.p.push(x+a,y+b,z+c);g.u.push((tile+.01+u*.98)/11,v);g.c.push(l,l,l);
+   }
+   g.i.push(s,s+1,s+2,s+2,s+1,s+3);
+  }
+ }
+ const k=cxi+czi*3;
+ (chunks[k]||[]).forEach(m=>{scene.remove(m);m.geometry.dispose()});
+ chunks[k]=geo.map((g,t)=>{
+  const b=new THREE.BufferGeometry();
+  b.setAttribute('position',new THREE.Float32BufferAttribute(g.p,3));
+  b.setAttribute('uv',new THREE.Float32BufferAttribute(g.u,2));
+  b.setAttribute('color',new THREE.Float32BufferAttribute(g.c,3));
+  b.setIndex(g.i);b.computeBoundingSphere();
+  const m=new THREE.Mesh(b,mats[t]);scene.add(m);return m;
+ });
+}
+const buildAll=()=>{for(let i=0;i<9;i++)build(i%3,i/3|0)};
+
+/* Сохранение */
+function save(){
+ if(!dirty)return true;
+ return store('qc_world',{seed,edits,p:[P.x,P.y,P.z,P.yaw,P.pitch]});
+}
+function start(fresh){
+ const s=!fresh&&load('qc_world');
+ seed=s?s.seed:1+Math.random()*1e6|0;edits=s?s.edits:{};
+ generate();for(const k in edits)data[k]=edits[k];
+ Object.assign(P,{x:24.5,z:24.5,y:H,vy:0,yaw:0,pitch:-.2});
+ while(P.y>1&&!get(24,P.y-1,24))P.y--;
+ if(s)[P.x,P.y,P.z,P.yaw,P.pitch]=s.p;
+ dirty=!!s;buildAll();
+}
+
+/* Физика */
+function collides(px,py,pz){
+ for(let x=Math.floor(px-.3);x<=Math.floor(px+.3);x++)
+ for(let y=Math.floor(py);y<=Math.floor(py+1.7);y++)
+ for(let z=Math.floor(pz-.3);z<=Math.floor(pz+.3);z++){
+  if(x<0||z<0||x>=N||z>=N||y<0)return true;
+  const id=get(x,y,z);if(id&&id!=9)return true;
+ }
+ return false;
+}
+function move(axis,d){
+ const q={x:P.x,y:P.y,z:P.z};q[axis]+=d;
+ if(!collides(q.x,q.y,q.z)){P[axis]=q[axis];return}
+ if(axis=='y'){if(d<0){const f=Math.floor(q.y)+1;if(!collides(P.x,f,P.z))P.y=f;P.ground=true}P.vy=0}
+}
+const keys={},joy={x:0,y:0};let jumping=false;
+function physics(dt){
+ let f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-joy.y,s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;
+ const len=Math.max(1,Math.hypot(f,s)),water=get(P.x|0,P.y+.5|0,P.z|0)==9,v=(water?2.6:4.6)/len*dt/4;
+ const dx=(s*Math.cos(P.yaw)-f*Math.sin(P.yaw))*v,dz=(-s*Math.sin(P.yaw)-f*Math.cos(P.yaw))*v;
+ for(let i=0;i<4;i++){
+  if((keys.Space||jumping)&&(P.ground||water))P.vy=water?3:8;
+  P.vy=Math.max(water?-2.5:-18,P.vy-(water?8:24)*dt/4);
+  P.ground=false;move('x',dx);move('z',dz);move('y',P.vy*dt/4);
+ }
+}
+
+/* Луч, подсветка грани, блоки */
+const mark=new THREE.Mesh(new THREE.PlaneGeometry(1.01,1.01),new THREE.MeshBasicMaterial({color:'#fff',transparent:true,opacity:.3,side:THREE.DoubleSide,depthWrite:false}));
+scene.add(mark);
+function ray(){
+ const d=camera.getWorldDirection(new THREE.Vector3()),o=camera.position;let prev;
+ for(let t=0;t<6;t+=.02){
+  const c=[Math.floor(o.x+d.x*t),Math.floor(o.y+d.y*t),Math.floor(o.z+d.z*t)],id=get(...c);
+  if(id&&id!=9)return{c,prev};
+  prev=c;
+ }
+}
+function setBlock(x,y,z,id){
+ data[idx(x,y,z)]=edits[idx(x,y,z)]=id;dirty=true;
+ const a=x/C|0,b=z/C|0;build(a,b);
+ if(x%C==0&&a>0)build(a-1,b);if(x%C==C-1&&a<2)build(a+1,b);
+ if(z%C==0&&b>0)build(a,b-1);if(z%C==C-1&&b<2)build(a,b+1);
+}
+let sel=1,playing=false;
+function act(put){
+ const h=ray();if(!h)return;
+ if(put){
+  const p=h.prev;if(!p||!inside(...p))return;
+  const id=[1,2,3,4,5,6,7,8,9][sel-1],old=get(...p);
+  setBlock(...p,id);
+  if(id!=9&&collides(P.x,P.y,P.z)){setBlock(...p,old);return}
+ }else{if(h.c[1]==0)return;setBlock(...h.c,0)}
+ haptic();beep(put?330:180);
+}
+
+/* Хотбар */
+function select(n){sel=n;[...$('bar').children].forEach((b,i)=>b.classList.toggle('on',i==n-1));haptic()}
+NAMES.forEach((name,i)=>{
+ const b=document.createElement('button'),c=document.createElement('canvas');c.width=c.height=16;
+ c.getContext('2d').drawImage(atlas,T[i+1][1]*16,0,16,16,0,0,16,16);
+ b.title=name;b.setAttribute('aria-label',name);b.append(c);b.onpointerdown=()=>select(i+1);$('bar').append(b);
+});
+select(1);
+
+/* Меню */
+const locked=()=>document.pointerLockElement===canvas;
+const lock=()=>{if(!touch&&!locked())safe(()=>{const r=canvas.requestPointerLock();if(r)r.catch(()=>{})})};
+function show(game){
+ playing=game;jumping=false;joy.x=joy.y=0;for(const k in keys)keys[k]=false;
+ $('knob').style.translate='';
+ $('hud').classList.toggle('hide',!game);$('menu').classList.toggle('hide',game);
+}
+function pause(){
+ if(!playing)return;show(false);save();
+ $('play').textContent='Продолжить';$('save').classList.remove('hide');
+ if(locked())document.exitPointerLock();
+}
+const click=(id,f)=>$(id).onclick=()=>{haptic();beep(520);f()};
+click('play',()=>{dirty=true;show(true);lock()});
+click('save',()=>{$('save').textContent=save()?'Мир сохранён':'Не удалось сохранить'});
+let armed;
+click('new',()=>{
+ const b=$('new');
+ if(!armed){b.textContent='Стереть мир? Нажмите ещё раз';armed=setTimeout(()=>{armed=0;b.textContent='Новый мир'},3000);return}
+ clearTimeout(armed);armed=0;b.textContent='Новый мир';
+ start(true);dirty=true;save();show(true);lock();
+});
+const view=()=>{scene.fog.near=cfg.dist*.5;scene.fog.far=cfg.dist};
+click('opts',()=>{$('menu').classList.add('hide');$('settings').classList.remove('hide')});
+click('back',()=>{$('settings').classList.add('hide');$('menu').classList.remove('hide')});
+for(const k of ['dist','sens','snd']){
+ const e=$(k),prop=k=='snd'?'checked':'value';e[prop]=cfg[k];
+ e.oninput=()=>{cfg[k]=k=='snd'?e.checked:+e.value;store('qc_cfg',cfg);view()};
+}
+view();
+click('channel',()=>{const u='https://t.me/qubecraft';if(tg&&tg.initData)tg.openTelegramLink(u);else open(u,'_blank')});
+$('pause').onclick=()=>{haptic();pause()};
+
+/* ПК */
+addEventListener('keydown',e=>{
+ if(!playing)return;keys[e.code]=true;
+ if(/^Digit[1-9]$/.test(e.code))select(+e.code[5]);
+ if(e.code=='Escape')pause();
+ if(e.code=='Space')e.preventDefault();
+});
+addEventListener('keyup',e=>keys[e.code]=false);
+addEventListener('wheel',e=>{if(playing)select((sel-1+(e.deltaY>0?1:8))%9+1)},{passive:true});
+function look(dx,dy,k){P.yaw-=dx*k*cfg.sens;P.pitch=Math.max(-1.55,Math.min(1.55,P.pitch-dy*k*cfg.sens))}
+addEventListener('mousemove',e=>{if(playing&&!touch&&(locked()||e.buttons))look(e.movementX,e.movementY,.0025)});
+canvas.addEventListener('mousedown',e=>{
+ if(!playing||touch)return;
+ if(!locked())lock();
+ if(e.button==0)act(false);if(e.button==2)act(true);
+});
+document.addEventListener('pointerlockchange',()=>{if(!locked()&&!touch)pause()});
+addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('touchmove',e=>{if(!e.target.closest('.screen'))e.preventDefault()},{passive:false});
+
+/* Тач */
+function drag(el,onDown,onMove,onUp){
+ let id=null,last;
+ el.addEventListener('pointerdown',e=>{if(id!==null||!onDown(e))return;id=e.pointerId;last=e;el.setPointerCapture(id);onMove(e,0,0)});
+ el.addEventListener('pointermove',e=>{if(e.pointerId!==id)return;onMove(e,e.clientX-last.clientX,e.clientY-last.clientY);last=e});
+ const end=e=>{if(e.pointerId!==id)return;id=null;onUp()};
+ el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+}
+drag($('joy'),()=>true,e=>{
+ const r=$('joy').getBoundingClientRect();
+ let x=(e.clientX-r.left-60)/45,y=(e.clientY-r.top-60)/45;const l=Math.max(1,Math.hypot(x,y));
+ joy.x=x/l;joy.y=y/l;$('knob').style.translate=`${joy.x*35}px ${joy.y*35}px`;
+},()=>{joy.x=joy.y=0;$('knob').style.translate=''});
+drag(canvas,e=>touch&&playing&&e.clientX>innerWidth*.35,(e,x,y)=>look(x,y,.006),()=>{});
+$('jump').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);jumping=true;haptic()};
+$('jump').onpointerup=$('jump').onpointercancel=()=>jumping=false;
+$('break').onpointerdown=()=>act(false);
+$('place').onpointerdown=()=>act(true);
+
+/* Цикл */
+function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);safe(()=>tg.onEvent('viewportChanged',resize));resize();
+setInterval(()=>{if(playing)save()},10000);
+addEventListener('pagehide',save);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){save();pause()}});
+start(false);
+let prevT=0;
+renderer.setAnimationLoop(t=>{
+ const dt=Math.min(.05,(t-prevT)/1000);prevT=t;
+ if(playing)physics(dt);
+ camera.position.set(P.x,P.y+1.6,P.z);camera.rotation.set(P.pitch,P.yaw,0);camera.updateMatrixWorld();
+ chunks.forEach((ms,i)=>{
+  const near=Math.hypot(i%3*C+8-P.x,(i/3|0)*C+8-P.z)<cfg.dist+12;ms.forEach(m=>m.visible=near);
+ });
+ const h=playing&&ray();mark.visible=!!(h&&h.prev);
+ if(mark.visible){
+  const n=h.prev.map((v,i)=>v-h.c[i]);
+  mark.position.set(...h.c.map((v,i)=>v+.5+n[i]*.506));
+  mark.lookAt(mark.position.x+n[0],mark.position.y+n[1],mark.position.z+n[2]);
+ }
+ renderer.render(scene,camera);
+});
+</script>
+</body>
+</html>
