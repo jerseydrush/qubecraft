@@ -77,6 +77,11 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 
 ### 1.3.2
 
+#### Flat worlds and item pickup
+
+- New flat worlds have small oak groves and underground resources for crafting tools and reaching the Nether. The Nether, End and Sift have level terrain and retain their own blocks, portals and structures. Previously visited dimensions keep their original terrain.
+- Resuming play checks for nearby items in Survival and Creative. Freshly thrown items keep their pickup delay. Spectators leave items on the ground.
+
 #### Building and crafting
 
 - Hold the right mouse button to place blocks repeatedly. Release it to stop.

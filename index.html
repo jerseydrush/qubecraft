@@ -2647,6 +2647,8 @@ function generateLegacy(){
 /* Persistent linked voxel dimensions */
 const QC_DIMENSIONS=['overworld','nether','end','sift'];
 let qcDimName='overworld',qcVisits={},qcProgress={},qcPortalDelay=0,qcPortalMustLeave=false,qcPuzzle={step:0,until:0},qcHealT=0;
+// Save the terrain choice per dimension so a visit never reshapes existing builds.
+let qcFlatTerrain=false;
 const qcDimension=()=>qcDimName;
 const qcDimensionLabel=()=>({overworld:'Overworld',nether:'Nether',end:'End',sift:'Sift'})[qcDimName];
 const qcSay=(en,ru,uk,es)=>addChat(({en,ru,uk,es})[cfg.lang]||en);
@@ -2837,6 +2839,7 @@ function qcDimensionBiome(x,z){
  return bands[Math.max(0,Math.min(4,Math.floor((x+Math.sin(z/9)*7+Math.sin(z/20)*3)/(N/5))))];
 }
 function qcNetherY(x,z){
+ if(qcFlatTerrain)return 22;
  const y=19+Math.sin(x/6.5+seed%15)*3.5+Math.cos(z/8.5)*3.5+Math.sin((x+z)/11)*2.8;
  return Math.max(10,Math.floor(y+(qcDimensionBiome(x,z)==='Basalt Deltas'?2.5:0)));
 }
@@ -2850,7 +2853,7 @@ function qcDimensionSpawn(type){
  if(type==='warden'){const [x,y,z]=qcGateSite('sift');return[x+.5,y,z+.5]}
  return[N/2+.5,24,N/2+.5];
 }
-function qcEndExitCenter(){return[N/2,18,N/2]}
+function qcEndExitCenter(){return[N/2,qcFlatTerrain?21:18,N/2]}
 function qcNativeTree(x,y,z,log,leaf,height){
  for(let a=0;a<height;a++)qcBuild(x,y+a,z,log);
  for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=-2;dy<=1;dy++){
@@ -2916,10 +2919,10 @@ function qcGenerateNetherFire(){
 }
 function qcGenerateNether(){
  for(let x=0;x<N;x++)for(let z=0;z<N;z++){
-  const biome=qcDimensionBiome(x,z),height=qcNetherY(x,z),roof=H-8+Math.floor(Math.sin(x/11)*Math.cos(z/9)*4);
+  const biome=qcDimensionBiome(x,z),height=qcNetherY(x,z),roof=qcFlatTerrain?H-8:H-8+Math.floor(Math.sin(x/11)*Math.cos(z/9)*4);
   const basin=Math.sin((x+seed%31)*.086)*Math.cos((z-seed%17)*.108)+Math.sin((x-z)*.145)*.35;
-  const sea=basin>(biome==='Basalt Deltas'?.41:.63),floor=sea?Math.min(height,10+Math.floor((1-basin)*2)):height;
-  const drip=qcDimNumber(x,99,z)>.990&&!sea&&roof-floor>=12&&Math.hypot(x-N/2,z-(N/2-3))>8;
+  const sea=!qcFlatTerrain&&basin>(biome==='Basalt Deltas'?.41:.63),floor=sea?Math.min(height,10+Math.floor((1-basin)*2)):height;
+  const drip=!qcFlatTerrain&&qcDimNumber(x,99,z)>.990&&!sea&&roof-floor>=12&&Math.hypot(x-N/2,z-(N/2-3))>8;
   const dripTip=roof-2-Math.floor(qcDimNumber(x,111,z)*3);
   const top=biome==='Soul Sand Valley'?(generatorVersion>=7&&Math.sin((x+seed%61)/5.7)*Math.cos((z-seed%91)/6.1)+qcDimNumber(x,867,z)*.24>.27?QC_SOUL_SOIL:198):biome==='Basalt Deltas'?200:biome==='Crimson Forest'?201:biome==='Warped Forest'?202:199;
   for(let y=0;y<H;y++){
@@ -2927,7 +2930,7 @@ function qcGenerateNether(){
    if(y===0||y>=H-2||(y===1&&qcDimNumber(x,3,z)>.65))block=11;
    else if(y>=roof)block=199;
    else if(y<=floor){
-    const tunnels=y<floor-3&&y>2&&Math.sin(x*.28)*Math.cos(y*.35)+Math.sin(z*.25)*Math.cos((y+x)*.19)>1.07;
+    const tunnels=!qcFlatTerrain&&y<floor-3&&y>2&&Math.sin(x*.28)*Math.cos(y*.35)+Math.sin(z*.25)*Math.cos((y+x)*.19)>1.07;
     if(tunnels)block=y<7?87:0;else block=y===floor?top:biome==='Basalt Deltas'&&y>floor-4?200:199;
    }else if(sea&&y<=14)block=87;
    else if(drip&&y>dripTip&&y<roof)block=199;
@@ -2946,14 +2949,20 @@ function qcGenerateNether(){
   if(top===201||top===202){
    if(n>.965&&x>3&&x<N-4&&z>3&&z<N-4)qcNativeTree(x,floor+1,z,top===201?203:204,top===201?205:206,4+Math.floor(n*17)%3);
    else if(n>.76&&!get(x,floor+1,z))qcBuild(x,floor+1,z,top===201?240:241);
-  }else if(top===200&&n>.86)for(let h=1;h<=2+Math.floor(n*10)%4;h++)qcBuild(x,floor+h,z,200);
+  }else if(!qcFlatTerrain&&top===200&&n>.86)for(let h=1;h<=2+Math.floor(n*10)%4;h++)qcBuild(x,floor+h,z,200);
+ }
+ if(qcFlatTerrain){
+  for(const [sx,sz] of [[.12,.22],[.46,.8],[.85,.58]]){
+   for(let a=-4;a<=4;a++)for(let b=-3;b<=3;b++)
+    if(a*a+2*b*b<=15)qcBuild(Math.floor(N*sx)+a,22,Math.floor(N*sz)+b,87);
+  }
  }
  const x=N/2,z=N/2-5;
  qcPlatform(x,23,z+2,4,245);
  for(let a=-2;a<2;a++)for(let b=0;b<5;b++)qcBuild(x+a,22+b,z,a===-2||a===1||b===0||b===4?197:231);
  for(let x=3;x<N-3;x+=4)for(let z=3;z<N-3;z+=4){
   if(qcDimNumber(x,831,z)<.914)continue;
-  const roof=H-8+Math.floor(Math.sin(x/11)*Math.cos(z/9)*4);
+  const roof=qcFlatTerrain?H-8:H-8+Math.floor(Math.sin(x/11)*Math.cos(z/9)*4);
   if(get(x,roof-1,z)||!get(x,roof,z))continue;
   qcBuild(x,roof-1,z,467);if(!get(x,roof-2,z))qcBuild(x,roof-2,z,467);
   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
@@ -2979,8 +2988,9 @@ function qcGenerateEnd(){
  const c=N/2;
  for(let x=0;x<N;x++)for(let z=0;z<N;z++){
   const r=Math.hypot(x-c,z-c),bias=Math.sin(x/5)*Math.cos(z/5)*5+Math.sin(z/9)*3;
-  if(r>Math.min(34,N*.40)+bias)continue;
-  const h=19+Math.max(-5,Math.min(5,Math.floor(bias*.5))),low=Math.max(6,Math.floor(7+r*.22));
+  if(!qcFlatTerrain&&r>Math.min(34,N*.40)+bias)continue;
+  const h=qcFlatTerrain?20:19+Math.max(-5,Math.min(5,Math.floor(bias*.5))),low=qcFlatTerrain?1:Math.max(6,Math.floor(7+r*.22));
+  if(qcFlatTerrain)qcBuild(x,0,z,11);
   for(let y=low;y<=h;y++)qcBuild(x,y,z,207);
   const n=qcDimNumber(x,2,z);
   if(n>.975&&r>9)for(let k=0;k<2+Math.floor(n*29)%4;k++){qcBuild(x,h+1+k,z,208);if(k===2)qcBuild(x+1,h+1+k,z,208)}
@@ -2989,7 +2999,7 @@ function qcGenerateEnd(){
   const a=i*Math.PI*2/7,x=Math.floor(c+Math.cos(a)*21),z=Math.floor(c+Math.sin(a)*21);
   for(let y=14;y<28+(i*5)%14;y++)for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)qcBuild(x+dx,y,z+dz,197);
  }
- qcPlatform(c,18,c,3,207);qcSetEndExit();
+ qcPlatform(...qcEndExitCenter(),3,207);qcSetEndExit();
  qcPlatform(c+12,21,c,4,207);
 }
 const QC_SIFT_LAYOUT=2;
@@ -3021,7 +3031,24 @@ function qcSiftOre(x,y,z){
  const field=Math.sin((x+seed%21)*.52+y*.74)*Math.cos(z*.58-y*.63);
  return (field>.83&&qcDimNumber(x,y+801,z)>.78)||qcDimNumber(x,y+901,z)>.9982?465:250;
 }
+const qcSpringDistance=(a,b)=>Math.hypot(a+8,(b-2)*.91);
+function qcGenerateFlatSift(){
+ const c=N/2,blooms=[242,455,456,457];
+ for(let x=0;x<N;x++)for(let z=0;z<N;z++){
+  qcBuild(x,0,z,11);
+  for(let y=1;y<23;y++)qcBuild(x,y,z,qcSiftOre(x,y,z));
+  qcBuild(x,23,z,qcDimensionBiome(x,z)==='Pearl Shoals'?230:209);
+ }
+ for(let x=3;x<N-3;x++)for(let z=3;z<N-3;z++){
+  if(Math.abs(x-c)<14&&Math.abs(z-c)<12)continue;
+  const n=qcDimNumber(x,508,z);
+  if(n>(qcDimensionBiome(x,z)==='Turquoise Groves'?.969:.992))qcNativeTree(x,24,z,243,244,4+Math.floor(n*92)%3);
+  else if(n<.095)qcBuild(x,24,z,blooms[Math.floor(n*481)%blooms.length]);
+ }
+ qcSiftTerrace(c,()=>23);
+}
 function qcGenerateSift(){
+ if(qcFlatTerrain)return qcGenerateFlatSift();
  const c=N/2,lower=new Uint8Array(N*N),upper=new Uint8Array(N*N);
  const lobes=[[.50,.50,.145],[.24,.27,.116],[.24,.66,.110],[.51,.22,.091],[.75,.25,.122],[.76,.64,.129],[.54,.78,.088]]
   .map(([x,z,r])=>[Math.round(x*N),Math.round(z*N),r*N]);
@@ -3081,9 +3108,8 @@ function qcGenerateSift(){
   qcBuild(x,y,z,210);
  }
  // Reserve the terrace and spring before planting, including two blocks for crowns.
- const springDistance=(a,b)=>Math.hypot(a+8,(b-2)*.91);
  const nearGate=(a,b)=>(Math.abs(a)<=6&&Math.abs(b)<=10)||
-  (Math.abs(a)<=7&&Math.abs(b-4)<=7)||springDistance(a,b)<=7.8;
+  (Math.abs(a)<=7&&Math.abs(b-4)<=7)||qcSpringDistance(a,b)<=7.8;
  const blooms=[242,455,456,457];
  for(let x=3;x<N-4;x++)for(let z=3;z<N-4;z++){
   const k=x+N*z,b=qcDimensionBiome(x,z);
@@ -3095,6 +3121,9 @@ function qcGenerateSift(){
    else if(roll>(island?.58:.52))qcBuild(x,top+1,z,blooms[Math.floor(roll*481)%blooms.length]);
   }
  }
+ qcSiftTerrace(c,(x,z)=>upper[yf(x,z)]);
+}
+function qcSiftTerrace(c,heightAt){
  qcPlatform(c,24,c+4,5,209);
  // Wide planted terrace and a fully dry path through both sides of the return frame.
  for(let z=c-8;z<=c+8;z++)for(let a=-4;a<=4;a++){
@@ -3104,9 +3133,9 @@ function qcGenerateSift(){
  qcSiftRing(c,24,c-4,250,true);
  // Keep a dry rim around the healing spring and taper it into the island.
  for(let a=-13;a<=-5;a++)for(let b=-3;b<=7;b++){
-  const d=springDistance(a,b);
+  const d=qcSpringDistance(a,b);
   if(d>5)continue;
-  const x=c+a,z=c+b,top=upper[yf(x,z)],water=d<=2.65;
+  const x=c+a,z=c+b,top=heightAt(x,z),water=d<=2.65;
   const bank=23+Math.round(((top||19)-23)*smooth(3.65,5,d));
   const surface=water?22:bank;
   for(let y=Math.min(top||19,21);y<surface;y++)qcBuild(x,y,z,250);
@@ -3212,7 +3241,7 @@ function qcRestoreDimension(s){
  qcProgress={endUnlocked:s?.dimensionProgress?.endUnlocked===true,endDefeated:s?.dimensionProgress?.endDefeated===true,dragonEggAwarded:s?.dimensionProgress?.dragonEggAwarded===true,siftUnlocked:s?.dimensionProgress?.siftUnlocked===true};
  qcPortalDelay=1.4;qcPortalMustLeave=true;qcPuzzle={step:0,until:0};qcHealT=0;
 }
-function qcDimensionSave(){return{dimension:qcDimName,dimensions:qcVisits,dimensionProgress:qcProgress,qcGateLayouts,qcSiftLayout:qcDimName==="sift"?QC_SIFT_LAYOUT:undefined}}
+function qcDimensionSave(){return{dimension:qcDimName,qcFlatTerrain,dimensions:qcVisits,dimensionProgress:qcProgress,qcGateLayouts,qcSiftLayout:qcDimName==="sift"?QC_SIFT_LAYOUT:undefined}}
 function qcTravel(to,respawning=false){
  respawning=respawning===true&&to==='overworld'&&gameMode==='survival'&&P.hp===0&&!qcHardcore;
  if((P.hp===0&&!respawning)||qcHardcoreDead||!QC_DIMENSIONS.includes(to)||to===qcDimName||!worldLoaded)return false;
@@ -3224,7 +3253,7 @@ function qcTravel(to,respawning=false){
  delete visits[to];
  const spawn=to==='overworld'?null:qcDimensionSpawn(to);
  const next={
-  ...landing,v:current.v,seed,generatorVersion,dimension:to,dimensions:visits,dimensionProgress:qcProgress,
+  ...landing,v:current.v,seed,generatorVersion,dimension:to,qcFlatTerrain:landing?landing.qcFlatTerrain===true:worldConfig.type==='flat',dimensions:visits,dimensionProgress:qcProgress,
   worldConfig:current.worldConfig,qcGateLayouts:current.qcGateLayouts,edits:landing?.edits||{},p:respawning?null:landing?.p||spawn,sp:landing?.sp||spawn,
   inv:current.inv,ar:current.ar,hotbar:current.hotbar,activeSlot:current.activeSlot,mode:current.mode,hardcore:current.hardcore,hardcoreDead:current.hardcoreDead,
   hp:respawning?20:current.hp,hg:respawning?20:current.hg,gamerules:current.gamerules,xp:current.xp,experience:current.experience,qcXp:current.qcXp,qcBossFlags:current.qcBossFlags,qcTags:current.qcTags,
@@ -3331,6 +3360,16 @@ function qcDimensionFrame(dt,preview){
  return true;
 }
 
+function qcFlatResources(){
+ // Keep the building area level. Small groves and ore veins supply the portal route.
+ const c=N/2;
+ for(const [x,z] of [[c-14,c-12],[c+15,c+13],[c-18,c-9],[c+19,c+10]])qcNativeTree(x,13,z,8,10,5);
+ for(let x=1;x<N-1;x++)for(let z=1;z<N-1;z++)for(let y=2;y<=8;y++){
+  if(get(x,y,z)!==3)continue;
+  const n=qcCaveRandom(x>>1,810+y,z>>1);
+  if(n<(y===2?.012:y===3?.025:.055))qcBuild(x,y,z,y===2?88:y===3?26:y<6?25:y===8?64:24);
+ }
+}
 function generate(){
  qcHives.clear();qcGeneratedHives.clear(); qcAxolotlPools.length=0;
  if(qcDimension()!=='overworld'){qcGenerateDimension();return}
@@ -3411,6 +3450,7 @@ function generate(){
    if((winter||alpineFrost)&&y===h)snowy.push([x,h,z]);
   }
  }
+ if(qcFlatTerrain)qcFlatResources();
  for(let i=0;i<(worldConfig.type==='flat'?0:generatorVersion>=4?540:300);i++){
   const x=2+rnd()*(N-4)|0,z=2+rnd()*(N-4)|0,h=surface(x,z),bm=getBiome(x,z),jungle=bm==='Jungle',winter=bm==='Winter',taiga=bm==='Taiga';
   if(bm==='Desert'){
@@ -4557,6 +4597,14 @@ function qcLavaAtDrop(x,y,z){
  const bx=Math.floor(x),by=Math.floor(y),bz=Math.floor(z);
  return isLava(get(bx,by,bz))&&y-by<lavaHeight(bx,by,bz)/16;
 }
+function qcCollectDrop(i){
+ const d=drops[i];
+ if(!playing||gameMode==='spectator'||P.hp<=0||d.delay>0||
+    Math.hypot(P.x-d.x,P.y+.6-d.y,P.z-d.z)>=QC_DROP_PICKUP_RADIUS)return false;
+ giveToHotbar(d.id,d.count||1,d.wear);
+ drops.splice(i,1);disposeMesh(d.m,true);showItemName(d.id);sfx('click');
+ return true;
+}
 function updateDrops(dt){
  for(let i=drops.length-1;i>=0;i--){
   const d=drops[i];d.t+=dt;d.age+=dt;
@@ -4579,11 +4627,7 @@ function updateDrops(dt){
   }
   d.m.rotation.y+=3.4*dt;d.m.rotation.x+=1.1*dt;
   d.m.position.set(d.x,d.y+Math.sin(d.t*3.5)*.1,d.z);
-  if(gameMode==='survival'&&d.delay<=0&&Math.hypot(P.x-d.x,P.y+.6-d.y,P.z-d.z)<QC_DROP_PICKUP_RADIUS){
-   disposeMesh(d.m,true);drops.splice(i,1);
-   giveToHotbar(d.id,d.count||1,d.wear);showItemName(d.id);
-   sfx('click');
-  }
+  qcCollectDrop(i);
  }
 }
 
@@ -6106,6 +6150,7 @@ function start(fresh,custom,customSeed,customMode,newConfig,newRules){
  $('dead').classList.add('hide');qcRefreshDeathLabels();
  gameMode=qcHardcore?'survival':customMode||s?.mode||'survival';worldConfig={...DEFAULT_WORLD,...(s?.worldConfig||newConfig)};gamerules={...DEFAULT_RULES,...(s?.gamerules||newRules)};if(qcHardcore)gamerules.keepInventory=false;
  generatorVersion=qcGeneratorForSave(s);qcWorldSize(generatorVersion);
+ qcFlatTerrain=worldConfig.type==='flat'&&(!s||s.qcFlatTerrain===true);
  seed=customSeed??s?.seed??(1+Math.random()*1e6|0);edits=s?.edits||{};qcChestInit();
  generate();qcGenerateOverworldGates();qcPrepareSiftSave(s);for(const k in edits)data[k]=edits[k];qcRestoreGroundFire();repairBamboo();initializeVines();qcRestoreBedColors(s);qcOrchardRestore(s);qcLoadChestData(s);qcCopperStart();
  rebuildTorches();furnaceGlow.clear();qcLoadAudioBlocks(s?.audioBlocks);
@@ -7462,6 +7507,7 @@ function show(game){
  playing=game;resetControls();if(!game&&!$('chat-box').classList.contains('hide'))toggleChat(false,false);
  $('knob').style.translate='';if(!game&&rainGain)rainGain.gain.value=0;
  $('hud').classList.toggle('hide',!game);$('menu').classList.toggle('hide',game);
+ if(game&&worldLoaded)for(let i=drops.length-1;i>=0;i--)qcCollectDrop(i);
 }
 function pause(){
  if(!playing)return;show(false);save();hasStarted=true;applyLang();
@@ -8463,7 +8509,7 @@ qcPackInit();
 let prevT=0;
 renderer.setAnimationLoop(t=>{
  qcAnimateLiquids(t);
- const dt=Math.min(.05,(t-prevT)/1000);prevT=t;qcTickSpyglass(dt);
+ const dt=Math.max(0,Math.min(.05,(t-prevT)/1000));prevT=t;qcTickSpyglass(dt);
  if(dt>0)fps=Math.round(fps*.9+.1/dt);
  const inMenu=['menu','worlds','settings'].some(id=>!$(id).classList.contains('hide'));
  if(canvas.classList.contains('qc-menu-view')!==inMenu)canvas.classList.toggle('qc-menu-view',inMenu);
