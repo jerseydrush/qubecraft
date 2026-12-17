@@ -70,7 +70,7 @@ input[type=range]{width:100%;touch-action:pan-x}
  <div id="f3" class="hide"></div>
  <div id="chat-log"></div>
  <div id="chat-box" class="hide">
-  <input id="chat-in" type="text" placeholder="/time set day | /gamemode | /seed">
+  <input id="chat-in" type="text" placeholder="/help | /give <id> [n] | /time | /gamemode | /seed">
   <button id="chat-send" style="padding:8px 12px">➤</button>
  </div>
  <div id="bar"></div>
@@ -293,7 +293,7 @@ COL.forEach((c,i)=>{for(let x=0;x<16;x++)for(let y=0;y<16;y++){
  if(i==21&&y>5&&y<10)col='#eee';
  if(i==22&&(x%4==0||y%4==0))col='#5c3d22'; // crafting table
  if(i==23&&y>6&&y<13&&x>4&&x<11)col='#e86a24'; // furnace fire
- if(i==25){col=(y<5)?'#ffdd44':(x>5&&x<10)?'#6b4a2b':'#222'} // torch
+ if(i==25){if(x<6||x>9)continue;col=y<4?'#ffee55':y<6?'#ff7711':'#6b4a2b'} // torch with bright flame tip
  if(i==26&&(x+y)%4==0)col='#b5a324'; // sponge
  if(i==28&&y%5==0)col='#b03028'; // hay
  if(i==35&&x>11)col='#eee'; // bed pillow
@@ -407,7 +407,8 @@ function generate(){
     const cave=Math.sin((x+s1)*.28)*Math.cos((y+s2)*.35)+Math.sin((z+s3)*.28)*Math.cos((x-y)*.25);
     if(cave>1.15){data[idx(x,y,z)]=(y<10&&rnd()<(10-y)*.04)?87:0;continue}
    }
-   let blk=y<h-3?3:h<waterLevel?(Math.sin(x*.25)*Math.cos(z*.25)>.25?5:Math.sin(x*.25)*Math.cos(z*.25)<-.25?64:2):(desert||h<=waterLevel+1)?5:y==h?1:2;
+   const patch=Math.sin(x*.25)*Math.cos(z*.25)+.45*Math.sin((x+z)*.55)+.25*Math.cos((x-z)*.7);
+   let blk=y<h-3?3:h<waterLevel?(patch>.3?5:patch<-.3?64:2):(desert||h<=waterLevel+1)?5:y==h?1:2;
    if(blk===3&&y<12&&rnd()<(12-y)*.008)blk=88; // diamond ore deeper underground
    if(blk===3&&Math.sin(x*.7+s1)*Math.cos(y*.9)*Math.sin(z*.6+s3)>.45)blk=64;
    if(y===h&&h<waterLevel&&rnd()<.18)blk=64;
@@ -1224,7 +1225,13 @@ function runCmd(raw){
   else addChat('Usage: /gamemode survival|creative|spectator');
  }else if(p[0]==='seed'){
   addChat(`Seed: ${seed}`);
- }else addChat('Unknown command');
+ }else if(p[0]==='help'){
+  addChat('Commands: /time set day|night, /weather clear|rain|thunder, /gamemode s|c|sp, /give <id> [n], /seed');
+ }else if(p[0]==='give'){
+  const gid=+p[1],gn=Math.max(1,+p[2]||1);
+  if(gid>0){P.inv[gid]=(P.inv[gid]||0)+gn;renderBar();addChat(`Gave ${gn}x #${gid}`)}
+  else addChat('Usage: /give <id> [count]');
+ }else addChat('Unknown command (try /help)');
 }
 function toggleChat(open){
  const box=$('chat-box');
