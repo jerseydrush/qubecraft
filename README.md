@@ -28,7 +28,9 @@
 - Bamboo grows from the ground; unsupported bamboo is cleaned up on world load.
 - Sky, fog and precipitation blend across biome boundaries. New terrain has softer edges; existing saves keep their original generator.
 - The main menu uses an animated, blurred panorama rendered from real voxel terrain. The pause menu still shows the active world.
-- A torch melts adjacent ice into one water source; breaking ice leaves no water.
+- A torch takes about eight seconds to melt adjacent ice. The torch breaks and the new water source flows. Mining ice leaves no water.
+- Creative inventories have multilingual search. Ctrl-click or touch and hold to take 64 items, and Ctrl+Q or hold the drop button to drop the full selected stack. Dropping items removes them from creative inventory, too.
+- Glass borders connect; furnaces briefly emit light after smelting; held torches have a narrow model. Stone and all wood slabs fit in either half-block and matching halves form a full block.
 - All logs have end grain, and exposed ground accumulates up to eight snow layers during snowfall.
 - Players in Survival and mobs take damage after falling more than three blocks, except when landing in water.
 - Lava flows and has a lowered, graduated surface. Hay has a straw texture, bedrock can be broken in Creative, and seaweed can be harvested. Leaf blocks have individual species and snowy variants.
@@ -77,7 +79,9 @@ JavaScript syntax and automated game-logic tests were run using Node.js and the 
 ### 1.1.0 - Переходи між біомами
 - Бамбук росте із землі. Небо, туман і опади змінюються плавніше. М’якші межі рельєфу діють у нових світах.
 - У головному меню показано розмиту рухому панораму справжнього ігрового рельєфу. У меню паузи видно поточний світ.
-- Смолоскип плавить сусідній лід в одне джерело води. Зламаний лід не залишає води.
+- Смолоскип плавить сусідній лід приблизно за вісім секунд, ламається, а вода розтікається. Зламаний лід не залишає води.
+- Творчий інвентар має багатомовний пошук. Ctrl або довге натискання дає змогу взяти 64 предмети чи викинути весь стак. Викинуті предмети зникають з інвентарю.
+- Рамки скла з’єднуються. Активна піч коротко світиться, а смолоскип у руці має тонку модель. Кам’яні й дерев’яні плити можна ставити в обидві половини блока.
 - На торцях колод видно річні кільця; під час снігопаду сніг накопичується до восьми шарів.
 - У виживанні гравець і моби отримують шкоду від падіння з висоти понад три блоки, крім приземлення у воду.
 - Лава розтікається; сіно має нову текстуру, корінну породу можна ламати в творчому режимі, а водорості можна збирати. Листя кожного дерева має звичайний і засніжений варіанти.
@@ -119,7 +123,9 @@ JavaScript syntax and automated game-logic tests were run using Node.js and the 
 ### 1.1.0 - Переходы между биомами
 - Бамбук растёт из земли. Небо, туман и осадки меняются плавнее. Плавные границы рельефа действуют в новых мирах.
 - В главном меню видна размытая движущаяся панорама настоящего игрового рельефа. В меню паузы остаётся текущий мир.
-- Факел растапливает соседний лёд в один источник воды. При ломании льда вода не появляется.
+- Факел растапливает соседний лёд примерно за восемь секунд, ломается, и вода растекается. При ломании льда вода не появляется.
+- В креативе появился поиск на трёх языках. Ctrl+клик или долгое нажатие берёт 64 предмета, Ctrl+Q или удержание кнопки выброса выкидывает весь стак. Выброшенные предметы исчезают из инвентаря и в креативе.
+- У соединённого стекла нет внутренних рамок. Печь ненадолго светится после плавки, а факел в руке имеет тонкую 3D-модель. Каменные и деревянные плиты ставятся в обе половины блока.
 - На торцах брёвен видны годичные кольца; во время снегопада снег нарастает до восьми слоёв.
 - Игрок в выживании и мобы получают урон от падения с высоты больше трёх блоков, кроме приземления в воду.
 - Лава растекается; у сена новая текстура, бедрок можно ломать в креативе, а водоросли можно добывать. У листвы каждой породы свои обычные и заснеженные блоки.
