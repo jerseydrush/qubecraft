@@ -93,4 +93,5 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 - **Loot and ore:** Generated chests in the Overworld and Nether have a chance to hold a music disc. Newly generated worlds have about a quarter less diamond ore; existing saves keep their original ore layout.
 - **Boats and wildlife:** Craft a boat from five matching planks; each wood type has its own boat. Boats and mobs respond to local lighting. Small, fragile bats rarely appear in dark Overworld caves.
 - **Sulfur caves:** New worlds can contain green sulfur pools. Sulfur releases green bubbles into the water and poisons swimmers. Add a sulfur block to an awkward potion to brew a Potion of Poison.
+- **Farming:** Till soil with a hoe and plant wheat seeds found in tall grass. Water within five blocks keeps farmland wet and lets wheat grow; bone meal speeds it up. Dry farmland turns back into dirt and then grass. Craft bread from harvested wheat.
 - Existing saves keep their world size and player edits. To see the new Basalt Deltas lava distribution, create a new normal world.
