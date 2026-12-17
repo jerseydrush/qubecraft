@@ -2793,6 +2793,7 @@ function qcBuildDeepDarkCaveLinks(kind='sift'){
  for(const {dx,dz,max} of candidates.slice(0,2))for(let k=5;k<=max;k++){
   const a=x+dx*k,b=z+dz*k;
   if(!inside(a,y+1,b))break;
+  if(qcWetBox(a,y,b,1+dz,1+Math.abs(dx),-1,2))break;
   if(k>7&&[[0,0],[dx,dz],[-dz,-dx],[dz,dx]].some(([a0,b0])=>{
    for(let top=y+3;top<=y+6;top++)if(!soft(get(a+a0,top,b+b0)))return false;
    return true;
@@ -3159,6 +3160,13 @@ function qcGenerateDimension(){
 }
 function qcBuildGateVault(kind){
  const [x,y,z]=qcGateSite(kind),wall=kind==='end'?23:247;
+ if(qcGateLayouts[kind]?.drySite&&qcWetBox(x,y,z,8,7,-2,6)){
+  // Seal the outer layer if even the deepest candidate intersects a liquid pocket.
+  for(let i=x-8;i<=x+8;i++)for(let j=z-7;j<=z+7;j++)for(let h=y-2;h<=y+6;h++){
+   const id=get(i,h,j);
+   if(isWater(id)||isLava(id))qcBuild(i,h,j,3);
+  }
+ }
  for(let a=-7;a<=7;a++)for(let b=-6;b<=6;b++)for(let h=-1;h<=5;h++){
   const flatLegacy=kind==='end'&&worldConfig.type==='flat'&&y>=8;
   if(flatLegacy&&y+h>12)continue;
@@ -3183,7 +3191,7 @@ function qcBuildGateVault(kind){
 }
 function qcReplaceEndLayout(){
  const old=qcGateLayouts.end?.site,p=qcDefaultGateSite('end'),[x,y,z]=p;
- const valid=Array.isArray(old)&&old.length===3&&old.every(Number.isInteger)&&old[0]>=9&&old[0]<N-9&&old[1]>=3&&old[1]+5<H&&old[2]>=8&&old[2]<N-8;
+ const valid=Array.isArray(old)&&old.length===3&&old.every(Number.isInteger)&&old[0]>=9&&old[0]<N-9&&old[1]>=2&&old[1]+5<H&&old[2]>=8&&old[2]<N-8;
  return{site:valid?old:[x,worldConfig.type==='flat'?6:y,z],underground:true};
 }
 function qcSourceEndPortal(){
@@ -3208,11 +3216,36 @@ function qcLandFromEnd(from){
  [P.x,P.y,P.z]=findDrySpawn();P.vy=0;P.fallPeak=null;dirty=true;
 }
 
+function qcWetBox(x,y,z,rx,rz,low,high){
+ for(let h=high;h>=low;h--)for(let i=x-rx;i<=x+rx;i++)for(let j=z-rz;j<=z+rz;j++){
+  const id=get(i,y+h,j);
+  if(isWater(id)||isLava(id))return true;
+ }
+ return false;
+}
+function qcDryVault(kind,layout){
+ if(layout.site===qcGateLayouts[kind]?.site)return qcGateLayouts[kind];
+ const [cx,cy,cz]=layout.site,other=qcGateSite(kind==='end'?'sift':'end');
+ // Try dry land first, then descend below the seabed in ocean worlds.
+ for(const land of [true,false])for(let r=0;r<=24;r+=3)
+ for(let dx=-r;dx<=r;dx+=3)for(let dz=-r;dz<=r;dz+=3){
+  if(Math.max(Math.abs(dx),Math.abs(dz))!==r)continue;
+  const x=cx+dx,z=cz+dz;
+  if(x<9||x>=N-9||z<8||z>=N-8||Math.abs(x-other[0])<20&&Math.abs(z-other[2])<18)continue;
+  if(land&&qcGateSurface(x,z)==null)continue;
+  for(let y=land?cy:2;y>=(land?Math.max(3,cy-3):2);y--){
+   if(qcWetBox(x,y,z,8,7,-2,6))continue;
+   if(land&&qcWetBox(x,y,z,7,6,7,H-y-1))break;
+   return {...layout,drySite:true,site:[x,y,z]};
+  }
+ }
+ return {...layout,drySite:true,site:[cx,2,cz]};
+}
 function qcGenerateOverworldGates(){
  if(qcDimName!=='overworld'||!qcStructuresEnabled())return;
- qcGateLayouts.end=qcReplaceEndLayout();
+ qcGateLayouts.end=qcDryVault('end',qcReplaceEndLayout());
  qcBuildGateVault('end');qcBuildDeepDarkCaveLinks('end');
- qcGateLayouts.sift=qcChooseDeepDarkLayout();
+ qcGateLayouts.sift=qcDryVault('sift',qcChooseDeepDarkLayout());
  qcBuildGateVault('sift');qcBuildDeepDarkCaveLinks();
 }
 function qcOnNote(p,pitch){
@@ -3378,6 +3411,15 @@ function qcFlatResources(){
  }
 }
 function generate(){
+ // New dry sites are chosen after terrain generation. Replay the same cave exclusions on load.
+ const saved=qcGateLayouts;
+ if(saved.end?.drySite||saved.sift?.drySite){
+  qcGateLayouts={...saved};
+  for(const kind of ['end','sift'])if(saved[kind]?.drySite)delete qcGateLayouts[kind];
+ }
+ try{generateTerrain()}finally{qcGateLayouts=saved}
+}
+function generateTerrain(){
  qcHives.clear();qcGeneratedHives.clear(); qcAxolotlPools.length=0;
  if(qcDimension()!=='overworld'){qcGenerateDimension();return}
  if(worldConfig.type==='flat'&&!qcStructuresEnabled()){
@@ -6211,7 +6253,12 @@ function start(fresh,custom,customSeed,customMode,newConfig,newRules){
 const STAND_HEIGHT=1.8,CROUCH_HEIGHT=1.5,CRAWL_HEIGHT=.86;
 let bodyHeight=STAND_HEIGHT,touchCrouch=false,touchSprint=false,crawlHeld=false,lastSneakTap=-Infinity;
 const shiftKey=code=>qcIsKey('crouch',code);
-let qcSwimming=false,qcRestoredPose=0;
+let qcSwimming=false,qcRestoredPose=0,qcResumeSwim=false,qcSwimMoved=false;
+let qcForwardSprint=false,qcForwardTap=-Infinity;
+function qcPressForward(now){
+ qcForwardSprint=now-qcForwardTap<=300;
+ qcForwardTap=qcForwardSprint?-Infinity:now;
+}
 const sneakDown=()=>qcHeld('crouch')||touchCrouch||!!qcRestoredPose;
 function pressSneak(now){if(sneakDown())return;crawlHeld=now-lastSneakTap<=340;lastSneakTap=crawlHeld?-Infinity:now}
 function releaseSneak(){
@@ -6279,8 +6326,12 @@ function physics(dt){
  const water=isWater(b1)||isWater(b2);
  const lava=isLava(b1)||isLava(b2);
  const hasInput=Math.hypot(f,s)>.05;
- const wantsSprint=qcHeld('sprint')||touchSprint||Math.hypot(joy.x,joy.y)>.85;
- qcSwimming=water&&!lava&&!P.fly&&hasInput&&wantsSprint&&!sneakDown();
+ const wantsSprint=(qcForwardSprint&&qcHeld('forward'))||qcHeld('sprint')||touchSprint||Math.hypot(joy.x,joy.y)>.85;
+ if(qcResumeSwim){
+  if(!water||lava||P.fly||sneakDown()||wantsSprint||(qcSwimMoved&&!hasInput))qcResumeSwim=false;
+  else if(hasInput)qcSwimMoved=true;
+ }
+ qcSwimming=qcResumeSwim||(water&&!lava&&!P.fly&&hasInput&&wantsSprint&&!sneakDown());
  updatePosture();
  const crawl=bodyHeight===CRAWL_HEIGHT,crouch=bodyHeight<STAND_HEIGHT;
  const sprint=wantsSprint&&!water&&!crouch;
@@ -7530,7 +7581,7 @@ function qcToggleMouse(){
  else lock();
 }
 $('qc-mouse-toggle').onclick=qcToggleMouse;
-function resetControls(){qcRestoredPose=0;qcSwimming=false;qcHeldBlock=0;mining=false;jumping=false;touchCrouch=false;crawlHeld=false;lastSneakTap=-Infinity;joy.x=joy.y=0;for(const k in keys)keys[k]=false;$('knob').style.translate='';}
+function resetControls(){qcForwardSprint=qcResumeSwim=qcSwimMoved=false;qcForwardTap=-Infinity;qcRestoredPose=0;qcSwimming=false;qcHeldBlock=0;mining=false;jumping=false;touchCrouch=false;crawlHeld=false;lastSneakTap=-Infinity;joy.x=joy.y=0;for(const k in keys)keys[k]=false;$('knob').style.translate='';}
 let panoramaMenu=true;
 function show(game){
  if(game&&(qcHardcoreDead||P.hp===0)){panoramaMenu=false;playing=false;if(qcChatOpen())toggleChat(false,false);resetControls();$('menu').classList.add('hide');$('hud').classList.add('hide');$('dead').classList.remove('hide');qcRefreshDeathLabels();return}
@@ -7830,14 +7881,14 @@ function qcShotLanguage(){
  const button=$('qc-shot-button');
  button.title=text[0];button.setAttribute('aria-label',text[0]);button.classList.remove('hide');
 }
-let qcShotPose=0;
+let qcShotPose=0,qcShotSwimming=false;
 function qcResetShotControls(){
  resetControls();
- qcRestoredPose=qcShotPose;
+ qcRestoredPose=qcShotPose;qcSwimming=qcResumeSwim=qcShotSwimming;
 }
 function qcShotRequest(){
  if(!playing||!worldLoaded||qcShotBusy||!$('chat-box').classList.contains('hide'))return;
- qcShotPose=!P.fly&&!qcSwimming&&sneakDown()?(qcRestoredPose||(crawlHeld?CRAWL_HEIGHT:CROUCH_HEIGHT)):0;
+ qcShotSwimming=qcSwimming;qcShotPose=!P.fly&&!qcSwimming&&sneakDown()?(qcRestoredPose||(crawlHeld?CRAWL_HEIGHT:CROUCH_HEIGHT)):0;
  qcShotBusy=true;qcShotQueued=true;qcResetShotControls();haptic();
 }
 function qcShotCaptureFrame(){
@@ -7880,7 +7931,7 @@ function qcShotError(){addChat(qc13Text('Could not capture the screenshot.','ÐÐ
 function qcShotClose(){
  $('qc-shot').classList.add('hide');$('qc-shot-preview').removeAttribute('src');
  if(qcShotUrl)URL.revokeObjectURL(qcShotUrl);qcShotUrl=null;qcShotFile=null;
- document.activeElement?.blur?.();playing=true;qcResetShotControls();qcShotPose=0;$('hud').classList.remove('hide');
+ document.activeElement?.blur?.();playing=true;qcResetShotControls();qcShotPose=0;qcShotSwimming=false;$('hud').classList.remove('hide');
  canvas.focus({preventScroll:true});lock();
 }
 function qcShotCanShare(){
@@ -7941,7 +7992,9 @@ addEventListener('keydown',e=>{
   if($('inv').classList.contains('hide'))openInv(false,false);else qcCloseInventory()
   return;
  }
- if(!playing)return;if(shiftKey(e.code)&&!e.repeat)pressSneak(performance.now());keys[e.code]=true;
+ if(!playing)return;
+ if(!e.repeat&&!keys[e.code]&&qcIsKey('forward',e.code))qcPressForward(performance.now());
+ if(shiftKey(e.code)&&!e.repeat)pressSneak(performance.now());keys[e.code]=true;
  if(qcIsKey('drop',e.code)&&!e.repeat&&$('chat-box').classList.contains('hide')&&$('inv').classList.contains('hide')){
   e.preventDefault();dropHeldItem(e.ctrlKey||keys.ControlLeft||keys.ControlRight);return;
  }
@@ -7953,7 +8006,7 @@ addEventListener('keydown',e=>{
  if(qcIsKey('jump',e.code))e.preventDefault();
 });
 addEventListener('keyup',e=>{
- keys[e.code]=false;if(shiftKey(e.code))releaseSneak();
+ keys[e.code]=false;if(qcIsKey('forward',e.code))qcForwardSprint=false;if(shiftKey(e.code))releaseSneak();
  if(e.code!=='F3'||!qcF3Down)return;
  e.preventDefault();
  if(!qcF3Used&&qcIsKey('debug','F3')){showF3=!showF3;$('f3').classList.toggle('hide',!showF3)}

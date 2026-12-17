@@ -79,6 +79,9 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 
 #### Movement and screenshots
 
+- Double-tap Forward (W by default) and hold the second press to sprint on PC.
+- Portal rooms for the Sift and the End look for dry ground. In ocean worlds they sit beneath the seabed.
+- Taking a screenshot while swimming keeps you horizontal. Move again to resume swimming.
 - Taking a screenshot while crouching or crawling keeps your posture when you return to the game. Release the crouch control, or tap it again if you released it during the preview, to stand up.
 - Sprint while moving in water to swim horizontally. Look down to dive or up to surface. The jump control also takes you upward. Swimming works in both ordinary and pearlescent water.
 
