@@ -77,6 +77,11 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 
 ### 1.3.2
 
+#### Movement and screenshots
+
+- Taking a screenshot while crouching or crawling keeps your posture when you return to the game. Release the crouch control, or tap it again if you released it during the preview, to stand up.
+- Sprint while moving in water to swim horizontally. Look down to dive or up to surface. The jump control also takes you upward. Swimming works in both ordinary and pearlescent water.
+
 #### Flat worlds and item pickup
 
 - Turn off **Generate structures** when creating a world to skip generated buildings, including portal strongholds and Sift shrines. Normal and single-biome worlds keep plants and caves. The flat Overworld contains only grass, dirt, stone and bedrock.

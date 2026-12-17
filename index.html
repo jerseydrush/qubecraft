@@ -6211,12 +6211,18 @@ function start(fresh,custom,customSeed,customMode,newConfig,newRules){
 const STAND_HEIGHT=1.8,CROUCH_HEIGHT=1.5,CRAWL_HEIGHT=.86;
 let bodyHeight=STAND_HEIGHT,touchCrouch=false,touchSprint=false,crawlHeld=false,lastSneakTap=-Infinity;
 const shiftKey=code=>qcIsKey('crouch',code);
-const sneakDown=()=>qcHeld('crouch')||touchCrouch;
+let qcSwimming=false,qcRestoredPose=0;
+const sneakDown=()=>qcHeld('crouch')||touchCrouch||!!qcRestoredPose;
 function pressSneak(now){if(sneakDown())return;crawlHeld=now-lastSneakTap<=340;lastSneakTap=crawlHeld?-Infinity:now}
-function releaseSneak(){if(!sneakDown())crawlHeld=false}
+function releaseSneak(){
+ if(qcHeld('crouch')||touchCrouch)return;
+ if(playing&&!qcShotBusy)qcRestoredPose=0;
+ crawlHeld=false;
+}
 function playerHeight(){return bodyHeight}
 function updatePosture(){
- const desired=!P.fly&&sneakDown()?(crawlHeld?CRAWL_HEIGHT:CROUCH_HEIGHT):STAND_HEIGHT;
+ const desired=P.fly?STAND_HEIGHT:qcSwimming?CRAWL_HEIGHT:
+  qcRestoredPose||(sneakDown()?(crawlHeld?CRAWL_HEIGHT:CROUCH_HEIGHT):STAND_HEIGHT);
  if(desired<bodyHeight||!collides(P.x,P.y,P.z,desired))bodyHeight=desired;
  else if(bodyHeight<CROUCH_HEIGHT&&desired>CROUCH_HEIGHT&&!collides(P.x,P.y,P.z,CROUCH_HEIGHT))bodyHeight=CROUCH_HEIGHT;
 }
@@ -6234,7 +6240,7 @@ function collides(px,py,pz,height=playerHeight()){
 }
 function move(axis,d){
  const q={x:P.x,y:P.y,z:P.z};q[axis]+=d;
- const edgeGuard=axis!=='y'&&bodyHeight<STAND_HEIGHT&&!P.fly&&P.vy<=0&&collides(P.x,P.y-.08,P.z)&&!collides(q.x,q.y-.08,q.z);
+ const edgeGuard=axis!=='y'&&bodyHeight<STAND_HEIGHT&&!qcSwimming&&!P.fly&&P.vy<=0&&collides(P.x,P.y-.08,P.z)&&!collides(q.x,q.y-.08,q.z);
  if(edgeGuard){P[axis==='x'?'vx':'vz']=0;return}
  if(!collides(q.x,q.y,q.z)){P[axis]=q[axis];return}
  if(axis=='y'){
@@ -6271,13 +6277,17 @@ function physics(dt){
  const len=Math.max(1,Math.hypot(f,s));
  const b1=get(P.x|0,P.y+.2|0,P.z|0),b2=get(P.x|0,P.y+.9|0,P.z|0);
  const water=isWater(b1)||isWater(b2);
- updatePosture();const crawl=bodyHeight===CRAWL_HEIGHT,crouch=bodyHeight<STAND_HEIGHT;
- const sprint=(qcHeld('sprint')||touchSprint||Math.hypot(joy.x,joy.y)>.85)&&!water&&!crouch;
  const lava=isLava(b1)||isLava(b2);
- const spd=P.fly?8.5:lava?1.75:water?3.4:crawl?.9:crouch?1.5:(sprint?6.8:4.8);
- const dirX=(s*Math.cos(P.yaw)-f*Math.sin(P.yaw))/len;
- const dirZ=(-s*Math.sin(P.yaw)-f*Math.cos(P.yaw))/len;
  const hasInput=Math.hypot(f,s)>.05;
+ const wantsSprint=qcHeld('sprint')||touchSprint||Math.hypot(joy.x,joy.y)>.85;
+ qcSwimming=water&&!lava&&!P.fly&&hasInput&&wantsSprint&&!sneakDown();
+ updatePosture();
+ const crawl=bodyHeight===CRAWL_HEIGHT,crouch=bodyHeight<STAND_HEIGHT;
+ const sprint=wantsSprint&&!water&&!crouch;
+ const spd=P.fly?8.5:lava?1.75:qcSwimming?5.6:water?3.4:crawl?.9:crouch?1.5:(sprint?6.8:4.8);
+ const forward=qcSwimming?f*Math.cos(P.pitch):f;
+ const dirX=(s*Math.cos(P.yaw)-forward*Math.sin(P.yaw))/len;
+ const dirZ=(-s*Math.sin(P.yaw)-forward*Math.cos(P.yaw))/len;
  const ice=onIce()&&!water;
  const honeySpeed=!P.fly&&qcPlayerOnBlock(QC_HONEY_BLOCK)?.59:1;
  const targetVx=hasInput?dirX*spd*honeySpeed:0,targetVz=hasInput?dirZ*spd*honeySpeed:0;
@@ -6292,13 +6302,16 @@ function physics(dt){
   P.vx+=(targetVx-P.vx)*Math.min(1,k*dt);
   P.vz+=(targetVz-P.vz)*Math.min(1,k*dt);
  }
- if(hasInput&&P.ground&&!P.fly){
+ if(hasInput&&P.ground&&!P.fly&&!qcSwimming){
   stepT+=Math.hypot(P.vx,P.vz)*dt;
   if(stepT>=(crouch?.95:ice?2.1:1.65)){stepT=0;qcSoundStep()}
  }else stepT=0;
  for(let i=0;i<4;i++){
   if(P.fly){
    P.vy=(qcHeld('jump')||jumping)?6:(qcHeld('crouch')||touchCrouch)?-6:0;
+  }else if(qcSwimming){
+   const vertical=qcHeld('jump')||jumping?5.8:spd*f*Math.sin(P.pitch)/len;
+   P.vy+=(vertical-P.vy)*(1-Math.exp(-14*dt/4));
   }else{
    if((qcHeld('jump')||jumping)&&(P.ground&&!crawl||water||lava)){P.vy=lava?3.8:water?5.8:8;if(P.ground)sfx('jump')}
    P.vy=Math.max(lava?-3.2:water?-2.2:-18,P.vy-(lava?12:water?10:24)*dt/4);
@@ -7517,7 +7530,7 @@ function qcToggleMouse(){
  else lock();
 }
 $('qc-mouse-toggle').onclick=qcToggleMouse;
-function resetControls(){qcHeldBlock=0;mining=false;jumping=false;touchCrouch=false;crawlHeld=false;lastSneakTap=-Infinity;joy.x=joy.y=0;for(const k in keys)keys[k]=false;$('knob').style.translate='';}
+function resetControls(){qcRestoredPose=0;qcSwimming=false;qcHeldBlock=0;mining=false;jumping=false;touchCrouch=false;crawlHeld=false;lastSneakTap=-Infinity;joy.x=joy.y=0;for(const k in keys)keys[k]=false;$('knob').style.translate='';}
 let panoramaMenu=true;
 function show(game){
  if(game&&(qcHardcoreDead||P.hp===0)){panoramaMenu=false;playing=false;if(qcChatOpen())toggleChat(false,false);resetControls();$('menu').classList.add('hide');$('hud').classList.add('hide');$('dead').classList.remove('hide');qcRefreshDeathLabels();return}
@@ -7817,9 +7830,15 @@ function qcShotLanguage(){
  const button=$('qc-shot-button');
  button.title=text[0];button.setAttribute('aria-label',text[0]);button.classList.remove('hide');
 }
+let qcShotPose=0;
+function qcResetShotControls(){
+ resetControls();
+ qcRestoredPose=qcShotPose;
+}
 function qcShotRequest(){
  if(!playing||!worldLoaded||qcShotBusy||!$('chat-box').classList.contains('hide'))return;
- qcShotBusy=true;qcShotQueued=true;resetControls();haptic();
+ qcShotPose=!P.fly&&!qcSwimming&&sneakDown()?(qcRestoredPose||(crawlHeld?CRAWL_HEIGHT:CROUCH_HEIGHT)):0;
+ qcShotBusy=true;qcShotQueued=true;qcResetShotControls();haptic();
 }
 function qcShotCaptureFrame(){
  qcShotQueued=false;
@@ -7861,7 +7880,7 @@ function qcShotError(){addChat(qc13Text('Could not capture the screenshot.','ÐÐ
 function qcShotClose(){
  $('qc-shot').classList.add('hide');$('qc-shot-preview').removeAttribute('src');
  if(qcShotUrl)URL.revokeObjectURL(qcShotUrl);qcShotUrl=null;qcShotFile=null;
- document.activeElement?.blur?.();playing=true;resetControls();$('hud').classList.remove('hide');
+ document.activeElement?.blur?.();playing=true;qcResetShotControls();qcShotPose=0;$('hud').classList.remove('hide');
  canvas.focus({preventScroll:true});lock();
 }
 function qcShotCanShare(){
@@ -8289,7 +8308,8 @@ function qcRenderPlayerView(inMenu,t,dt){
  if(!qcWorldAvatar.visible)return;
  qcWorldAvatar.position.set(P.x,P.y,P.z);qcWorldAvatar.rotation.y=P.yaw;
  const prone=playerHeight()===CRAWL_HEIGHT;
- const motion=reducedMotion.matches?0:Math.min(1,Math.hypot(P.vx,P.vz)/(prone?.9:4.5));
+ const speed=Math.hypot(P.vx,P.vz,qcSwimming?P.vy:0);
+ const motion=reducedMotion.matches?0:Math.min(1,speed/(qcSwimming?5.6:prone?.9:4.5));
  qcPosePlayer(prone,motion,dt);
  if(qcViewMode!==0)handSwing=Math.max(0,handSwing-dt);
 }
@@ -8297,18 +8317,19 @@ function qcPosePlayer(prone,motion,dt){
  // The model faces -Z. Rotate below the yaw pivot so the torso follows the heading.
  qcWorldAvatar.scale.y=prone?1:playerHeight()/STAND_HEIGHT;
  qcAvatarPose.rotation.x=prone?-Math.PI/2:0;
- qcAvatarPose.position.set(0,prone?.15:0,prone?.86:0);
+ qcAvatarPose.position.set(0,qcSwimming?.38:prone?.15:0,prone?.86:0);
  const pitch=Math.max(-.62,Math.min(.62,P.pitch));
  if(prone){
-  qcAvatarStride+=dt*motion*5;
+  qcAvatarStride+=dt*motion*(qcSwimming?6.5:5);
   const stroke=Math.sin(qcAvatarStride)*motion;
   qcAvatarHead.position.set(0,qcShoulderY+.18,-.08);
   qcAvatarHead.rotation.x=Math.PI/2+pitch*.32;
   for(const side of [-1,1]){
    const arm=side===1?qcAvatarRightArm:qcAvatarLeftArm;
    const leg=side===1?qcAvatarRightLeg:qcAvatarLeftLeg;
-   arm.rotation.set(Math.PI+.04,0,-side*(.22+.2*side*stroke));
-   leg.rotation.set(-.04,0,side*(.13-.12*side*stroke));
+   const kick=qcSwimming?side*motion*Math.cos(qcAvatarStride):0;
+   arm.rotation.set(Math.PI+.04+.24*kick,0,-side*(.22+.2*side*stroke));
+   leg.rotation.set(-.04+.28*kick,0,side*(.13-.12*side*stroke));
   }
   return;
  }
