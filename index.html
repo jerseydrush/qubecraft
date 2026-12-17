@@ -97,7 +97,7 @@ input[type=range]{width:100%;touch-action:pan-x}
   <svg viewBox="0 0 32 32"><polygon points="16,2 30,9 16,16 2,9" fill="#62b044"/><polygon points="2,9 16,16 16,30 2,23" fill="#8a5f3c"/><polygon points="30,9 16,16 16,30 30,23" fill="#6b4a2b"/><polygon points="2,9 16,16 16,19 2,12" fill="#4f9436"/><polygon points="30,9 16,16 16,19 30,12" fill="#3d7d2e"/></svg>
   <h1>QUBECRAFT</h1>
  </div>
- <div class="ver">v1.0.6</div>
+ <div class="ver">v1.0.7</div>
  <button id="play" class="main"></button>
  <button id="save" class="hide"></button>
  <button id="pause-export" class="hide"></button>
@@ -337,7 +337,7 @@ for(const [i,t] of [[65,0],[66,0],[67,0],[68,0],[71,13],[72,4],[73,13],[74,15]])
 Object.assign(ITEM_EMOJI,{65:'🪖',66:'👕',67:'👖',68:'🥾'});
 for(const [l,n] of [['en','Helmet,Chestplate,Leggings,Boots'],['uk','Шолом,Нагрудник,Поножі,Чоботи'],['ru','Шлем,Нагрудник,Поножи,Ботинки']]){const it=I18N[l].items;n.split(',').forEach((v,i)=>it[65+i]=v);it[71]=it[54];for(let i=72;i<75;i++)it[i]=it[i-14]}
 T[75]=[42,42,42];T[76]=[43,43,43];
-for(const [l,a,b] of [['en','Oak sapling','Birch sapling'],['uk','Саджанець дуба','Саджанець берези'],['ru','Саженец дуба','Саженец берёзы']])Object.assign(I18N[l].items,{75:a,76:b});
+for(const [l,a,b] of [['en','Oak sapling','Birch sapling'],['uk','Саджанець дуба','Саджанець берези'],['ru','Саженец дуба','Саженец берёзы']])Object.assign(I18N[l].items,{75:a,76:b,87:'Lava',88:'Diamond Ore',89:'Diamond',90:'Iron Pickaxe',91:'Blue Flower'});
 Object.assign(T,{29:[44,45,4],30:[47,46,47],77:[50,50,50],78:[49,48,49]});ITEM_EMOJI[79]='🔥';
 for(const [l,a,b,c] of [['en','Sugar cane','TNT','Flint and steel'],['uk','Цукрова тростина','Динаміт','Запальничка'],['ru','Сахарный тростник','Динамит','Зажигалка']])Object.assign(I18N[l].items,{77:a,78:b,79:c});
 Object.assign(T,{80:[52,52,52],81:[51,51,51],83:[36,36,36]});Object.assign(ITEM_EMOJI,{82:'✨',84:'⚪',85:'🧊',86:'🦴'});
@@ -405,10 +405,10 @@ function generate(){
    }
    if(y>1&&y<h-2){
     const cave=Math.sin((x+s1)*.28)*Math.cos((y+s2)*.35)+Math.sin((z+s3)*.28)*Math.cos((x-y)*.25);
-    if(cave>1.15){data[idx(x,y,z)]=0;continue}
+    if(cave>1.15){data[idx(x,y,z)]=(y<10&&rnd()<(10-y)*.04)?87:0;continue}
    }
-   let blk=y<h-3?3:(desert||h<=waterLevel+1)?5:y==h?1:2;
-   if(blk===3&&rnd()<.05)blk=y<8&&rnd()<.3?26:rnd()<.4?25:24;
+   let blk=y<h-3?3:h<waterLevel?(Math.sin(x*.25)*Math.cos(z*.25)>.25?5:Math.sin(x*.25)*Math.cos(z*.25)<-.25?64:2):(desert||h<=waterLevel+1)?5:y==h?1:2;
+   if(blk===3&&y<12&&rnd()<(12-y)*.008)blk=88; // diamond ore deeper underground
    if(blk===3&&Math.sin(x*.7+s1)*Math.cos(y*.9)*Math.sin(z*.6+s3)>.45)blk=64;
    if(y===h&&h<waterLevel&&rnd()<.18)blk=64;
    data[idx(x,y,z)]=blk;
@@ -425,7 +425,7 @@ function generate(){
    continue;
   }
   if(i>=90||h<=waterLevel+1)continue;
-  if(rnd()<.08&&inside(x,h+1,z))data[idx(x,h+1,z)]=rnd()<.6?43:rnd()<.5?44:45;
+  if(rnd()<.08&&inside(x,h+1,z))data[idx(x,h+1,z)]=rnd()<.5?43:rnd()<.4?44:rnd()<.5?45:91;
   const wood=b>.32?21:[8,19,21][i%3];
   data[idx(x,h,z)]=2;
   for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=3;dy<=6;dy++)
@@ -712,6 +712,14 @@ function updateMobs(dt){
     else if(!above){m.x=nx;m.z=nz;m.vy=5.5}else m.yaw+=Math.PI*.7;
    }else m.yaw+=Math.PI;
   }
+  const inWater=!m.fish&&get(m.x|0,m.y|0,m.z|0)===9;
+  if(inWater){
+   m.vy=4.2;m.air=(m.air==null?6:m.air)-dt;
+   if(m.air<=0){m.air=1;m.hp-=2;m.hurt=.3;if(m.hp<=0)m.dead=.45}
+  }else m.air=6;
+  if(!m.fish&&get(m.x|0,m.y|0,m.z|0)===87&&m.cd<=0){
+   m.cd=.8;m.hp-=3;m.hurt=.3;if(m.hp<=0)m.dead=.45;
+  }
   m.vy=Math.max(-14,m.vy-20*dt);
   const ny=m.y+m.vy*dt,gnd=get(m.x|0,Math.floor(ny),m.z|0);
   if(!soft(gnd)){m.y=Math.floor(ny)+1;m.vy=0}else m.y=ny;
@@ -763,6 +771,7 @@ function damagePlayer(amt,raw){
 let hgTimer=0;
 function updateSurvival(dt){
  if(gameMode!=='survival'||P.hp<=0)return;
+ if(get(P.x|0,P.y+.2|0,P.z|0)===87){hgTimer+=dt*4;if(hgTimer>=2){hgTimer=0;damagePlayer(3)}}
  hgTimer+=dt;
  if(hgTimer>=6){
   hgTimer=0;if(P.hg>0)P.hg=Math.max(0,P.hg-.5);
@@ -772,7 +781,7 @@ function updateSurvival(dt){
 }
 
 /* World save, export & import */
-function worldPayload(){return{v:'1.0.6',mode:gameMode,seed,edits,p:[P.x,P.y,P.z,P.yaw,P.pitch],hp:P.hp,hg:P.hg,inv:P.inv,wt:worldTime,nt:isNight,rn:isRaining,th:isThunder,wtr:weatherTimer,wl:[...wl],sp:P.spawn,ar:P.armor}}
+function worldPayload(){return{v:'1.0.7',mode:gameMode,seed,edits,p:[P.x,P.y,P.z,P.yaw,P.pitch],hp:P.hp,hg:P.hg,inv:P.inv,wt:worldTime,nt:isNight,rn:isRaining,th:isThunder,wtr:weatherTimer,wl:[...wl],sp:P.spawn,ar:P.armor}}
 function save(){if(!dirty||!worldLoaded)return true;return store('qc_world',worldPayload())}
 
 function findDrySpawn(){
@@ -1105,9 +1114,10 @@ function act(put,done){
   spawnParticles(...h.c,COL[T[target][1]]||'#aaa',8);
   if(gameMode==='survival'){
    // Ores require pickaxe (12)
-   if((target===24||target===25||target===26)&&id!==12){breakSound(target);return}
-   let drop=target===43?0:target===62?57:target===71?54:target>71?target-14:target===1?2:target===3?23:target===24?33:target===10||target===63?15:target;
-   if(id===37&&(target===10||target===63))drop=target;else if(target===83)drop=id===80?84:0;else if(target===56)drop=id===12?85:0;
+   if((target===24||target===25||target===26)&&id!==12&&id!==90){breakSound(target);return}
+   if(target===88&&id!==90){breakSound(target);return} // diamond ore requires iron pickaxe
+   let drop=target===88?89:target===43?0:target===62?57:target===71?54:target>71?target-14:target===1?2:target===3?23:target===24?33:target===10||target===63?15:target;
+   if(id===37&&(target===10||target===63||target===43))drop=target;else if(target===83)drop=id===80?84:0;else if(target===56)drop=id===12?85:0;
    if(drop&&(id===37||target!==10&&target!==63)||drop&&Math.random()<.35){P.inv[drop]=(P.inv[drop]||0)+1;renderBar()}
    if(target===10&&Math.random()<.15){
     let birch=false;const [a,b,c]=h.c;
@@ -1168,8 +1178,14 @@ function updateEnvironment(dt){
  const m=isNight?Math.min(worldTime-100,180-worldTime):Math.min(worldTime,100-worldTime);
  const day=Math.max(0,Math.min(1,.5+(isNight?-m:m)/24));
  mats[0].color.setScalar(.4+.6*day);mats[1].color.copy(mats[0].color);mats[3].color.copy(mats[0].color);
- scene.background.set('#0c1424').lerp(new THREE.Color(isRaining?'#5c7085':'#8fc7f0'),day);scene.fog.color.copy(scene.background);
- if(isThunder&&Math.random()<.008){scene.background.set('#ffffff');sfx('hiss')}
+ const bm=getBiome(P.x|0,P.z|0);
+ const daySky=bm==='Winter'?'#7ab8e8':bm==='Desert'?'#a8d4f0':bm==='Swamp'?'#6e9c80':'#8fc7f0';
+ scene.background.set('#0c1424').lerp(new THREE.Color(isRaining?'#5c7085':daySky),day);scene.fog.color.copy(scene.background);
+ if(isThunder&&Math.random()<.006){
+  const lx=P.x+(Math.random()-.5)*24,lz=P.z+(Math.random()-.5)*24;
+  const bolt=new THREE.Mesh(new THREE.BoxGeometry(.35,32,.35),new THREE.MeshBasicMaterial({color:0xfff6b3,fog:false}));
+  bolt.position.set(lx,P.y+12,lz);scene.add(bolt);setTimeout(()=>scene.remove(bolt),180);sfx('hiss');
+ }
  weatherTimer-=dt;
  if(weatherTimer<=0){
   isRaining=!isRaining;isThunder=isRaining&&Math.random()<.35;
@@ -1382,7 +1398,7 @@ renderer.setAnimationLoop(t=>{
  });
  const h=playing&&ray();mark.visible=!!h&&gameMode!=='spectator';
  if(mark.visible)mark.position.set(h.c[0]+.5,h.c[1]+.5,h.c[2]+.5);
- if(showF3)$('f3').textContent=`Qubecraft v1.0.6 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nSeed: ${seed}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
+ if(showF3)$('f3').textContent=`Qubecraft v1.0.7 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nSeed: ${seed}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
  renderer.render(scene,camera);
 });
 </script>
