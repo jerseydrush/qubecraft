@@ -66,6 +66,8 @@ input[type=range]{width:100%;touch-action:pan-x}
 :root{--qc-jx:0px;--qc-jy:0px;--qc-ax:0px;--qc-ay:0px;--qc-j-size:120px;--qc-a-row:52px;--qc-a-gap:8px}
 #top-btns{z-index:4;align-items:flex-start}
 #joy{width:var(--qc-j-size);height:var(--qc-j-size);left:calc(18px + var(--l) + var(--qc-jx));bottom:calc(112px + var(--b) + var(--qc-jy))}
+#sprint-btn{position:absolute;bottom:calc(100% + 7px);left:50%;transform:translateX(-50%);min-width:68px;padding:8px 10px;background:var(--bg);font-size:13px;line-height:18px;white-space:nowrap;touch-action:manipulation}
+#sprint-btn[aria-pressed="true"]{background:#26754a;box-shadow:inset 0 0 0 2px #92eeb3;color:white}
 #knob{width:41.67%;height:41.67%;left:29.165%;top:29.165%}
 #acts{right:calc(14px + var(--r) + var(--qc-ax));bottom:calc(112px + var(--b) + var(--qc-ay));gap:var(--qc-a-gap)}
 #acts button{height:var(--qc-a-row);line-height:1.1}
@@ -79,7 +81,7 @@ input[type=range]{width:100%;touch-action:pan-x}
 #qc-reset-keys,#qc-reset-touch{font-size:12px;padding:7px;margin-top:4px}
 @media(orientation:landscape){
  :root{--qc-j-size:clamp(60px,24dvh,108px);--qc-a-row:clamp(28px,10dvh,45px);--qc-a-gap:5px}
- #joy{bottom:clamp(calc(8px + var(--b)),calc(20px + var(--b) + var(--qc-jy)),max(calc(8px + var(--b)),calc(100dvh - var(--t) - var(--qc-j-size) - 63px)))}
+ #joy{bottom:clamp(calc(8px + var(--b)),calc(20px + var(--b) + var(--qc-jy)),max(calc(8px + var(--b)),calc(100dvh - var(--t) - var(--qc-j-size) - 106px)))}
  #acts{grid-template-columns:repeat(3,clamp(49px,10vw,66px));bottom:clamp(calc(8px + var(--b)),calc(20px + var(--b) + var(--qc-ay)),max(calc(8px + var(--b)),calc(100dvh - var(--t) - var(--qc-a-row)*2 - var(--qc-a-gap) - 63px)))}
  #acts button{font-size:clamp(10px,2.9dvh,13px)}
  #jump{grid-column:auto}
@@ -109,7 +111,7 @@ input[type=range]{width:100%;touch-action:pan-x}
  #qc-spyglass{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at center,transparent 0 31vmin,#372715 31.15vmin,#372715 32vmin,rgba(12,8,6,.88) 32.35vmin);z-index:1}
  #top-btns #qc-shot-button{min-width:42px;padding:10px 8px}
  #qc-shot .panel{width:min(760px,95vw);padding:clamp(8px,2dvh,20px)}
- #qc-shot-preview{display:block;max-height:60dvh;max-width:100%;width:auto;object-fit:contain;margin:auto;border-radius:8px;touch-action:auto}
+ #qc-shot-preview{-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;display:block;max-height:60dvh;max-width:100%;width:auto;object-fit:contain;margin:auto;border-radius:8px;touch-action:auto}
  @media(orientation:landscape) and (max-height:360px){#qc-shot .panel{gap:5px}#qc-shot-preview{max-height:50dvh}#qc-shot button{padding:7px}}
  
  #qc-skin,#qc-pack{border:1px solid #47596e;border-radius:10px;padding:10px;text-align:left}
@@ -171,7 +173,7 @@ input[type=range]{width:100%;touch-action:pan-x}
   <button id="pause" aria-label="Pause">❚❚</button>
  </div>
  <div id="touch">
-  <div id="joy"><div id="knob"></div></div>
+  <div id="joy"><div id="knob"></div><button id="sprint-btn" type="button" aria-pressed="false"></button></div>
   <div id="acts">
    <button id="jump"></button><button id="crouch-btn">↓</button>
    <button id="drop-btn"></button><button id="pick-btn">Pick</button>
@@ -327,6 +329,7 @@ input[type=range]{width:100%;touch-action:pan-x}
   <div class="panel">
    <h2 id="qc-shot-title"></h2>
    <img id="qc-shot-preview" alt="">
+   <small id="qc-shot-help" class="hide"></small>
    <div class="row">
     <button id="qc-shot-download" class="main" type="button"></button>
     <button id="qc-shot-close" type="button"></button>
@@ -560,7 +563,7 @@ function qcStartSound(){
  if(!cfg.snd)return;
  safe(()=>{
   audio=audio||new (window.AudioContext||window.webkitAudioContext)();
-  if(audio.state==='suspended')audio.resume().catch(()=>{});
+  if(audio.state==='suspended'||audio.state==='interrupted')audio.resume().catch(()=>{});
   if(qcAudio.voices)return;
   const master=audio.createGain(),bed=audio.createGain(),wind=audio.createGain(),filter=audio.createBiquadFilter(),recordGain=audio.createGain(),menuGain=audio.createGain();
   qcAudio.voices=[audio.createOscillator(),audio.createOscillator()];
@@ -594,9 +597,63 @@ function qcCurrentAtmo(){
  if(!cave&&isNight)return {base:82,wind:420,bed:.012,air:.007,interval:5.2,notes:[0,2,5,9]};
  return QC_ATMO[name]||QC_HUSH;
 }
-function qcSoundStep(){
- const id=get(Math.floor(P.x),Math.max(0,Math.floor(P.y-.08)),Math.floor(P.z));
- sfx(isWater(id)?'step-water':id===5||id===83||id===64?'step-soft':id===3||id===11||id===23||id===56?'step-stone':'step');
+// Filter frequency, contact duration, low resonance and noise gain.
+const qcFootSounds={
+ grass:[3100,.14,108,.16],wood:[810,.105,184,.17],sand:[1950,.17,85,.13],
+ gravel:[3900,.115,128,.23],snow:[1350,.21,94,.19],ice:[5100,.115,610,.11],
+ metal:[3200,.18,435,.14],water:[1050,.22,260,.2],soft:[530,.12,81,.12],stone:[2080,.085,145,.19]
+};
+function qcFootMaterial(id){
+ id=SLAB_VARIANTS.get(id)?.block??id;
+ if(isWater(id))return 'water';
+ if(isSnowLayer(id)||id===55)return 'snow';
+ if(id===56||id===214||id===7||QC_GLASS.has(id))return 'ice';
+ if([1,106,209,211,212,229,235].includes(id)||isLeaf(id))return 'grass';
+ if([4,8,19,20,21,22,29,49,53,54,58,59,60,243,251,252,253].includes(id))return 'wood';
+ if(id===5||id===230)return 'sand';
+ if(id===64)return 'gravel';
+ if(id>=470&&id<=477||id===479)return 'metal';
+ if(id===2||id===39||QC_CARPETS.has(id)||QC_BED_WOOL.includes(id))return 'soft';
+ return 'stone';
+}
+function qcSoundStep(impact=0,splash=false){
+ const x=Math.floor(P.x),z=Math.floor(P.z);
+ const kind=splash||isWater(get(x,Math.floor(P.y+.12),z))?'water':qcFootMaterial(get(x,Math.floor(P.y-.04),z));
+ qcCaption(impact&&kind!=='water'?'land':'step-'+kind);
+ if(!cfg.snd||!cfg.vol)return;
+ startAmbient();
+ safe(()=>{
+  const [freq,duration,tone,volume]=qcFootSounds[kind],t=audio.currentTime;
+  const pitch=.91+Math.random()*.18,power=impact?1+Math.min(1.6,impact/10):1;
+  if(!noise){
+   noise=audio.createBuffer(1,audio.sampleRate/2,audio.sampleRate);
+   const samples=noise.getChannelData(0);
+   for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+  }
+  function pulse(source,start,length,gain,filter){
+   const env=audio.createGain();
+   env.gain.setValueAtTime(.0001,start);
+   env.gain.linearRampToValueAtTime(gain*power*cfg.vol,start+.004);
+   env.gain.exponentialRampToValueAtTime(.0001,start+length);
+   (filter?source.connect(filter):source).connect(env).connect(audio.destination);
+   source.start(start);source.stop(start+length+.01);
+  }
+  const grains=kind==='gravel'?5:kind==='grass'||kind==='water'||kind==='snow'?3:1;
+  for(let j=0;j<grains;j++){
+   const src=audio.createBufferSource(),filter=audio.createBiquadFilter();
+   src.buffer=noise;src.playbackRate.value=.85+Math.random()*.3;
+   filter.type='bandpass';filter.frequency.value=freq*pitch*(.8+Math.random()*.4);
+   pulse(src,t+j*duration*.55/grains,duration*(j?.48:1),volume*(j?.55:1),filter);
+  }
+  function thump(hz,end,length,gain){
+   const o=audio.createOscillator();
+   o.frequency.setValueAtTime(hz*pitch,t);o.frequency.exponentialRampToValueAtTime(end*pitch,t+length);
+   pulse(o,t,length,gain);
+  }
+  const ring=kind==='ice'||kind==='metal';
+  thump(tone,kind==='water'?460:ring?tone*.95:tone*.45,duration,ring?.026:.052);
+  if(impact)thump(125,42,.22,.075);
+ });
 }
 // Original 8-bar loop: square-wave sparkle, triangle lead, and quiet rising arpeggios.
 const QC_MENU_SCORE=[
@@ -812,6 +869,14 @@ function qcEjectRecord(k,pos,toInventory=false){
 }
 
 const QC_CAPTIONS={
+ 'step-grass':["Grass rustles","Шаги по траве","Кроки по траві","Pasos sobre hierba"],
+ 'step-wood':["Footsteps on wood","Шаги по дереву","Кроки по дереву","Pasos sobre madera"],
+ 'step-sand':["Footsteps on sand","Шаги по песку","Кроки по піску","Pasos sobre arena"],
+ 'step-gravel':["Gravel crunches","Хруст гравия","Хрускіт гравію","Cruje la grava"],
+ 'step-snow':["Snow crunches","Хруст снега","Хрускіт снігу","Cruje la nieve"],
+ 'step-ice':["Footsteps on ice","Шаги по льду","Кроки по льоду","Pasos sobre hielo"],
+ 'step-metal':["Metal clanks","Шаги по металлу","Кроки по металу","Pasos sobre metal"],
+ 'land':["Landing","Приземление","Приземлення","Aterrizaje"],
  brk:['Block breaks','Блок ломается','Блок ламається','Se rompe un bloque'],
  plc:['Block placed','Блок поставлен','Блок поставлено','Se coloca un bloque'],
  step:['Footsteps','Шаги','Кроки','Pasos'],
@@ -852,6 +917,7 @@ const qcCaptionQueue=new Map();
 const qcSoundCaptionHud=$('qc-sound-captions');
 let qcCaptionMark='',qcWeatherCaptionAt=0;
 const QC_CAPTION_PRIORITY={hurt:5,hit:4,thunder:4,bow:3,rabbit:3,'rabbit-hop':3,rain:0,'snow-wind':0,'sand-wind':0,step:1,'step-soft':1,'step-stone':1,'step-water':1};
+for(const key of Object.keys(QC_CAPTIONS))if(key.startsWith('step-'))QC_CAPTION_PRIORITY[key]=1;
 function qcCaption(type,src){
  if(!cfg.captions||!playing||!worldLoaded)return;
  let key=type;
@@ -893,7 +959,7 @@ function qcTickCaptions(inMenu,now=performance.now()){
 }
 
 /* Procedural 16x16 texture atlas */
-const TILES=263;
+const TILES=265;
 const atlas=document.createElement('canvas');atlas.width=TILES*16;atlas.height=16;
 const cx=atlas.getContext('2d');
 const COL=['#62b044','#8a5f3c','#8a5f3c','#888c91','#b9894f','#f3e3ae','#a84c3a','#cdefff','#3575d6','#6b4a2b','#3d8a35','#303338',
@@ -1160,6 +1226,7 @@ const qcOreTiles=[
  [18,['#68727e','#aebdc9','#dce5ea','#ffffff'],[[1,2],[8,1],[5,6],[11,8],[2,11],[8,12]]],
  [19,['#985606','#e99d05','#ffdb13','#fff792'],[[3,1],[10,3],[1,7],[7,7],[5,12],[12,11]]],
  [261,['#134692','#097adb','#27cff9','#acffff'],[[2,2],[7,4],[12,1],[1,9],[6,12],[11,9]]],
+ [263,['#00513e','#008754','#0bdd79','#95ffbf'],[[2,1],[10,2],[6,6],[1,9],[10,10],[5,12]]],
  [262,['#882f20','#d14822','#ff772e','#ffb16a'],[[1,4],[5,1],[11,2],[8,7],[3,10],[11,12]]]
 ];
 for(const [tile,palette,clusters] of qcOreTiles){
@@ -1172,6 +1239,13 @@ for(const [tile,palette,clusters] of qcOreTiles){
    cx.fillStyle=palette[v];cx.fillRect(tile*16+a+x,b+y,1,1);
   }));
  });
+}
+COL[264]='#10bc70';
+for(let x=0;x<16;x++)for(let y=0;y<16;y++){
+ const rim=Math.min(x,y,15-x,15-y);
+ cx.fillStyle=rim===0?'#075b48':rim===1?(x===1||y===1?'#86ffc4':'#008054'):
+  rim===2?'#0a995d':x+y<12?'#43ec99':x+y<15?'#20d886':x+y<20?'#10bc70':'#0baa68';
+ cx.fillRect(264*16+x,y,1,1);
 }
 const tex=new THREE.CanvasTexture(atlas);
 tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;
@@ -1515,6 +1589,13 @@ if(T[QC_DEBRIS]){
  QC_TOOL_RECIPES.push({out:QC_NETHERITE_INGOT,n:1,req:[[QC_NETHERITE_SCRAP,4],[32,4]]});
 }
 /* Pearlescent gear and Diamond armor. Tool metadata goes through the original mining engine. */
+const QC_EMERALD=586,QC_EMERALD_ORE=587,QC_EMERALD_BLOCK=588;
+T[QC_EMERALD_ORE]=[263,263,263];T[QC_EMERALD_BLOCK]=[264,264,264];
+ITEM_EMOJI[QC_EMERALD]='🟢';
+for(const [lang,names] of Object.entries({
+ en:['Emerald','Emerald Ore','Block of Emerald'],ru:['Изумруд','Изумрудная руда','Изумрудный блок'],
+ uk:['Смарагд','Смарагдова руда','Смарагдовий блок'],es:['Esmeralda','Mena de esmeralda','Bloque de esmeralda']
+}))names.forEach((name,i)=>I18N[lang].items[QC_EMERALD+i]=name);
 const QC_PEARL_ORE=465,QC_PEARLESCENT=500;
 const QC_PEARL_TOOLS={pick:501,axe:502,shovel:503,sword:504,hoe:505};
 const QC_PEARL_ARMOR=[506,507,508,509],QC_DIAMOND_ARMOR=[511,512,513,514];
@@ -1613,7 +1694,7 @@ function qcMiningProfile(id){
  if(id===469)return ['pick',4.0,2];
  if(id>=470&&id<=477||id===489)return ['pick',3.2,1];
  if(id===479)return ['axe',2,0];
- if(id===26||id===88)return ['pick',4.6,3];
+ if(id===26||id===88||id===QC_EMERALD_ORE||id===QC_EMERALD_BLOCK)return ['pick',4.6,3];
  if(id===25)return ['pick',4.4,2];
  if(QC_PICK_BLOCKS.has(id))return ['pick',QC_GLASS.has(id)?.75:4,1];
  if(QC_AXE_BLOCKS.has(id))return ['axe',2.5,0];
@@ -3194,7 +3275,7 @@ function generate(){
    }
    continue;
   }
-  const wood=jungle?100:[8,19,21][i%3];
+  const wood=jungle?100:bm==='Swamp'?8:[8,19,21][i%3];
   data[idx(x,h,z)]=2;
   for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=3;dy<=6;dy++)
    if(Math.abs(dx)+Math.abs(dz)+Math.max(0,dy-4)*2<4&&inside(x+dx,h+dy,z+dz))data[idx(x+dx,h+dy,z+dz)]=leavesForWood(wood,winter);
@@ -3232,11 +3313,16 @@ function generate(){
    if(n<.032)data[idx(x,h+1,z)]=237;
    else if(n<.066)data[idx(x,h+1,z)]=n<.047?255:158;
   }
+  qcSwampPlants(heights,waterLevel);
   qcDressCaves(heights);qcBuildGeodes(heights);
   // Small outcrops just below mountain summits, replacing only plain stone.
   for(let x=2;x<N-2;x++)for(let z=2;z<N-2;z++){
    const h=heights[x+N*z];
-   if(h<24||qcCaveRandom(x,413,z)>.026||getBiome(x,z)!=='Mountains')continue;
+   if(getBiome(x,z)!=='Mountains')continue;
+   for(let y=5;y<h-1;y++){
+    if(get(x,y,z)===3&&qcCaveRandom(x,y+730,z)<.0025)data[idx(x,y,z)]=QC_EMERALD_ORE;
+   }
+   if(h<24||qcCaveRandom(x,413,z)>.026)continue;
    const y=h-Math.floor(qcCaveRandom(x,414,z)*5);
    for(const [a,b,c] of [[0,0,0],[1,0,0],[0,-1,0],[0,0,1]])
     if(get(x+a,y+b,z+c)===3)data[idx(x+a,y+b,z+c)]=226;
@@ -3245,6 +3331,35 @@ function generate(){
  }
 }
 
+function qcSwampPlants(heights,waterLevel){
+ // Separate seeded rolls keep the rest of the world's vegetation unchanged.
+ for(let x=2;x<N-2;x++)for(let z=2;z<N-2;z++){
+  const h=heights[x+N*z];
+  if(h<waterLevel||h+5>=H||getBiome(x,z)!=='Swamp')continue;
+  const soil=get(x,h,z),plant=get(x,h+1,z);
+  if(soil===106&&(!plant||plant===43)){
+   if(qcCaveRandom(x,612,z)<.018){
+    let clear=true;
+    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)for(let d=2;d<=5;d++)
+     if(get(x+a,h+d,z+b))clear=false;
+    if(clear){
+     for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)for(let d=3;d<=5;d++)
+      if(Math.abs(a)+Math.abs(b)+(d===5?2:0)<4)data[idx(x+a,h+d,z+b)]=10;
+     for(let d=1;d<=4;d++)data[idx(x,h+d,z)]=8;
+     data[idx(x,h,z)]=2;
+    }
+   }
+   if(get(x,h+1,z)!==8&&qcCaveRandom(x,613,z)<.105)
+    data[idx(x,h+1,z)]=[44,45,91][Math.floor(qcCaveRandom(x,614,z)*3)];
+  }
+  if(get(x,h+1,z)!==8)continue;
+  for(const [a,b] of [[2,0],[-2,0],[0,2],[0,-2],[2,1],[-2,-1],[1,-2],[-1,2]]){
+   const px=x+a,pz=z+b,r=qcCaveRandom(px,h+615,pz);
+   if(r>.55||get(px,h+3,pz)!==10)continue;
+   for(let y=h+2;y>=h+(r<.3?1:2)&&!get(px,y,pz);y--)data[idx(px,y,pz)]=103;
+  }
+ }
+}
 const vines=new Set();let vineTimer=0;
 const vineWall=id=>!soft(id)&&!SHAPED.has(id);
 function vineAnchored(x,y,z){
@@ -3344,14 +3459,14 @@ function getWaterTint(x,z){
 }
 function getGrassTint(x,z){
  const k=x+(N+1)*z;let rgb=grassTint.get(k);
- if(!rgb){const [,j,s]=biomeWeights(x,z);rgb=[1-.08*j-.13*s,1+.15*j-.18*s,1-.16*j-.24*s];grassTint.set(k,rgb)}
+ if(!rgb){const [,j,s]=biomeWeights(x,z);rgb=[1-.08*j-.32*s,1+.15*j-.34*s,1-.16*j-.42*s];grassTint.set(k,rgb)}
  return rgb;
 }
 function hasSky(x,y,z){
  for(let yy=y+1;yy<H;yy++){const id=get(x,yy,z);if(id&&!QC_GLASS.has(id)&&id!==9&&!isLeaf(id)&&!qcIsTorch(id)&&!isSnowLayer(id))return false}
  return true;
 }
-function getLight(x,y,z){
+function getLight(x,y,z,ambient=1){
  if(qcIsTorch(get(x,y,z))){torchLit=true;return 1}
  torchLit=false;let l=hasSky(x,y,z)?1:.55;
  if(l<1&&(get(x,y,z)===219||get(x,y+1,z)===219||get(x,y-1,z)===219||
@@ -3360,6 +3475,7 @@ function getLight(x,y,z){
  }
  if(l<1&&(get(x,y-1,z)===217||get(x,y,z)===217||get(x-1,y,z)===217||get(x+1,y,z)===217||get(x,y,z-1)===217||get(x,y,z+1)===217))l=.29;
  if(l<1&&(get(x,y-1,z)===212||get(x,y,z)===212))l=.66;
+ l*=ambient;
  for(const f of furnaceGlow.values()){
   const d=Math.abs(f.x-x)+Math.abs(f.y-y)+Math.abs(f.z-z);if(d<=3){torchLit=true;l=Math.max(l,.95-d*.095)}
  }
@@ -3456,6 +3572,7 @@ function build(cxi,czi,targetScene=scene,targetChunks=chunks,targetMats=mats){
    }
    continue;
   }
+  const swampOak=id===10&&qcDimension()==='overworld'&&getBiome(x,z)==='Swamp';
   const shaped=SHAPED.has(id)||isLava(id);
   const water=qcFlowableWater(id);
   const joined=qcJoinedChestId(id)?qcChestJoin(x,y,z,id):null;
@@ -3476,7 +3593,8 @@ function build(cxi,czi,targetScene=scene,targetChunks=chunks,targetMats=mats){
    const pts=cs.split(' ').map(q=>{const [a,b,c]=[...q].map(Number),px=bx[a?3:0]/16,py=water?(b?waterHeight(x,y,z):shore?waterHeight(ax,ay,az):0)/16:bx[b?4:1]/16,pz=bx[c?5:2]/16;
     return[x+px,y+py,z+pz,qcIsTorch(id)?(.42+.16*+q[3]):shaped?(n[0]?pz:px):+q[3],qcIsTorch(id)?(n[1]>0?.92:n[1]<0?.05:+q[4]):shaped?(n[1]?pz:py):+q[4]]});
    const tile=bx[6]??faceTile(id,x,y,z,n);
-    quad(g,pts,tile,sh,false,generatorVersion>=3&&id===1&&n[1]>=0,id===9||id===210,qcCopperTint(id,x,y,z));
+    quad(g,pts,tile,sh,false,generatorVersion>=3&&id===1&&n[1]>=0,id===9||id===210,
+     swampOak?[.55,.68,.49]:id===106&&n[1]>=0?[.65,.72,.57]:qcCopperTint(id,x,y,z));
 
   }
  }
@@ -3617,6 +3735,12 @@ function waterHeight(x,y,z){
 const qcWaterMayFill=(x,y,z)=>inside(x,y,z)&&(get(x,y,z)===0||qcIsFire(get(x,y,z)))&&(typeof qcSiftWaterProtected!=="function"||!qcSiftWaterProtected(x,y,z));
 let waterDirty=false;
 // Trace only flowing cells, starting at their contacts with real sources.
+function qcWaterSpreadsSideways(x,y,z,fluid,level){
+ const below=get(x,y-1,z);
+ // A submerged source can refill a gap beside it. Falling streams still go down first.
+ if(qcFlowableWater(below))return !level&&below===fluid;
+ return y<=1||!qcWaterMayFill(x,y-1,z);
+}
 function reconnectWater(){
  waterDirty=false;
  const levels=new Map(),queue=[];
@@ -3626,9 +3750,6 @@ function reconnectWater(){
   if(!(wl.get(k)>0)||level>=(levels.get(k)??Infinity))return;
   levels.set(k,level);queue.push([x,y,z,fluid,level]);
  }
- function grounded(x,y,z){
-  return !qcFlowableWater(get(x,y-1,z))&&!(y>1&&qcWaterMayFill(x,y-1,z));
- }
  for(const [k,l] of wl){
   const fluid=data[k];
   if(!qcFlowableWater(fluid)){wl.delete(k);continue}
@@ -3636,7 +3757,7 @@ function reconnectWater(){
   const x=k%N,y=k/(N*N)|0,z=(k/N|0)%N;
   if(get(x,y+1,z)===fluid&&!wl.get(idx(x,y+1,z)))feed(x,y,z,fluid,1);
   else for(const [a,b] of horizontal){
-   if(get(x+a,y,z+b)===fluid&&!wl.get(idx(x+a,y,z+b))&&grounded(x+a,y,z+b)){
+   if(get(x+a,y,z+b)===fluid&&!wl.get(idx(x+a,y,z+b))&&qcWaterSpreadsSideways(x+a,y,z+b,fluid,0)){
     feed(x,y,z,fluid,1);break;
    }
   }
@@ -3645,7 +3766,7 @@ function reconnectWater(){
   const [x,y,z,fluid,l]=queue[i];
   if(levels.get(idx(x,y,z))!==l)continue;
   if(y>1)feed(x,y-1,z,fluid,1);
-  if(l<(fluid===210?4:6)&&grounded(x,y,z))
+  if(l<(fluid===210?4:6)&&qcWaterSpreadsSideways(x,y,z,fluid,l))
    for(const [a,b] of horizontal)feed(x+a,y,z+b,fluid,l+1);
  }
  for(const [k,l] of wl){
@@ -3672,7 +3793,7 @@ function stepWater(dt){
   }
   const l=wl.get(idx(x,y,z))||0;
   if(y>1&&qcWaterMayFill(x,y-1,z)){flow(x,y-1,z,1,fluid);continue}
-  if(l>=(fluid===210?4:6)||qcFlowableWater(get(x,y-1,z)))continue;
+  if(l>=(fluid===210?4:6)||!qcWaterSpreadsSideways(x,y,z,fluid,l))continue;
   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])
    if(qcWaterMayFill(x+dx,y,z+dz))flow(x+dx,y,z+dz,l+1,fluid);
  }
@@ -4293,10 +4414,10 @@ function qcRestoreMobTint(m){
  m.qcHurtParts=null;
 }
 function qcRenderMobTint(m){
- if(!(m.hurt>0)){qcRestoreMobTint(m);return}
+ const light=qcMobDim()==='overworld'?getLight(m.x|0,m.y|0,m.z|0,mats[0].color.r):1;
+ if(!(m.hurt>0)&&light===1){qcRestoreMobTint(m);return}
  if(!m.qcHurtParts)m.qcHurtParts=new Map();
- const amount=.24*Math.min(1,m.hurt/.11);
- let light;
+ const amount=.24*Math.min(1,Math.max(0,m.hurt||0)/.11);
  m.mesh.traverse(node=>{
   if(!node.isMesh||node.userData.qcNameLabel||!node.material)return;
   let record=m.qcHurtParts.get(node);
@@ -4310,11 +4431,9 @@ function qcRenderMobTint(m){
   }
   const source=Array.isArray(record[1])?record[1]:[record[1]];
   for(const [i,clone] of record[3].entries())if(clone){
-   const base=node.userData.base||source[i].color;
-   clone.color.copy(base);
-   if(!m.qcType&&node.userData.base){
-    if(light===undefined)light=getLight(m.x|0,m.y|0,m.z|0);clone.color.multiplyScalar(light);
-   }
+   const base=Array.isArray(record[1])?source[i].color:node.userData.base||source[i].color;
+   clone.color.copy(base).multiplyScalar(light);
+   if(!amount)continue;
    // Keep the dark markings dark and the mapped texture and alpha intact.
    const strength=Math.max(clone.color.r,clone.color.g,clone.color.b);
    clone.color.multiplyScalar(1-amount);
@@ -4407,13 +4526,6 @@ function updateMobs(dt){
    m.vy=0;m.fallPeak=null;
   }else m.y=ny;
   m.mesh.position.set(m.x,m.y,m.z);m.mesh.rotation.y=m.yaw;
-  const ml=getLight(m.x|0,m.y|0,m.z|0);
-  m.mesh.children.forEach(c=>{
-   if(c.userData.base&&!Array.isArray(c.material)){
-    const original=m.qcHurtParts?.get(c)?.[1]||c.material;
-    original.color.copy(c.userData.base).multiplyScalar(ml);
-   }
-  });
   if(dist<14&&Math.random()<.003)sfx('mob',m);
   }finally{if(mobs[i]===m)qcRenderMobTint(m)}
  }
@@ -5802,7 +5914,7 @@ function start(fresh,custom,customSeed,customMode,newConfig,newRules){
 
 /* Physics with Ice sliding, Creative flight & Spectator noclip */
 const STAND_HEIGHT=1.8,CROUCH_HEIGHT=1.5,CRAWL_HEIGHT=.86;
-let bodyHeight=STAND_HEIGHT,touchCrouch=false,crawlHeld=false,lastSneakTap=-Infinity;
+let bodyHeight=STAND_HEIGHT,touchCrouch=false,touchSprint=false,crawlHeld=false,lastSneakTap=-Infinity;
 const shiftKey=code=>qcIsKey('crouch',code);
 const sneakDown=()=>qcHeld('crouch')||touchCrouch;
 function pressSneak(now){if(sneakDown())return;crawlHeld=now-lastSneakTap<=340;lastSneakTap=crawlHeld?-Infinity:now}
@@ -5864,7 +5976,7 @@ function physics(dt){
  const b1=get(P.x|0,P.y+.2|0,P.z|0),b2=get(P.x|0,P.y+.9|0,P.z|0);
  const water=isWater(b1)||isWater(b2);
  updatePosture();const crawl=bodyHeight===CRAWL_HEIGHT,crouch=bodyHeight<STAND_HEIGHT;
- const sprint=(qcHeld('sprint')||Math.hypot(joy.x,joy.y)>.85)&&!water&&!crouch;
+ const sprint=(qcHeld('sprint')||touchSprint||Math.hypot(joy.x,joy.y)>.85)&&!water&&!crouch;
  const lava=isLava(b1)||isLava(b2);
  const spd=P.fly?8.5:lava?1.75:water?3.4:crawl?.9:crouch?1.5:(sprint?6.8:4.8);
  const dirX=(s*Math.cos(P.yaw)-f*Math.sin(P.yaw))/len;
@@ -5884,7 +5996,10 @@ function physics(dt){
   P.vx+=(targetVx-P.vx)*Math.min(1,k*dt);
   P.vz+=(targetVz-P.vz)*Math.min(1,k*dt);
  }
- if((Math.abs(P.vx)>.5||Math.abs(P.vz)>.5)&&P.ground&&!P.fly){stepT+=dt;if(stepT>(ice?.5:.35)){stepT=0;qcSoundStep()}}
+ if(hasInput&&P.ground&&!P.fly){
+  stepT+=Math.hypot(P.vx,P.vz)*dt;
+  if(stepT>=(crouch?.95:ice?2.1:1.65)){stepT=0;qcSoundStep()}
+ }else stepT=0;
  for(let i=0;i<4;i++){
   if(P.fly){
    P.vy=(qcHeld('jump')||jumping)?6:(qcHeld('crouch')||touchCrouch)?-6:0;
@@ -5897,11 +6012,13 @@ function physics(dt){
    else P.fallPeak=Math.max(P.fallPeak??P.y,P.y);
    move('x',P.vx*dt/4);move('z',P.vz*dt/4);
    if(!P.fly&&P.vy<0&&qcHoneyWall()){P.vy=Math.max(P.vy,-1.65);P.fallPeak=P.y}
-   const impact=P.vy;P.ground=false;move('y',P.vy*dt/4);
+   const impact=P.vy,wasWet=isWater(get(P.x|0,Math.floor(P.y+.12),P.z|0));P.ground=false;move('y',P.vy*dt/4);
    if(P.ground&&!P.fly&&!crouch&&impact<-2.0&&qcPlayerOnBlock(QC_SLIME_BLOCK)){
     P.vy=Math.min(12,-impact*.83);P.ground=false;P.fallPeak=null;sfx('jump');
    }
-   if(isWater(get(P.x|0,Math.floor(P.y+.12),P.z|0)))P.fallPeak=null;
+   const wetFeet=isWater(get(P.x|0,Math.floor(P.y+.12),P.z|0));
+   if(wetFeet)P.fallPeak=null;
+   if(!P.fly&&impact<-3&&!wasWet&&(P.ground||wetFeet)){qcSoundStep(-impact,wetFeet);stepT=0}
    if(P.ground){
     const damage=track?fallDamage(P.fallPeak,P.y):0;P.fallPeak=null;
     if(damage){damagePlayer(damage,true);if(P.hp<=0)return}
@@ -5997,6 +6114,13 @@ function qcItemDropTexture(id){
  return qcDropTextures.get(id);
 }
 function qcPaintItem(c,id){
+ if(id===QC_EMERALD){
+  const colors=['#053c34','#067752','#12c873','#56fda1','#ddfff0'];
+  ['...0000...','..043330..','.04333220.','0432222210','0322112210','0321221210','0321221210','0321221210','0222112110','.02222110.','..011110..','...0000...'].forEach((row,y)=>{
+   [...row].forEach((v,x)=>{if(v!=='.'){c.fillStyle=colors[v];c.fillRect(6+x*2,4+y*2,2,2)}});
+  });
+  return;
+ }
  if(qcPaintHoneyItem(c,id))return;
  if(qcPaintCopper(c,id))return;
  if(id===QC_SPYGLASS){
@@ -6127,6 +6251,7 @@ function renderBar(){
  const invBtn=document.createElement('button');invBtn.textContent='⋯';invBtn.onpointerdown=()=>{if(qcLiveInput())openInv(false,false)};bar.append(invBtn);
 }
 const RECIPES=[
+ {out:QC_EMERALD_BLOCK,n:1,req:[[QC_EMERALD,9]]},{out:QC_EMERALD,n:9,req:[[QC_EMERALD_BLOCK,1]]},
  {out:518,n:1,req:[[469,1],[33,1]],furnace:true},
  {out:518,n:1,req:[[469,1],[QC_CHARCOAL,1]],furnace:true},
  {out:470,n:1,req:[[518,9]]},{out:518,n:9,req:[[470,1]]},
@@ -6313,7 +6438,7 @@ function openInv(craftTab,table,pos){
   ['Tools & equipment','Инструменты и снаряжение','Інструменти й спорядження',[...QC_TOOL_BY_ID.keys(),37,79,92,93,65,66,67,68,...QC_GOLD_ARMOR,...qcNewArmor.flatMap(([ids])=>ids),QC_BUCKET,QC_WATER_BUCKET,QC_PEARL_BUCKET,QC_LAVA_BUCKET]],
   ['Fishing','Рыбалка','Риболовля',[340,QC_SPYGLASS]],
   ['Food','Еда','Їжа',[QC_GOLD_APPLE,QC_ENCHANTED_APPLE,15,16,17,18,105,QC_ROTTEN_FLESH,341,342,344,345,346]],
-  ['Terrain & ores','Природа и руды','Природа й руди',[1,2,3,23,5,64,55,56,83,106,11,24,25,26,88,9,87,52,...QC_CAVE_BLOCKS,229,235,...QC_DUNGEON_BRICKS,466]],
+  ['Terrain & ores','Природа и руды','Природа й руди',[1,2,3,23,5,64,55,56,83,106,11,24,25,26,88,QC_EMERALD_ORE,QC_EMERALD_BLOCK,9,87,52,...QC_CAVE_BLOCKS,229,235,...QC_DUNGEON_BRICKS,466]],
   ['Dimensions','Измерения','Виміри',[QC_SOUL_SOIL,...QC_DIM_BLOCKS.map(b=>b[0]).filter(id=>id===236||!QC_PORTAL_BLOCKS.has(id)&&id!==234),...QC_DIM_ITEMS.map(i=>i[0]),239]],
   ['Building','Строительство','Будівництво',[8,19,21,100,4,20,22,101,58,59,60,113,53,54,111,112,6,7,27,28,29,30,35,48,49,...SLABS.map(([lower])=>lower),36,78,99]],
   ['Beds','Кровати','Ліжка',[...QC_BEDS.keys()]],
@@ -6324,7 +6449,7 @@ function openInv(craftTab,table,pos){
   ['Plants','Растения','Рослини',[567,43,44,45,91,...LEAF_IDS,61,62,75,76,77,81,102,103,117,237,255,158,556,QC_BERRY_VINE]],
   ['Glass & panes','Стекло и панели','Скло й панелі',[7,QC_CLEAR_PANE,...QC_STAINED_BLOCKS,...QC_STAINED_PANES]],
   ['Wool & dyes','Шерсть и красители','Вовна й барвники',[38,40,41,42,46,47,405,406,...colorNames.map((_,i)=>120+i),...colorNames.map((_,i)=>140+i)]],
-  ['Materials','Материалы','Матеріали',[570,571,572,57,31,32,33,39,82,84,85,86,89,94,95,96,97,98,QC_NETHERITE_SCRAP,QC_NETHERITE_INGOT,349,QC_CHARCOAL,QC_PEARLESCENT,QC_GLOW_DUST]]];
+  ['Materials','Материалы','Матеріали',[570,571,572,57,31,32,33,39,82,84,85,86,89,QC_EMERALD,94,95,96,97,98,QC_NETHERITE_SCRAP,QC_NETHERITE_INGOT,349,QC_CHARCOAL,QC_PEARLESCENT,QC_GLOW_DUST]]];
  const ORDER=[...new Set([...groups.flatMap(g=>g[3]),...Object.keys(P.inv).map(Number).filter(validItem)])];
  const item=(g,id,title,fn)=>{
   const b=document.createElement('button');b.type='button';b.dataset.qcInvItem=id;if(spectate)b.setAttribute('aria-disabled','true');else{b.setAttribute('aria-pressed',String(qcInvSelection===id));b.classList.toggle('qc-picked',qcInvSelection===id)}drawIcon(b,id,surv||ownedOnly);b.title=(title||String(id))+(b.title?' • '+b.title:'');
@@ -6675,7 +6800,7 @@ function act(put,done){
   if([8,19,21,100].includes(target))queueLeaves(...h.c);
   if(gameMode==='survival'){
    if(!qcCanHarvest(target,id)){breakSound(target);return}
-   let drop=target===QC_UNRIPE_BUSH?0:target===467?QC_GLOW_DUST:target===QC_PEARL_ORE?QC_PEARLESCENT:target===236||target===239?0:target===64&&Math.random()<.20?95:target===228?349:target===228?349:target===88?89:target===43?0:target===62?57:target===1||target===106?2:target===3?23:target===24?33:isLeaf(target)?57:canonical(target);
+   let drop=target===QC_UNRIPE_BUSH?0:target===467?QC_GLOW_DUST:target===QC_PEARL_ORE?QC_PEARLESCENT:target===236||target===239?0:target===64&&Math.random()<.20?95:target===228?349:target===228?349:target===QC_EMERALD_ORE?QC_EMERALD:target===88?89:target===43?0:target===62?57:target===1||target===106?2:target===3?23:target===24?33:isLeaf(target)?57:canonical(target);
    if(id===37&&(isLeaf(target)||target===43))drop=target;else if(target===83)drop=qcToolType(id,'shovel')?84:0;else if(target===56)drop=qcToolType(id,'pick')?85:0;
    if(qcBedDrop)drop=qcBedDrop;
    if(drop&&(id===37||!isLeaf(target)||Math.random()<.35))spawnDrop(h.c[0]+.5,h.c[1]+.35,h.c[2]+.5,drop,0,1.8,0,.15,target===467?2+Math.floor(Math.random()*3):1);
@@ -7154,6 +7279,7 @@ function applyLang(){
  $('lbl-seed').textContent=t.seed;$('seed-in').placeholder=t.seedPh;$('new-go').textContent=t.create;$('new-cancel').textContent=t.cancel;
  $('dead-title').textContent=t.dead;$('respawn').textContent=t.respawn;
  const extra={es:['Seleccionar','Agacharse','Tipo de mundo','Bioma','Reglas de juego','Conservar inventario','Velocidad del juego','Ciclo día/noche','Ciclo del clima','Normal','Plano','Un solo bioma','Llanuras','Jungla','Pantano','Invierno','Desierto','Océano','Montañas'],en:['Pick','Crouch','World type','Biome','Game rules','Keep inventory','Game speed','Day/night cycle','Weather cycle','Normal','Flat','Single biome','Plains','Jungle','Swamp','Winter','Desert','Ocean'],ru:['Выбор','Присесть','Тип мира','Биом','Правила игры','Сохранять инвентарь','Скорость игры','Смена дня и ночи','Смена погоды','Обычный','Плоский','Один биом','Равнины','Джунгли','Болото','Зима','Пустыня','Океан'],uk:['Вибір','Присісти','Тип світу','Біом','Правила гри','Зберігати інвентар','Швидкість гри','Зміна дня й ночі','Зміна погоди','Звичайний','Плаский','Один біом','Рівнини','Джунглі','Болото','Зима','Пустеля','Океан']}[cfg.lang];
+ $('sprint-btn').textContent='» '+(qcActionLabels[cfg.lang]||qcActionLabels.en)[6];
  $('pick-btn').textContent=extra[0];$('crouch-btn').textContent=extra[1];
  $('world-type').previousElementSibling.textContent=extra[2];$('world-biome').previousElementSibling.textContent=extra[3];$('worlds').querySelector('summary').textContent=extra[4];
  for(const [i,key] of ['rule-keep','rule-speed','rule-day','rule-weather'].entries()){const el=$(key);const sp=el.parentElement;const nodes=[...sp.childNodes].filter(n=>n.nodeType===3);if(nodes.length)nodes[0].textContent=' '+extra[5+i]+' '}
@@ -7172,9 +7298,15 @@ $('menu-music-volume').value=cfg.music;
   cfg.music=+e.currentTarget.value;store('qc_cfg',cfg);
   if(cfg.music>0&&cfg.snd)qcStartSound();
  };
- const qcUnlockMenuSound=()=>{if(panoramaMenu&&!playing&&cfg.snd&&cfg.music>0)qcStartSound()};
- addEventListener('pointerdown',qcUnlockMenuSound,{passive:true,capture:true});
- addEventListener('keydown',qcUnlockMenuSound,{passive:true,capture:true});
+ function qcUnlockMenuSound(){
+  if(document.hidden||!panoramaMenu||playing||!cfg.snd||!cfg.music)return;
+  if(!qcAudio.voices||audio?.state!=='running')qcStartSound();
+ }
+ // Try on entry, then retry on user activation in browsers that suspend autoplay.
+ for(const event of ['pointerdown','pointerup','touchend','click','keydown','pageshow'])
+  addEventListener(event,qcUnlockMenuSound,{passive:true,capture:true});
+ document.addEventListener('visibilitychange',qcUnlockMenuSound);
+ qcUnlockMenuSound();
  const click=(id,f)=>$(id).onclick=()=>{haptic();sfx('click');f()};
 click('play',()=>{if(!worldLoaded)start(false);dirty=true;hasStarted=true;show(true);if(playing)lock()});
 click('save',()=>{$('save').textContent=save()?tr().saved:tr().saveFail});
@@ -7293,7 +7425,7 @@ function qcShotLanguage(){
  const text=qc13Text(['Screenshot','Download PNG','Back to game','Share PNG'],['Снимок экрана','Скачать PNG','Вернуться в игру','Поделиться PNG'],['Знімок екрана','Завантажити PNG','Повернутися до гри','Поділитися PNG'],['Captura de pantalla','Descargar PNG','Volver al juego','Compartir PNG']);
  for(const [i,id] of ['qc-shot-title','qc-shot-download','qc-shot-close','qc-shot-share'].entries())$(id).textContent=text[i];
  const button=$('qc-shot-button');
- button.title=text[0];button.setAttribute('aria-label',text[0]);button.classList.toggle('hide',!touch);
+ button.title=text[0];button.setAttribute('aria-label',text[0]);button.classList.remove('hide');
 }
 function qcShotRequest(){
  if(!playing||!worldLoaded||qcShotBusy||!$('chat-box').classList.contains('hide'))return;
@@ -7311,14 +7443,23 @@ function qcShotCaptureFrame(){
    if(!blob){qcShotError();return}
    if(!playing)return;
    const date=new Date().toISOString().slice(0,19).replace(/[T:]/g,'-');
-   qcShotFile=new File([blob],'qubecraft-'+date+'.png',{type:'image/png'});
+   const name='qubecraft-'+date+'.png';
+   qcShotFile=safe(()=>new File([blob],name,{type:'image/png'}))||blob;
+   $('qc-shot-download').dataset.filename=name;
    if(qcShotUrl)URL.revokeObjectURL(qcShotUrl);
    qcShotUrl=URL.createObjectURL(qcShotFile);$('qc-shot-preview').src=qcShotUrl;
-   $('qc-shot-share').classList.toggle('hide',!qcShotCanShare());
+   const embedded=!!(tg?.initData||tg?.platform&&tg.platform!=='unknown');
+   const share=qcShotCanShare();
+   $('qc-shot-share').classList.toggle('hide',!share);
+   $('qc-shot-help').textContent=qc13Text('If saving fails, hold the image or use its context menu.','Если PNG не скачался, удерживайте снимок или нажмите на него правой кнопкой.','Якщо PNG не завантажився, утримуйте зображення або клацніть правою кнопкою.','Si no se descarga, mantén pulsada la imagen o usa el menú contextual.');
+   $('qc-shot-help').classList.toggle('hide',!embedded);
+   $('qc-shot-share').classList.toggle('main',embedded&&share);
+   $('qc-shot-download').classList.toggle('main',!embedded||!share);
+   if(embedded&&share)$('qc-shot-share').textContent=qc13Text('Save or share PNG','Сохранить или отправить PNG','Зберегти або надіслати PNG','Guardar o compartir PNG');
    resetControls();playing=false;
    hud.classList.add('hide');$('qc-shot').classList.remove('hide');
    if(locked())document.exitPointerLock();
-   $('qc-shot-download').focus({preventScroll:true});
+   $(embedded&&share?'qc-shot-share':'qc-shot-download').focus({preventScroll:true});
   },'image/png');
  }catch(e){qcShotBusy=false;qcShotError()}
  finally{
@@ -7342,13 +7483,15 @@ $('qc-shot-close').onclick=qcShotClose;
 $('qc-shot-download').onclick=()=>{
  if(!qcShotFile)return;
  const href=URL.createObjectURL(qcShotFile),a=document.createElement('a');
- a.href=href;a.download=qcShotFile.name;document.body.append(a);a.click();a.remove();
- setTimeout(()=>URL.revokeObjectURL(href),10000);
+ a.href=href;a.download=$('qc-shot-download').dataset.filename;document.body.append(a);a.click();
+ $('qc-shot-help').classList.remove('hide');
+ setTimeout(()=>a.remove(),1000);
+ setTimeout(()=>URL.revokeObjectURL(href),60000);
 };
 $('qc-shot-share').onclick=async()=>{
  if(!qcShotCanShare())return;
  try{await navigator.share({files:[qcShotFile],title:'Qubecraft'})}
- catch(e){if(e?.name!=='AbortError')$('qc-shot-download').focus({preventScroll:true})}
+ catch(e){if(e?.name!=='AbortError')$('qc-shot-download').click()}
 };
 
 /* Desktop controls */
@@ -7418,7 +7561,7 @@ canvas.addEventListener('mousedown',e=>{
   if(e.button==0){mining=true;creativeMineT=0;act(false)}if(e.button==2)act(true);
 });
 document.addEventListener('pointerlockchange',()=>{if(!locked()&&qcDesktopPointer&&cfg.captureMouse&&performance.now()>ignoreChatUnlockUntil&&$('inv').classList.contains('hide')&&$('dead').classList.contains('hide')&&$('chat-box').classList.contains('hide'))pause()});
-addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('contextmenu',e=>{if(e.target!==$('qc-shot-preview'))e.preventDefault()});
 document.addEventListener('touchmove',e=>{if(!e.target.closest('.screen,#chat-box'))e.preventDefault()},{passive:false});
 
 /* Touch controls */
@@ -7433,7 +7576,12 @@ function drag(el,onDown,onMove,onUp){
  const end=e=>{if(e.pointerId!==id)return;id=null;onUp()};
  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
 }
-drag($('joy'),()=>true,e=>{
+$('sprint-btn').onclick=()=>{
+ if(!qcLiveInput())return;
+ touchSprint=!touchSprint;
+ $('sprint-btn').setAttribute('aria-pressed',String(touchSprint));haptic();
+};
+drag($('joy'),e=>!e.target.closest('#sprint-btn'),e=>{
  const r=$('joy').getBoundingClientRect();
  let x=(e.clientX-r.left-r.width/2)/(r.width*.375),y=(e.clientY-r.top-r.height/2)/(r.height*.375);const l=Math.max(1,Math.hypot(x,y));
  joy.x=x/l;joy.y=y/l;$('knob').style.translate=`${joy.x*r.width*.29}px ${joy.y*r.height*.29}px`;
@@ -7762,7 +7910,7 @@ addEventListener('keydown',e=>{
 },true);
 
 function qcViewButtonLanguage(){
- const b=$('qc-view-mode');b.classList.toggle('hide',!touch);
+ const b=$('qc-view-mode');b.classList.remove('hide');
  const labels=qc13Text(['Change view','First person','Third person (rear)','Third person (front)'],
  ['Сменить вид','От первого лица','От третьего лица (сзади)','От третьего лица (спереди)'],
  ['Змінити вигляд','Від першої особи','Від третьої особи (ззаду)','Від третьої особи (спереду)'],
