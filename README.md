@@ -96,4 +96,9 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 - **Farming:** Till soil with a hoe and plant wheat seeds found in tall grass. Water within five blocks keeps farmland wet and lets wheat grow; bone meal speeds it up. Dry farmland turns back into dirt and then grass. Craft bread from harvested wheat.
 - **Nether performance:** Existing lava is calculated before the first render, newly placed lava spreads faster in the Nether, and chunk rebuilds are spread across frames. On first visits to a new Nether, Basalt Deltas have tall basalt columns instead of lavafalls; other biomes have fewer lavafalls. Existing Nether terrain is retained.
 - **Fire and lava:** In Survival, lava and fire set the player alight for a few seconds. Water and fire resistance extinguish the flames. Under lava, orange fog sharply limits visibility.
+- **Stack limits:** Equipment and tools, Ender Pearls, snowballs, ice shards, potions and enchanted books occupy one item per slot. Empty and filled bottles that are not potions stack up to 16.
+- **Signs:** Craft signs from any of the seven wood types. Interact with either face to edit its text, and use a dye to color that face independently.
+- **Player model:** The 1.8-block-tall avatar keeps its original Qubecraft skin and smoothly bends at the hips and knees when sneaking.
+- **Water surfaces:** Removing a block restores a covered source in connected water and pearlescent water. Older shallow dents surrounded by sources render flat without changing streams.
+- **Doors and trapdoors:** Craft trapdoors from all seven plank types, plus copper doors and trapdoors in four stages of oxidation. Apply honeycomb to stop oxidation; use an axe to remove wax or scrape away a stage.
 - Existing saves keep their world size and player edits. To see the new Basalt Deltas lava distribution, create a new normal world.
