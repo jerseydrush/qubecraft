@@ -9218,17 +9218,31 @@ const doExport=()=>{
 click('to-main',()=>{save();panoramaMenu=true;for(const i of ['save','pause-export','to-main'])$(i).classList.add('hide');$('worlds-btn').classList.remove('hide')});
 click('export',doExport);click('pause-export',doExport);
 click('import',()=>$('file').click());
+let qcWorldImportEpoch=0;
 $('file').onchange=e=>{
- const f=e.target.files[0];if(!f)return;
- const r=new FileReader();
+ const f=e.target.files?.[0];if(!f)return;
+ const epoch=++qcWorldImportEpoch,r=new FileReader();
+ const failed=()=>{
+  if(epoch!==qcWorldImportEpoch)return;
+  $('import').textContent=tr().impFail;
+  setTimeout(()=>{if(epoch===qcWorldImportEpoch)applyLang()},2000);
+ };
  r.onload=()=>{
+  if(epoch!==qcWorldImportEpoch)return;
   try{
    const d=JSON.parse(r.result);validateWorld(d);
    start(false,d);dirty=true;save();hasStarted=true;applyLang();$('save').classList.remove('hide');
-   $('import').textContent=tr().impOk;setTimeout(applyLang,2000);
-  }catch{$('import').textContent=tr().impFail;setTimeout(applyLang,2000)}
+  }catch{failed();return}
+  $('worlds').classList.add('hide');
+  show(true);
+  if(playing){
+   canvas.focus({preventScroll:true});
+   // Choosing a file may not grant pointer lock. Gameplay is already open either way.
+   if(navigator.userActivation?.isActive)lock();
+  }
  };
- r.readAsText(f);e.target.value='';
+ r.onerror=failed;
+ e.target.value='';r.readAsText(f);
 };
 function qcNewSeed(){
  const prior=worldLoaded?seed:load('qc_world')?.seed;
