@@ -97,7 +97,7 @@ input[type=range]{width:100%;touch-action:pan-x}
   <svg viewBox="0 0 32 32"><polygon points="16,2 30,9 16,16 2,9" fill="#62b044"/><polygon points="2,9 16,16 16,30 2,23" fill="#8a5f3c"/><polygon points="30,9 16,16 16,30 30,23" fill="#6b4a2b"/><polygon points="2,9 16,16 16,19 2,12" fill="#4f9436"/><polygon points="30,9 16,16 16,19 30,12" fill="#3d7d2e"/></svg>
   <h1>QUBECRAFT</h1>
  </div>
- <div class="ver">v1.0.5</div>
+ <div class="ver">v1.0.6</div>
  <button id="play" class="main"></button>
  <button id="save" class="hide"></button>
  <button id="pause-export" class="hide"></button>
@@ -772,7 +772,7 @@ function updateSurvival(dt){
 }
 
 /* World save, export & import */
-function worldPayload(){return{v:'1.0.5',mode:gameMode,seed,edits,p:[P.x,P.y,P.z,P.yaw,P.pitch],hp:P.hp,hg:P.hg,inv:P.inv,wt:worldTime,nt:isNight,rn:isRaining,wtr:weatherTimer,wl:[...wl],sp:P.spawn,ar:P.armor}}
+function worldPayload(){return{v:'1.0.6',mode:gameMode,seed,edits,p:[P.x,P.y,P.z,P.yaw,P.pitch],hp:P.hp,hg:P.hg,inv:P.inv,wt:worldTime,nt:isNight,rn:isRaining,th:isThunder,wtr:weatherTimer,wl:[...wl],sp:P.spawn,ar:P.armor}}
 function save(){if(!dirty||!worldLoaded)return true;return store('qc_world',worldPayload())}
 
 function findDrySpawn(){
@@ -834,7 +834,8 @@ function physics(dt){
  const len=Math.max(1,Math.hypot(f,s));
  const b1=get(P.x|0,P.y+.2|0,P.z|0),b2=get(P.x|0,P.y+.9|0,P.z|0);
  const water=b1==9||b2==9||b1==81||b2==81;
- const spd=P.fly?8.5:water?3.4:4.8,v=spd/len*dt/4;
+ const sprint=(keys.ControlLeft||Math.hypot(joy.x,joy.y)>.85)&&!water;
+ const spd=P.fly?8.5:water?3.4:(sprint?6.8:4.8),v=spd/len*dt/4;
  const dx=(s*Math.cos(P.yaw)-f*Math.sin(P.yaw))*v,dz=(-s*Math.sin(P.yaw)-f*Math.cos(P.yaw))*v;
  if((Math.abs(f)>.1||Math.abs(s)>.1)&&P.ground&&!P.fly){stepT+=dt;if(stepT>.35){stepT=0;sfx('step')}}
  for(let i=0;i<4;i++){
@@ -1128,7 +1129,7 @@ for(let i=0;i<10;i++){
  const c=new THREE.Mesh(new THREE.BoxGeometry(8+Math.random()*6,1.2,5+Math.random()*4),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.75}));
  c.position.set(Math.random()*N,H+6+Math.random()*3,Math.random()*N);scene.add(c);clouds.push(c);
 }
-let worldTime=0,isRaining=false,weatherTimer=45,rainGain=null;
+let worldTime=0,isRaining=false,isThunder=false,weatherTimer=45,rainGain=null;
 function updateRainSound(){
  if(!cfg.snd||!playing||!isRaining){if(rainGain)rainGain.gain.value=0;return}
  safe(()=>{
@@ -1168,8 +1169,12 @@ function updateEnvironment(dt){
  const day=Math.max(0,Math.min(1,.5+(isNight?-m:m)/24));
  mats[0].color.setScalar(.4+.6*day);mats[1].color.copy(mats[0].color);mats[3].color.copy(mats[0].color);
  scene.background.set('#0c1424').lerp(new THREE.Color(isRaining?'#5c7085':'#8fc7f0'),day);scene.fog.color.copy(scene.background);
+ if(isThunder&&Math.random()<.008){scene.background.set('#ffffff');sfx('hiss')}
  weatherTimer-=dt;
- if(weatherTimer<=0){isRaining=!isRaining;weatherTimer=isRaining?25+Math.random()*20:50+Math.random()*40;updateRainSound()}
+ if(weatherTimer<=0){
+  isRaining=!isRaining;isThunder=isRaining&&Math.random()<.35;
+  weatherTimer=isRaining?25+Math.random()*20:50+Math.random()*40;updateRainSound();
+ }
  updateWeather(dt);
  const ang=(worldTime/180)*Math.PI*2;
  sun.position.set(P.x+Math.cos(ang)*65,P.y+Math.sin(ang)*65,P.z);sun.lookAt(P.x,P.y,P.z);
@@ -1193,8 +1198,8 @@ function runCmd(raw){
   isNight=p[2]==='night';worldTime=isNight?110:10;buildAll();
   addChat(`Time set to ${isNight?'night':'day'}`);
  }else if(p[0]==='weather'){
-  isRaining=p[1]==='rain';weatherTimer=40;updateRainSound();
-  addChat(`Weather set to ${isRaining?'rain':'clear'}`);
+  isRaining=p[1]==='rain'||p[1]==='thunder';isThunder=p[1]==='thunder';weatherTimer=40;updateRainSound();
+  addChat(`Weather set to ${isThunder?'thunder':isRaining?'rain':'clear'}`);
  }else if(p[0]==='gamemode'){
   const m={survival:'survival',s:'survival',0:'survival',creative:'creative',c:'creative',1:'creative',spectator:'spectator',sp:'spectator',2:'spectator'}[p[1]];
   if(m){gameMode=m;P.fly=(m==='spectator');updateStatsUI();renderBar();addChat(`Gamemode: ${m}`)}
@@ -1377,7 +1382,7 @@ renderer.setAnimationLoop(t=>{
  });
  const h=playing&&ray();mark.visible=!!h&&gameMode!=='spectator';
  if(mark.visible)mark.position.set(h.c[0]+.5,h.c[1]+.5,h.c[2]+.5);
- if(showF3)$('f3').textContent=`Qubecraft v1.0.5 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nSeed: ${seed}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
+ if(showF3)$('f3').textContent=`Qubecraft v1.0.6 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nSeed: ${seed}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
  renderer.render(scene,camera);
 });
 </script>

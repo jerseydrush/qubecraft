@@ -1,4 +1,4 @@
-[![Version](https://img.shields.io/badge/version-1.0.5-lime.svg)](https://github.com/jerseydrush/qubecraft)
+[![Version](https://img.shields.io/badge/version-1.0.6-lime.svg)](https://github.com/jerseydrush/qubecraft)
 [![License](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
 
 # Qubecraft
