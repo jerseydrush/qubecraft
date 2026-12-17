@@ -79,6 +79,7 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 
 #### Flat worlds and item pickup
 
+- Turn off **Generate structures** when creating a world to skip generated buildings, including portal strongholds and Sift shrines. Normal and single-biome worlds keep plants and caves. The flat Overworld contains only grass, dirt, stone and bedrock.
 - New flat worlds have small oak groves and underground resources for crafting tools and reaching the Nether. The Nether, End and Sift have level terrain and retain their own blocks, portals and structures. Previously visited dimensions keep their original terrain.
 - Resuming play checks for nearby items in Survival and Creative. Freshly thrown items keep their pickup delay. Spectators leave items on the ground.
 

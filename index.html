@@ -220,6 +220,8 @@ input[type=range]{width:100%;touch-action:pan-x}
  </label>
  <label><span>World type</span><select id="world-type"><option value="normal">Normal</option><option value="flat">Flat</option><option value="biome">Single biome</option></select></label>
  <label id="world-biome-row" class="hide"><span>Biome</span><select id="world-biome" disabled><option>Plains</option><option>Jungle</option><option>Swamp</option><option>Winter</option><option>Desert</option><option>Ocean</option><option value="Mountains">Mountains</option><option value="Taiga">Taiga</option></select></label>
+ <label for="world-structures"><span><input id="world-structures" type="checkbox" checked aria-describedby="structures-hint"> <span id="structures-label">Generate structures</span></span></label>
+ <small id="structures-hint" class="note"></small>
  <details style="text-align:left"><summary>Game rules</summary>
   <label><span><input id="rule-keep" type="checkbox"> Keep inventory</span></label>
   <label><span>Game speed <input id="rule-speed" type="range" min="0" max="5" value="1"></span></label>
@@ -2282,7 +2284,7 @@ function qcCaveProvince(x,z){
  }
  return type;
 }
-const qcIsCrypt=(x,y,z)=>{const p=qcGateSite('sift');return y<=p[1]+7&&Math.abs(x-p[0])<=9&&Math.abs(z-p[2])<=7};
+const qcIsCrypt=(x,y,z)=>{if(!qcStructuresEnabled())return false;const p=qcGateSite('sift');return y<=p[1]+7&&Math.abs(x-p[0])<=9&&Math.abs(z-p[2])<=7};
 function qcLayerPassage(x,y,z){
  const ox=seed%59,oz=(seed>>>8)%71;
  const wave=Math.sin((x+ox)*.13)*Math.cos((z-oz)*.14);
@@ -2650,6 +2652,10 @@ let qcDimName='overworld',qcVisits={},qcProgress={},qcPortalDelay=0,qcPortalMust
 // Save the terrain choice per dimension so a visit never reshapes existing builds.
 let qcFlatTerrain=false;
 const qcDimension=()=>qcDimName;
+const qcStructuresEnabled=()=>worldConfig.structures!==false;
+function qcStructuresOffMessage(){
+ qcSay('Structure generation is off.','Генерация структур отключена.','Генерацію споруд вимкнено.','La generación de estructuras está desactivada.');
+}
 const qcDimensionLabel=()=>({overworld:'Overworld',nether:'Nether',end:'End',sift:'Sift'})[qcDimName];
 const qcSay=(en,ru,uk,es)=>addChat(({en,ru,uk,es})[cfg.lang]||en);
 const qcDimNumber=(x,y,z)=>{const f=Math.sin(x*12.9898+y*78.233+z*37.719+seed*.066)*43758.5453;return f-Math.floor(f)};
@@ -2816,6 +2822,7 @@ function qcLocateGate(kind){
 }
 function qcGuideEye(){
  if(qcDimName!=='overworld')return false;
+ if(!qcStructuresEnabled()){qcStructuresOffMessage();return true}
  const now=performance.now();if(now-qcLastEye<800)return true;qcLastEye=now;
  const p=qcGateSite('end'),dx=p[0]+.5-P.x,dz=p[2]+.5-P.z,d=Math.hypot(dx,dz);
  const scale=Math.min(6,d)/Math.max(.001,d);
@@ -2973,7 +2980,7 @@ function qcGenerateNether(){
   const id=get(x,y,z);
   if((id===205||id===206)&&qcDimNumber(x,y+653,z)>.962&&horizontal.some(([a,b])=>!get(x+a,y,z+b)))qcBuild(x,y,z,468);
  }
- qcNetherStructure('blaze');qcNetherStructure('piglin');
+ if(qcStructuresEnabled()){qcNetherStructure('blaze');qcNetherStructure('piglin')}
  if(generatorVersion>=7)qcGenerateNetherFire();
 }
 function qcSetEndExit(edit=false){
@@ -2995,7 +3002,7 @@ function qcGenerateEnd(){
   const n=qcDimNumber(x,2,z);
   if(n>.975&&r>9)for(let k=0;k<2+Math.floor(n*29)%4;k++){qcBuild(x,h+1+k,z,208);if(k===2)qcBuild(x+1,h+1+k,z,208)}
  }
- for(let i=0;i<7;i++){
+ if(qcStructuresEnabled())for(let i=0;i<7;i++){
   const a=i*Math.PI*2/7,x=Math.floor(c+Math.cos(a)*21),z=Math.floor(c+Math.sin(a)*21);
   for(let y=14;y<28+(i*5)%14;y++)for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)qcBuild(x+dx,y,z+dz,197);
  }
@@ -3202,14 +3209,14 @@ function qcLandFromEnd(from){
 }
 
 function qcGenerateOverworldGates(){
- if(qcDimName!=='overworld')return;
+ if(qcDimName!=='overworld'||!qcStructuresEnabled())return;
  qcGateLayouts.end=qcReplaceEndLayout();
  qcBuildGateVault('end');qcBuildDeepDarkCaveLinks('end');
  qcGateLayouts.sift=qcChooseDeepDarkLayout();
  qcBuildGateVault('sift');qcBuildDeepDarkCaveLinks();
 }
 function qcOnNote(p,pitch){
- if(qcDimName!=='overworld'||qcProgress.siftUnlocked)return false;
+ if(!qcStructuresEnabled()||qcDimName!=='overworld'||qcProgress.siftUnlocked)return false;
  const [x,y,z]=qcGateSite('sift'),[a,b,c]=p,offset=a-x;
  if(b!==y||c!==z-3||![-2,0,2].includes(offset))return false;
  const now=performance.now();
@@ -3373,6 +3380,15 @@ function qcFlatResources(){
 function generate(){
  qcHives.clear();qcGeneratedHives.clear(); qcAxolotlPools.length=0;
  if(qcDimension()!=='overworld'){qcGenerateDimension();return}
+ if(worldConfig.type==='flat'&&!qcStructuresEnabled()){
+  const layer=N*N;
+  data=new Uint16Array(layer*H);
+  data.fill(11,0,layer);
+  data.fill(3,layer,9*layer);
+  data.fill(2,9*layer,12*layer);
+  data.fill(1,12*layer,13*layer);
+  return;
+ }
  if(generatorVersion===1){generateLegacy();return}
 
  data=new Uint16Array(N*N*H);let a=seed;const rnd=()=>(a=a*16807%2147483647)/2147483647;
@@ -3531,7 +3547,7 @@ function generate(){
    for(const [a,b,c] of [[0,0,0],[1,0,0],[0,-1,0],[0,0,1]])
     if(get(x+a,y+b,z+c)===3)data[idx(x+a,y+b,z+c)]=226;
   }
-  if(generatorVersion>=5){qcCaveLava(heights);const treasureRooms=qcTreasureRooms(heights);qcSurfaceClay(heights,waterLevel);qcMossPools(heights,treasureRooms);qcAzaleas(heights);if(generatorVersion>=6)qcCaveBerryVines(heights);qcGenerateHives(heights);qcCopperVeins(heights)}
+  if(generatorVersion>=5){qcCaveLava(heights);const treasureRooms=qcStructuresEnabled()?qcTreasureRooms(heights):[];qcSurfaceClay(heights,waterLevel);qcMossPools(heights,treasureRooms);qcAzaleas(heights);if(generatorVersion>=6)qcCaveBerryVines(heights);qcGenerateHives(heights);qcCopperVeins(heights)}
   if(generatorVersion>=8)qcRockDeposits(heights);
  }
 }
@@ -4855,6 +4871,7 @@ function qcMobLoot(m,rand=Math.random){
 }
 let qcDarkNoise=0,qcWardenCooldown=0;
 function qcNearSiftGate(x,y,z){
+ if(!qcStructuresEnabled())return false;
  const [gx,gy,gz]=qcGateSite('sift');
  return Math.abs(gy-y)<=6&&Math.hypot(gx+.5-x,gz+.5-z)<=12;
 }
@@ -6098,7 +6115,7 @@ function qcPaintCopper(c,id){
 
 /* World save, export & import */
 const DEFAULT_RULES={keepInventory:false,randomTickSpeed:1,doDaylightCycle:true,doWeatherCycle:true};
-const DEFAULT_WORLD={type:'normal',biome:'Plains'};
+const DEFAULT_WORLD={type:'normal',biome:'Plains',structures:true};
 const clamp=(v,a,b,d)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):d;
 function validateWorld(s){
  if(!s||typeof s!=='object'||!Number.isInteger(s.seed)||s.seed<1||s.seed>2147483646||!s.edits||typeof s.edits!=='object'||Array.isArray(s.edits))throw new Error('Invalid world');
@@ -6111,7 +6128,7 @@ function validateWorld(s){
   if(validItem(id)&&Number.isFinite(v)&&v>0)inv[id]=Math.min(100000,(inv[id]||0)+Math.floor(v));
  }
  const rules={...DEFAULT_RULES};for(const key of Object.keys(rules))if(key==='randomTickSpeed')rules[key]=clamp(s.gamerules?.[key],0,5,1);else if(typeof s.gamerules?.[key]==='boolean')rules[key]=s.gamerules[key];
- const wc={...DEFAULT_WORLD};if(['flat','normal','biome'].includes(s.worldConfig?.type))wc.type=s.worldConfig.type;if([...BIOMES,'Mountains','Taiga'].includes(s.worldConfig?.biome))wc.biome=s.worldConfig.biome;
+ const wc={...DEFAULT_WORLD,structures:s.worldConfig?.structures!==false};if(['flat','normal','biome'].includes(s.worldConfig?.type))wc.type=s.worldConfig.type;if([...BIOMES,'Mountains','Taiga'].includes(s.worldConfig?.biome))wc.biome=s.worldConfig.biome;
  const pos=p=>Array.isArray(p)&&p.length>=3&&p.slice(0,3).every(Number.isFinite)&&p[0]>=.3&&p[0]<=maxN-.3&&p[2]>=.3&&p[2]<=maxN-.3&&p[1]>=0&&p[1]<=maxH+80;
  const armor={},armorWear={},armorSlots=new Set();
  for(const k of Object.keys(s.ar||{})){
@@ -6852,7 +6869,7 @@ function digTime(t,id){
 let qcEchoCooldown=0,qcMineVibration=0;
 function qcDeepMiningCue(dt,h){
  qcEchoCooldown=Math.max(0,qcEchoCooldown-dt);
- if(!h||gameMode!=='survival'||qcDimension()!=='overworld'||!worldLoaded){qcMineVibration=0;return}
+ if(!qcStructuresEnabled()||!h||gameMode!=='survival'||qcDimension()!=='overworld'||!worldLoaded){qcMineVibration=0;return}
  const [x,y,z]=qcGateSite('sift'),dx=x+.5-P.x,dz=z+.5-P.z,dy=y+.65-P.y;
  const dist=Math.hypot(dx,dy*1.50,dz);
  if(dist>22||P.y>y+13||hasSky(P.x|0,P.y|0,P.z|0)){qcMineVibration=0;return}
@@ -7345,6 +7362,7 @@ function runCmd(raw){
  if(p[0]==='tp'){qcTeleportCommand(p.slice(1));return}
  if(p[0]==='locate'&&['dark','deepdark','deep_dark'].includes(p[1]))p[1]='sift';
  if(p[0]==='locate'&&['end','sift','blaze','piglin'].includes(p[1])){
+  if(!qcStructuresEnabled()){qcStructuresOffMessage();return}
   if(p[1]==='end'||p[1]==='sift'){qcLocateGate(p[1]);return}
   const target=['blaze','piglin'].includes(p[1])?qcDimensionSpawn(p[1]):qcGateSite(p[1]);
   addChat((p[1]==='end'?'End vault':p[1]==='sift'?'Sift vault':p[1])+' : '+target.map(Math.floor).join(', '));return;
@@ -7643,6 +7661,8 @@ function applyLang(){
  const extra={es:['Seleccionar','Agacharse','Tipo de mundo','Bioma','Reglas de juego','Conservar inventario','Velocidad del juego','Ciclo día/noche','Ciclo del clima','Normal','Plano','Un solo bioma','Llanuras','Jungla','Pantano','Invierno','Desierto','Océano','Montañas'],en:['Pick','Crouch','World type','Biome','Game rules','Keep inventory','Game speed','Day/night cycle','Weather cycle','Normal','Flat','Single biome','Plains','Jungle','Swamp','Winter','Desert','Ocean'],ru:['Выбор','Присесть','Тип мира','Биом','Правила игры','Сохранять инвентарь','Скорость игры','Смена дня и ночи','Смена погоды','Обычный','Плоский','Один биом','Равнины','Джунгли','Болото','Зима','Пустыня','Океан'],uk:['Вибір','Присісти','Тип світу','Біом','Правила гри','Зберігати інвентар','Швидкість гри','Зміна дня й ночі','Зміна погоди','Звичайний','Плаский','Один біом','Рівнини','Джунглі','Болото','Зима','Пустеля','Океан']}[cfg.lang];
  $('sprint-btn').textContent='» '+(qcActionLabels[cfg.lang]||qcActionLabels.en)[6];
  $('pick-btn').textContent=extra[0];$('crouch-btn').textContent=extra[1];
+ $('structures-label').textContent=qc13Text('Generate structures','Генерировать структуры','Генерувати споруди','Generar estructuras');
+ qcStructuresHint();
  $('world-type').previousElementSibling.textContent=extra[2];$('world-biome').previousElementSibling.textContent=extra[3];$('worlds').querySelector('summary').textContent=extra[4];
  for(const [i,key] of ['rule-keep','rule-speed','rule-day','rule-weather'].entries()){const el=$(key);const sp=el.parentElement;const nodes=[...sp.childNodes].filter(n=>n.nodeType===3);if(nodes.length)nodes[0].textContent=' '+extra[5+i]+' '}
  [...$('world-type').options].forEach((o,i)=>o.text=extra[9+i]);[...$('world-biome').options].forEach((o,i)=>{if(!o.hasAttribute('value'))o.value=o.text;if(extra[12+i])o.text=extra[12+i]});
@@ -7708,7 +7728,15 @@ function parseSeed(val){
  let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))%2147483646;
  return Math.abs(h)||1;
 }
-function syncWorldBiome(){const on=$('world-type').value==='biome';$('world-biome-row').classList.toggle('hide',!on);$('world-biome').disabled=!on}
+function qcStructuresHint(){
+ const hint=$('structures-hint');
+ hint.classList.toggle('hide',$('world-structures').checked);
+ hint.textContent=$('world-type').value==='flat'
+  ?qc13Text('Only flat layers in the Overworld. No structures, trees, ores or caves.','В обычном мире останутся только ровные слои без построек, деревьев, руд и пещер.','У звичайному світі залишаться лише рівні шари без споруд, дерев, руд і печер.','El mundo normal solo tendrá capas planas, sin estructuras, árboles, minerales ni cuevas.')
+  :qc13Text('Plants and caves remain. No strongholds, dungeons or Sift shrines.','Растения и пещеры сохранятся. Крепостей, сокровищниц и святилищ Сифта не будет.','Рослини й печери залишаться. Фортець, скарбниць і святилищ Сіфту не буде.','Se conservan las plantas y las cuevas. No habrá fortalezas, mazmorras ni santuarios de Sift.');
+}
+$('world-structures').onchange=qcStructuresHint;
+function syncWorldBiome(){qcStructuresHint();const on=$('world-type').value==='biome';$('world-biome-row').classList.toggle('hide',!on);$('world-biome').disabled=!on}
 $('world-type').onchange=syncWorldBiome;syncWorldBiome();
 click('seed-rnd',()=>{$('seed-in').value=qcNewSeed()});
 click('new-cancel',()=>{$('worlds').classList.add('hide');$('menu').classList.remove('hide')});
@@ -7717,7 +7745,7 @@ $('mode-in').onchange=$('qc-difficulty').onchange=qcSyncDifficulty;qcSyncDifficu
 click('new-go',()=>{
  if($('worlds').classList.contains('hide'))return;
  const sd=parseSeed($('seed-in').value),md=$('mode-in').value;
-  const type=$('world-type').value,wc={type,biome:type==='biome'?$('world-biome').value:'Plains',difficulty:md==='survival'?$('qc-difficulty').value:'normal'};
+  const type=$('world-type').value,wc={type,structures:$('world-structures').checked,biome:type==='biome'?$('world-biome').value:'Plains',difficulty:md==='survival'?$('qc-difficulty').value:'normal'};
   const gr={keepInventory:$('rule-keep').checked,randomTickSpeed:+$('rule-speed').value,doDaylightCycle:$('rule-day').checked,doWeatherCycle:$('rule-weather').checked};
  try{start(true,null,sd,md,wc,gr)}
  catch(e){
