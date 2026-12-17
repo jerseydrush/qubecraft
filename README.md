@@ -1,11 +1,11 @@
-[![Version](https://img.shields.io/badge/version-1.3.2-green.svg)](https://github.com/jerseydrush/qubecraft)
+[![Version](https://img.shields.io/badge/version-1.3.3-green.svg)](https://github.com/jerseydrush/qubecraft)
 [![License](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
 
 # Qubecraft
 
 Qubecraft is an independent fan project for web browsers and Telegram Mini Apps. It is not owned by, affiliated with, or endorsed by Mojang or Microsoft. Minecraft and associated marks belong to their respective owners.
 
-[English](#english) · [Українська](#українська) · [Русский](#русский) · [Español](#español) · [Changelog 1.3.2](#132)
+[English](#english) · [Українська](#українська) · [Русский](#русский) · [Español](#español) · [Changelog 1.3.3](#133)
 
 ## English
 
@@ -21,6 +21,7 @@ Qubecraft is an independent fan project for web browsers and Telegram Mini Apps.
 - **Survival, Creative, Spectator and Hardcore:** Craft, smelt, farm, fish and explore. Use the searchable Creative catalog, or explore in Spectator. Hardcore has no respawn.
 - **Building and gear:** Connected glass, colored beds and carpets, torches and lanterns, configurable spawners, double chests and shared Ender chests. Tools and armor wear with use; materials include copper, netherite and pearlescent ore.
 - **Controls:** Customizable desktop keys, FOV, and mobile controls. `U` toggles mouse capture, `F2` takes a HUD-free screenshot, and `F3` shows debug information. `F5` cycles first person, third person from behind and third person from the front. Desktop and mobile both have camera and screenshot buttons. On mobile, tap Sprint above the joystick to toggle running. Use `F3+B` for hitboxes, `F3+G` for chunks and `F3+F4` for mode selection.
+- **Brewing and enchantments:** Brew with water bottles, Nether wart and blaze powder, or use dungeon books at an anvil. Throw pearlescent ore drops to a Sift singer for a small chance of Mending.
 - **Settings:** Custom PNG skins, original menu music and records, ambient audio and optional sound captions. **Settings → Resource pack → Download example** gives you a Qubecraft pack template with texture and item IDs.
 - **Worlds and saves:** Normal, flat or single-biome worlds from a seed; new worlds are 128×128×64. Saves are local, with JSON export and import. Generation improvements do not replace existing terrain.
 - **Chat:** `/tp x y z`, `/seed`, `/give`, `/gamemode`, `/time`, `/weather`, `/locate` and `/gamerule`. Press ↑ to recall a previous command. The world keeps running while chat is open.
@@ -52,6 +53,7 @@ To play locally, open `index.html` in a browser. The page loads Three.js from a 
 
 - **Режимы:** выживание с крафтом, плавкой и рыбалкой; творческий каталог с поиском; наблюдатель; хардкор без возрождения.
 - **Постройки и снаряжение:** соединяемое стекло, цветные кровати и ковры, спавнеры с яйцами мобов, двойные сундуки и общие эндер-сундуки. Инструменты и броня обладают прочностью; среди материалов есть медь, незерит и перламутр.
+- **Зелья и зачарования:** вари зелья на огненном порошке и зачаровывай снаряжение на наковальне. Книги встречаются в данжах, а редкую «Починку» можно выменять у Певца в Сифте, бросив ему перламутр.
 - **Звук и внешний вид:** нотные блоки и пластинки, отдельные звуки измерений, субтитры, свои PNG-скины и ресурс-паки.
 - **Управление:** настройки клавиш, FOV и сенсорных кнопок. `U` переключает захват мыши, `F2` сохраняет снимок без интерфейса, `F3` открывает отладку, а `F5` меняет вид: первое лицо, сзади и спереди. Кнопки снимка и смены вида есть на ПК и телефоне. Кнопка «Бег» расположена над джойстиком. `F3+B` включает хитбоксы, `F3+G` — границы чанков, `F3+F4` — выбор режима.
 - **Миры:** обычный, плоский или с одним биомом. Новые миры имеют размер 128×128×64. Можно задать сид и переносить сохранения через JSON. Рельеф старых миров не пересоздаётся.
@@ -75,77 +77,14 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 
 ## Changelog
 
-### 1.3.2
+### 1.3.3
 
-#### Movement and screenshots
-
-- Double-tap Forward (W by default) and hold the second press to sprint on PC.
-- Portal rooms for the Sift and the End look for dry ground. In ocean worlds they sit beneath the seabed.
-- Taking a screenshot while swimming keeps you horizontal. Move again to resume swimming.
-- Taking a screenshot while crouching or crawling keeps your posture when you return to the game. Release the crouch control, or tap it again if you released it during the preview, to stand up.
-- Sprint while moving in water to swim horizontally. Look down to dive or up to surface. The jump control also takes you upward. Swimming works in both ordinary and pearlescent water.
-
-#### Flat worlds and item pickup
-
-- Turn off **Generate structures** when creating a world to skip generated buildings, including portal strongholds and Sift shrines. Normal and single-biome worlds keep plants and caves. The flat Overworld contains only grass, dirt, stone and bedrock.
-- New flat worlds have small oak groves and underground resources for crafting tools and reaching the Nether. The Nether, End and Sift have level terrain and retain their own blocks, portals and structures. Previously visited dimensions keep their original terrain.
-- Resuming play checks for nearby items in Survival and Creative. Freshly thrown items keep their pickup delay. Spectators leave items on the ground.
-
-#### Building and crafting
-
-- Hold the right mouse button to place blocks repeatedly. Release it to stop.
-- New worlds contain granite, andesite and diorite deposits. Existing saves keep their original terrain generator.
-- Craft polished versions of 14 stone types, including calcite. Four matching blocks make four polished blocks. Three blocks make six slabs, and six blocks make four stairs.
-- Stairs face four directions and can be placed upside down. The Creative inventory has a new Stonework section.
-- Both old bone items now count as the same material. Craft three bone meal from one bone or a bone block from four bones.
-
-#### Plants and weather
-
-- Spruce leaves can drop saplings. Plant one and let it grow, or use bone meal.
-- Grass spreads to exposed dirt nearby. Covering grass with a solid block turns it into dirt after a delay. Flowers and thin snow layers leave it intact.
-- Vines grow more slowly. Use string on a vine to stop it growing at the bottom. Remove the string to let it grow again. One wool block of any color yields two string.
-- Snow settles on exposed leaves during snowfall. The snow layer can be removed separately. Flowers, sugar cane and other partial blocks let daylight through.
-- Water washes flowers away as collectible items. Ordinary and pearlescent water both prevent underwater planting.
-
-#### Mobs and sound
-
-- Ground mobs jump onto ledges in an arc. Sheep spawned from eggs have random fleece colors that persist after saving and shearing.
-- Water, pearlescent water and lava have distinct ambient sounds and entry effects for players and mobs.
-- Removing armor in Creative highlights the returned piece in your owned items. Crawling now shows the player lying flat and moving their limbs in third person.
-
-### 1.3.1
-
-#### Exploration
-
-- Mountain stone can contain emerald ore and small calcite deposits. Mine emeralds with an iron pickaxe or better.
-- Swamps have darker grass, more flowers and oak trees with hanging vines.
-- Ice caves now contain regular ice and calcite. Icicles glow faintly and drip near torches. After about four seconds they fall and can damage players and mobs.
-- Mossy caves have less lava, more clay pools with axolotls, flowering azaleas and vines with renewable berries.
-- In Sift, the pond near the return portal has a rounded shore. Trees grow clear of the portal, and the staircase is gone.
-
-#### Building and survival
-
-- Craft iron, diamond and emerald blocks from nine matching ingots or gems. Each block breaks down into nine items in the crafting menu.
-- Iron, gold, copper and diamond ores have distinct mineral colors on a stone background.
-- Water and lava streams dry up when cut off from their sources. Ocean water fills gaps left by removed blocks. Buckets can collect pearlescent water from Sift sources.
-- Blocks can replace water, tall grass and snow layers. Flowers stay protected, and snow layers still stack.
-- Wooden and copper chests pair with matching neighbors. Ender chests share contents across dimensions. Lightning rods have wider caps.
-- Active spawners emit particles through open cages. A torch within four blocks stops spawning.
-- Soul sand and soul soil burn blue. Blue and orange fire occur naturally in the Nether. Craft soul torches with soul sand, a stick and coal. Regular, soul and copper torches melt ice into water, while mining ice leaves no water behind.
-- After death in another dimension, you respawn in the Overworld. Drops stay where you died unless `keepInventory` is enabled. Hardcore has no respawn.
-
-#### Controls and inventory
-
-- Use `F5` to cycle camera views and `F2` to take a screenshot without the HUD. Both actions have buttons on desktop and mobile. Mobile players can toggle Sprint above the joystick.
-- The screenshot preview supports saving by long press where available. Telegram users can also use the system share sheet on supported devices.
-- The inventory stays open until closed. Items go to the nearest free hotbar slot without replacing the held item.
-- Use `/tp x y z` with absolute or relative (`~`) coordinates. The world keeps running while chat is open.
-
-#### Sound and visuals
-
-- Footsteps vary by surface. Landing sounds reflect the impact, with a splash for water. Menu music starts on launch or after the first interaction if autoplay is blocked.
-- Each dimension has its own ambience. Note block instruments depend on the block underneath. Blue Blabs chirp and react to petting.
-- Mobs darken at night and in unlit caves. Their patterns remain visible when they flash red after a hit.
-- Fixed the gap between the player's head and torso in third person.
-- Shaped items use 3D models in first person, and the bow has a new sprite.
-- Resource packs can replace block textures and item icons. Settings include a sample pack with IDs and an editable 64×64 PNG skin template.
+- **Portals:** Build a hollow 3×3 End portal with three frame blocks on each side (the corners stay empty). Insert all 12 Eyes of Ender to activate it. The End portal block can be placed in Creative. Nether portal fields collapse when their frame breaks. The Nether arrival has no brick platform. Portal fields are animated, translucent and have their own sounds. Land mobs such as Blabs can cross portals.
+- **Building and exploration:** Stairs join around corners; fences and new craftable walls connect to their neighbours. Dirt uses the turf palette. Cave spikes and icicles can hang or stand upright, fall when unsupported and hurt on impact. Craft a boat from five planks and use it on ordinary or pearlescent water. Clouds are visible farther away, and menus scroll on small landscape screens.
+- **The End and combat:** Throw Ender Pearls to teleport. Harvest chorus flowers by hand and eat the fruit to teleport up to five blocks in the direction you are looking. Overworld Endermen no longer appear at world creation, need three blocks of clearance, take water damage, and only become hostile from eye contact or provocation. Snowballs and ice shards deal extra damage to Blazes. Throw fire charges to ignite blocks or light a Nether portal. Hit an incoming Ghast fireball to return it.
+- **Nether:** Lava flows less far than water and moves faster in the Nether than elsewhere. New Basalt Deltas have more lava and spawn Magma Cubes. Nether forests have fuller trees and denser foliage. Nether gold ore has a netherrack texture. Ordinary and soul fire are animated.
+- **Brewing:** Craft glass bottles and fill them with water, healing pearlescent water or dragon's breath. Breath clouds harm nearby creatures for 30 seconds; the bottled breath is not drinkable. Grow Nether wart on soul sand. Brew an awkward potion from water and wart, then add an ingredient; blaze powder fuels each step. Brewing and smelting grant experience.
+- **Enchantments:** Apply books with experience at an anvil. Includes Silk Touch, Sharpness, Protection, Unbreaking, Efficiency, Infinity, Power, Fire Aspect / Flame and Mending. Mending repairs gear as you earn experience; it is a rare reward for bartering with a Sift singer. Other books appear in dungeon chests.
+- **Fishing and swamps:** A successful catch in water has a 3% chance to yield an enchanted book instead of a fish. Mending remains a Sift barter reward. Lily pads grow on the surface of swamp water and can be picked up and placed on water sources.
+- **Wood textures:** Sift and Nether logs and planks now show end grain on both ends. Nether end grain subtly shimmers; side textures are unchanged.
+- Existing saves keep their world size and player edits. To see the new Basalt Deltas lava distribution, create a new normal world.
