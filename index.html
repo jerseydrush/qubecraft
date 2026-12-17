@@ -83,6 +83,7 @@ input[type=range]{width:100%;touch-action:pan-x}
   <div id="joy"><div id="knob"></div></div>
   <div id="acts">
    <button id="jump"></button>
+   <button id="drop-btn"></button>
    <button id="break"></button>
    <button id="place"></button>
   </div>
@@ -97,7 +98,7 @@ input[type=range]{width:100%;touch-action:pan-x}
   <svg viewBox="0 0 32 32"><polygon points="16,2 30,9 16,16 2,9" fill="#62b044"/><polygon points="2,9 16,16 16,30 2,23" fill="#8a5f3c"/><polygon points="30,9 16,16 16,30 30,23" fill="#6b4a2b"/><polygon points="2,9 16,16 16,19 2,12" fill="#4f9436"/><polygon points="30,9 16,16 16,19 30,12" fill="#3d7d2e"/></svg>
   <h1>QUBECRAFT</h1>
  </div>
- <div class="ver">v1.0.7</div>
+ <div class="ver">v1.0.8</div>
  <button id="play" class="main"></button>
  <button id="save" class="hide"></button>
  <button id="pause-export" class="hide"></button>
@@ -189,7 +190,7 @@ const I18N={
   worlds:'Worlds / New',exp:'Download',imp:'Load file',impOk:'World loaded!',impFail:'Invalid world file',
   opts:'Settings',openWeb:'Open in browser',done:'Done',
   dist:'Render distance',sens:'Camera sensitivity',hbar:'Hotbar slots',snd:'Sound',fog:'Fog',lang:'Language',
-  jump:'Jump',brk:'Break',plc:'Place / Use',pause:'Pause',inv:'Inventory',craft:'Craft / Smelt',
+  jump:'Jump',drop:'Drop',brk:'Break',plc:'Place / Use',pause:'Pause',inv:'Inventory',craft:'Craft / Smelt',
   mode:'Game mode',surv:'Survival',crea:'Creative',spec:'Spectator',
   seed:'Seed (empty = random)',seedPh:'Random seed',create:'Create',cancel:'Back',
   dead:'You Died!',respawn:'Respawn',
@@ -201,7 +202,7 @@ const I18N={
   worlds:'Світи / Новий',exp:'Завантажити',imp:'Відкрити файл',impOk:'Світ завантажено!',impFail:'Помилка файлу світу',
   opts:'Налаштування',openWeb:'Відкрити в браузері',done:'Готово',
   dist:'Дальність промальовки',sens:'Чутливість камери',hbar:'Слотів хотбару',snd:'Звук',fog:'Туман',lang:'Мова',
-  jump:'Стрибок',brk:'Зламати',plc:'Дія / Блок',pause:'Пауза',inv:'Інвентар',craft:'Крафт / Піч',
+  jump:'Стрибок',drop:'Кинути',brk:'Зламати',plc:'Дія / Блок',pause:'Пауза',inv:'Інвентар',craft:'Крафт / Піч',
   mode:'Режим гри',surv:'Виживання',crea:'Креатив',spec:'Спектатор',
   seed:'Сід (порожньо = випадковий)',seedPh:'Випадковий сід',create:'Створити',cancel:'Назад',
   dead:'Ви загинули!',respawn:'Відродитися',
@@ -213,7 +214,7 @@ const I18N={
   worlds:'Миры / Новый',exp:'Скачать мир',imp:'Загрузить файл',impOk:'Мир загружен!',impFail:'Ошибка файла мира',
   opts:'Настройки',openWeb:'Открыть в браузере',done:'Готово',
   dist:'Дальность прорисовки',sens:'Чувствительность камеры',hbar:'Слотов хотбара',snd:'Звук',fog:'Туман',lang:'Язык',
-  jump:'Прыжок',brk:'Сломать',plc:'Действие',pause:'Пауза',inv:'Инвентарь',craft:'Крафт / Печь',
+  jump:'Прыжок',drop:'Выбросить',brk:'Сломать',plc:'Действие',pause:'Пауза',inv:'Инвентарь',craft:'Крафт / Печь',
   mode:'Режим игры',surv:'Выживание',crea:'Креатив',spec:'Спектатор',
   seed:'Сид (пусто = случайный)',seedPh:'Случайный сид',create:'Создать',cancel:'Назад',
   dead:'Вы погибли!',respawn:'Возродиться',
@@ -271,7 +272,7 @@ function breakSound(id){
  });
 }
 
-/* Procedural 16x16 texture atlas (40 tiles) */
+/* Procedural 16x16 texture atlas */
 const TILES=53;
 const atlas=document.createElement('canvas');atlas.width=TILES*16;atlas.height=16;
 const cx=atlas.getContext('2d');
@@ -285,18 +286,18 @@ COL.forEach((c,i)=>{for(let x=0;x<16;x++)for(let y=0;y<16;y++){
  if(i==6&&(y%4==3||(x+(y>>2)%2*4)%8==0))col='#d6c9bb';
  if((i==9||i==14)&&x%4==0)col=i==14?'#362314':'#4b321c';
  if(i==11&&(x+y)%3==0)col='#1c1e22';
- if(i==12&&(y%4==1&&((x+(y>>2)*5)%9<3)))col='#3a3a3a'; // realistic birch bark streaks
+ if(i==12&&(y%4==1&&((x+(y>>2)*5)%9<3)))col='#3a3a3a';
  if(i==16&&((x+y)%4==0||x%5==0))col='#5c6066';
  if(i==17&&((x-5)**2+(y-5)**2<5||(x-11)**2+(y-11)**2<5))col='#222';
  if(i==18&&((x-5)**2+(y-6)**2<5||(x-10)**2+(y-10)**2<5))col='#d89c6a';
  if(i==20&&y>2&&y<13&&(x%3==0))col=x%6==0?'#c94a4a':'#4a8ac9';
  if(i==21&&y>5&&y<10)col='#eee';
- if(i==22&&(x%4==0||y%4==0))col='#5c3d22'; // crafting table
- if(i==23&&y>6&&y<13&&x>4&&x<11)col='#e86a24'; // furnace fire
- if(i==25){if(x<6||x>9)continue;col=y<4?'#ffee55':y<6?'#ff7711':'#6b4a2b'} // torch with bright flame tip
- if(i==26&&(x+y)%4==0)col='#b5a324'; // sponge
- if(i==28&&y%5==0)col='#b03028'; // hay
- if(i==35&&x>11)col='#eee'; // bed pillow
+ if(i==22&&(x%4==0||y%4==0))col='#5c3d22';
+ if(i==23&&y>6&&y<13&&x>4&&x<11)col='#e86a24';
+ if(i==25){if(x<6||x>9)continue;col=y<4?'#ffee55':y<6?'#ff7711':'#6b4a2b'}
+ if(i==26&&(x+y)%4==0)col='#b5a324';
+ if(i==28&&y%5==0)col='#b03028';
+ if(i==35&&x>11)col='#eee';
  if(i==7&&!((x==0&&y==0)||(x==15&&y==0)||(x==0&&y==15)||(x==15&&y==15)||x+y==9||x+y==11))continue;
  if(i==40&&y<4+(x*5%3))col='#f4f8ff';
  if(i==41&&(x*7+y*13)%5<2)col=(x+y)%2?'#98928d':'#bbb5ae';
@@ -371,7 +372,7 @@ function boxes(x,y,z,id){
 /* World dimensions: 96x96x48 in 16x16 chunks */
 const N=96,H=48,C=16,CHUNKS=N/C;
 let data,seed=0,edits={},dirty=false,hasStarted=false,worldLoaded=false,gameMode='survival',isNight=false;
-const P={x:N/2,y:25,z:N/2,vy:0,yaw:0,pitch:-.2,ground:false,fly:false,hp:20,hg:20,inv:{}};
+const P={x:N/2,y:25,z:N/2,vx:0,vy:0,vz:0,yaw:0,pitch:-.2,ground:false,fly:false,hp:20,hg:20,inv:{}};
 const idx=(x,y,z)=>x+N*(z+N*y);
 const inside=(x,y,z)=>x>=0&&x<N&&z>=0&&z<N&&y>=0&&y<H;
 const get=(x,y,z)=>inside(x,y,z)?data[idx(x,y,z)]:0;
@@ -409,7 +410,7 @@ function generate(){
    }
    const patch=Math.sin(x*.25)*Math.cos(z*.25)+.45*Math.sin((x+z)*.55)+.25*Math.cos((x-z)*.7);
    let blk=y<h-3?3:h<waterLevel?(patch>.3?5:patch<-.3?64:2):(desert||h<=waterLevel+1)?5:y==h?1:2;
-   if(blk===3&&y<12&&rnd()<(12-y)*.008)blk=88; // diamond ore deeper underground
+   if(blk===3&&y<12&&rnd()<(12-y)*.008)blk=88;
    if(blk===3&&Math.sin(x*.7+s1)*Math.cos(y*.9)*Math.sin(z*.6+s3)>.45)blk=64;
    if(y===h&&h<waterLevel&&rnd()<.18)blk=64;
    data[idx(x,y,z)]=blk;
@@ -418,7 +419,7 @@ function generate(){
  }
  for(let i=0;i<300;i++){
   const x=2+rnd()*(N-4)|0,z=2+rnd()*(N-4)|0,h=height(x,z),b=biome(x,z);
-  if(b>.05&&b<=.32){ // Desert: cacti & dead bushes
+  if(b>.05&&b<=.32){
    if(h>waterLevel&&inside(x,h+1,z)){
     if(rnd()<.45){for(let cy=1;cy<=3;cy++)if(inside(x,h+cy,z))data[idx(x,h+cy,z)]=61}
     else data[idx(x,h+1,z)]=62;
@@ -520,7 +521,7 @@ function build(cxi,czi){
 const buildAll=()=>{for(let i=0;i<CHUNKS*CHUNKS;i++)build(i%CHUNKS,i/CHUNKS|0)};
 
 /* Water flow physics */
-const waterQueue=[],fallQueue=[];let wl=new Map(),waterTimer=0,fallTimer=0,chokeT=0;
+const waterQueue=[],fallQueue=[];let wl=new Map(),waterTimer=0,fallTimer=0,chokeT=0,cactusT=0;
 function scheduleWater(x,y,z){
  for(const [dx,dy,dz] of [[0,0,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,1,0]])
   if(get(x+dx,y+dy,z+dz)===9)waterQueue.push([x+dx,y+dy,z+dz]);
@@ -583,9 +584,20 @@ function growSaplings(dt,only){
  }
 }
 const loose=id=>id===5||id===64;
+function touchesCactus(px,py,pz){
+ for(let x=Math.floor(px-.46);x<=Math.floor(px+.46);x++)
+ for(let y=Math.floor(py-.05);y<=Math.floor(py+1.7);y++)
+ for(let z=Math.floor(pz-.46);z<=Math.floor(pz+.46);z++)
+  if(get(x,y,z)===61)return true;
+ return false;
+}
 function stepFall(dt){
  const head=get(Math.floor(P.x),Math.floor(P.y+1.6),Math.floor(P.z));
  chokeT+=dt;if(loose(head)&&chokeT>.5){chokeT=0;damagePlayer(2,true)}
+ cactusT+=dt;
+ if(gameMode==='survival'&&touchesCactus(P.x,P.y,P.z)&&cactusT>=.65){
+  cactusT=0;damagePlayer(2);P.vy=Math.max(P.vy,3.2);
+ }
  const wet=(head===9||head===81)&&gameMode==='survival',air=wet?Math.max(0,P.air-dt/1.5):Math.min(10,P.air+dt*4);
  if(air!==P.air){P.air=air;updateStatsUI()}
  if(wet&&!air&&chokeT>1){chokeT=0;damagePlayer(2,true)}
@@ -628,14 +640,14 @@ function spawnMobs(){
   while(my>1&&!get(mx|0,my-1,mz|0))my--;
   if(get(mx|0,my-1,mz|0)==9)my+=1;
   g.position.set(mx,my,mz);scene.add(g);
-  mobs.push({mesh:g,kind:tp.kind,tp,x:mx,y:my,z:mz,vy:0,yaw:Math.random()*6.28,timer:Math.random()*3,walk:true,hp:6,hostile:false,drop:tp.drop,cd:0});
+  mobs.push({mesh:g,kind:tp.kind,tp,x:mx,y:my,z:mz,vx:0,vz:0,vy:0,yaw:Math.random()*6.28,timer:Math.random()*3,walk:true,hp:6,hostile:false,drop:tp.drop,cd:0});
  }
  // Fish in water
  for(let i=0;i<5;i++){
   const g=new THREE.Mesh(new THREE.BoxGeometry(.45,.25,.6),new THREE.MeshBasicMaterial({color:0xf28c28}));
   const mx=4+Math.random()*(N-8),mz=4+Math.random()*(N-8),my=16;
   g.position.set(mx,my,mz);scene.add(g);
-  mobs.push({mesh:g,kind:'fish',x:mx,y:my,z:mz,vy:0,yaw:Math.random()*6.28,timer:Math.random()*2,walk:true,hp:3,hostile:false,fish:true,drop:17,cd:0});
+  mobs.push({mesh:g,kind:'fish',x:mx,y:my,z:mz,vx:0,vz:0,vy:0,yaw:Math.random()*6.28,timer:Math.random()*2,walk:true,hp:3,hostile:false,fish:true,drop:17,cd:0});
  }
  // Hostile cave mobs: Zombie, Skeleton, Creeper
  const hostiles=[
@@ -648,24 +660,57 @@ function spawnMobs(){
   let mx=6+Math.random()*(N-12),mz=6+Math.random()*(N-12),my=4+Math.random()*10|0;
   for(let y=2;y<16;y++)if(get(mx|0,y,mz|0)===0&&get(mx|0,y-1,mz|0)!==0&&get(mx|0,y-1,mz|0)!==9){my=y;break}
   g.position.set(mx,my,mz);scene.add(g);
-  mobs.push({mesh:g,kind:tp.kind,x:mx,y:my,z:mz,vy:0,yaw:0,timer:0,walk:true,hp:10,hostile:true,creeper:tp.creeper,drop:tp.drop,cd:0});
+  mobs.push({mesh:g,kind:tp.kind,x:mx,y:my,z:mz,vx:0,vz:0,vy:0,yaw:0,timer:0,walk:true,hp:10,hostile:true,creeper:tp.creeper,drop:tp.drop,cd:0});
  }
 }
-/* 3D spinning item drops */
+
+/* 3D spinning item drops & pickup into hotbar */
 const drops=[],dropGeo=new THREE.BoxGeometry(.28,.28,.28);
-function spawnDrop(x,y,z,id){
+function giveToHotbar(id,cnt=1){
+ if(!id||cnt<=0)return;
+ P.inv[id]=(P.inv[id]||0)+cnt;
+ const sameIdx=hotbar.indexOf(id);
+ if(sameIdx!==-1){renderBar();return}
+ const emptyIdx=hotbar.indexOf(0);
+ if(emptyIdx!==-1){hotbar[emptyIdx]=id;renderBar();return}
+ renderBar();
+}
+function spawnDrop(x,y,z,id,vx=0,vy=2.5,vz=0,delay=0){
  const col=COL[T[id]?T[id][1]:0]||'#e8c468';
  const m=new THREE.Mesh(dropGeo,new THREE.MeshBasicMaterial({color:col}));
  m.position.set(x,y+.3,z);scene.add(m);
- drops.push({m,id,x,y:y+.3,z,t:Math.random()*6});
+ drops.push({m,id,x,y:y+.3,z,vx,vy,vz,t:Math.random()*6,delay});
+}
+function dropHeldItem(){
+ if(!playing||gameMode==='spectator')return;
+ const id=hotbar[activeSlot];
+ if(!id||id===0)return;
+ if(gameMode==='survival'){
+  if(!(P.inv[id]>0))return;
+  P.inv[id]--;
+  if(P.inv[id]<=0){delete P.inv[id];hotbar[activeSlot]=0}
+ }
+ const dir=camera.getWorldDirection(new THREE.Vector3());
+ const sx=P.x+dir.x*.7,sy=P.y+1.25+dir.y*.4,sz=P.z+dir.z*.7;
+ spawnDrop(sx,sy,sz,id,dir.x*5.2,2.8+dir.y*2.2,dir.z*5.2,.65);
+ sfx('plc');haptic();renderBar();
 }
 function updateDrops(dt){
  for(let i=drops.length-1;i>=0;i--){
   const d=drops[i];d.t+=dt;
-  d.m.rotation.y+=2.2*dt;d.m.position.y=d.y+Math.sin(d.t*3.5)*.12;
-  if(Math.hypot(P.x-d.x,P.y+.5-d.y,P.z-d.z)<1.6){
+  if(d.delay>0)d.delay=Math.max(0,d.delay-dt);
+  d.vy=Math.max(-14,d.vy-18*dt);
+  const nx=d.x+d.vx*dt,nz=d.z+d.vz*dt;
+  if(inside(nx|0,d.y|0,d.z|0)&&soft(get(nx|0,d.y|0,d.z|0)))d.x=nx;else d.vx=0;
+  if(inside(d.x|0,d.y|0,nz|0)&&soft(get(d.x|0,d.y|0,nz|0)))d.z=nz;else d.vz=0;
+  const ny=d.y+d.vy*dt,gnd=get(d.x|0,Math.floor(ny-.14),d.z|0);
+  if(!soft(gnd)){d.y=Math.floor(ny-.14)+1.14;d.vy=0;d.vx*=Math.pow(.05,dt);d.vz*=Math.pow(.05,dt)}
+  else d.y=ny;
+  d.m.rotation.y+=3.4*dt;d.m.rotation.x+=1.1*dt;
+  d.m.position.set(d.x,d.y+Math.sin(d.t*3.5)*.1,d.z);
+  if(d.delay<=0&&Math.hypot(P.x-d.x,P.y+.6-d.y,P.z-d.z)<1.65){
    scene.remove(d.m);drops.splice(i,1);
-   if(gameMode==='survival'){P.inv[d.id]=(P.inv[d.id]||0)+1;renderBar()}
+   if(gameMode==='survival')giveToHotbar(d.id,1);
    sfx('click');
   }
  }
@@ -703,16 +748,21 @@ function updateMobs(dt){
   }else{
    m.timer-=dt;if(m.timer<=0){m.timer=1.5+Math.random()*3;m.walk=Math.random()<.7;m.yaw+=(Math.random()-.5)*2.4}
   }
-  if(m.walk){
-   const spd=m.hurt>0&&!m.hostile?2.8:m.hostile?2.1:1.3,nx=m.x+Math.sin(m.yaw)*spd*dt,nz=m.z+Math.cos(m.yaw)*spd*dt;
-   if(nx>1&&nx<N-1&&nz>1&&nz<N-1){
-    const blk=get(nx|0,m.y|0,nz|0),above=get(nx|0,(m.y+1)|0,nz|0);
-    const wetAt=(a,b)=>{for(let y=m.y|0;y>(m.y|0)-4;y--){const v=get(a|0,y,b|0);if(v===9||v===81)return true;if(!soft(v))return false}return false};
-    if(wetAt(nx,nz)&&!wetAt(m.x,m.z))m.yaw+=Math.PI*.7;
-    else if(soft(blk)){m.x=nx;m.z=nz}
-    else if(!above){m.x=nx;m.z=nz;m.vy=5.5}else m.yaw+=Math.PI*.7;
-   }else m.yaw+=Math.PI;
-  }
+  const underMob=get(m.x|0,Math.floor(m.y-.1),m.z|0);
+  const mobOnIce=underMob===56;
+  const spd=m.hurt>0&&!m.hostile?2.8:m.hostile?2.1:1.3;
+  const tvx=m.walk?Math.sin(m.yaw)*spd:0,tvz=m.walk?Math.cos(m.yaw)*spd:0;
+  const pull=mobOnIce?2.2:14;
+  m.vx+=(tvx-m.vx)*Math.min(1,pull*dt);
+  m.vz+=(tvz-m.vz)*Math.min(1,pull*dt);
+  const nx=m.x+m.vx*dt,nz=m.z+m.vz*dt;
+  if(nx>1&&nx<N-1&&nz>1&&nz<N-1){
+   const blk=get(nx|0,m.y|0,nz|0),above=get(nx|0,(m.y+1)|0,nz|0);
+   const wetAt=(a,b)=>{for(let y=m.y|0;y>(m.y|0)-4;y--){const v=get(a|0,y,b|0);if(v===9||v===81)return true;if(!soft(v))return false}return false};
+   if(wetAt(nx,nz)&&!wetAt(m.x,m.z)){m.yaw+=Math.PI*.7;m.vx*=-.5;m.vz*=-.5}
+   else if(soft(blk)){m.x=nx;m.z=nz}
+   else if(!above){m.x=nx;m.z=nz;m.vy=5.5}else{m.yaw+=Math.PI*.7;m.vx*=-.4;m.vz*=-.4}
+  }else{m.yaw+=Math.PI;m.vx*=-.5;m.vz*=-.5}
   const inWater=!m.fish&&get(m.x|0,m.y|0,m.z|0)===9;
   if(inWater){
    m.vy=4.2;m.air=(m.air==null?6:m.air)-dt;
@@ -782,7 +832,7 @@ function updateSurvival(dt){
 }
 
 /* World save, export & import */
-function worldPayload(){return{v:'1.0.7',mode:gameMode,seed,edits,p:[P.x,P.y,P.z,P.yaw,P.pitch],hp:P.hp,hg:P.hg,inv:P.inv,wt:worldTime,nt:isNight,rn:isRaining,th:isThunder,wtr:weatherTimer,wl:[...wl],sp:P.spawn,ar:P.armor}}
+function worldPayload(){return{v:'1.0.8',mode:gameMode,seed,edits,p:[P.x,P.y,P.z,P.yaw,P.pitch],hp:P.hp,hg:P.hg,inv:P.inv,wt:worldTime,nt:isNight,rn:isRaining,th:isThunder,wtr:weatherTimer,wl:[...wl],sp:P.spawn,ar:P.armor}}
 function save(){if(!dirty||!worldLoaded)return true;return store('qc_world',worldPayload())}
 
 function findDrySpawn(){
@@ -805,19 +855,20 @@ function start(fresh,custom,customSeed,customMode){
  gameMode=customMode||(s&&s.mode)||'survival';
  seed=customSeed||(s?s.seed:1+Math.random()*1e6|0);edits=s?s.edits:{};
  generate();for(const k in edits)data[k]=edits[k]===34?9:edits[k];
- wl=new Map(s&&s.wl||[]);P.spawn=s&&s.sp||null;P.armor=s&&s.ar||{};P.air=10;fallQueue.length=0;
+ wl=new Map(s&&s.wl||[]);P.spawn=s&&s.sp||null;P.armor=s&&s.ar||{};P.air=10;fallQueue.length=0;cactusT=0;
  worldTime=0;isNight=false;isRaining=false;weatherTimer=45;
  const [sx,sy,sz]=P.spawn||findDrySpawn();
- Object.assign(P,{x:sx,y:sy,z:sz,vy:0,yaw:0,pitch:-.2,fly:gameMode==='spectator',hp:20,hg:20,inv:{}});
+ Object.assign(P,{x:sx,y:sy,z:sz,vx:0,vy:0,vz:0,yaw:0,pitch:-.2,fly:gameMode==='spectator',hp:20,hg:20,inv:{}});
  if(s&&s.p)[P.x,P.y,P.z,P.yaw,P.pitch]=s.p;
  if(s&&s.hp!=null)P.hp=s.hp;if(s&&s.hg!=null)P.hg=s.hg;if(s&&s.inv)P.inv=s.inv;
  if(s&&s.wt!=null){worldTime=s.wt;isNight=!!s.nt;isRaining=!!s.rn;weatherTimer=s.wtr||40}
  dirty=!!s;worldLoaded=true;waterQueue.length=0;fuses.forEach(f=>scene.remove(f.m));fuses.length=0;
+ drops.forEach(d=>scene.remove(d.m));drops.length=0;
  for(let y=1;y<H;y++)for(let z=0;z<N;z++)for(let x=0;x<N;x++)if(get(x,y,z)===9&&[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,-1,0]].some(([a,b,c])=>inside(x+a,y+b,z+c)&&!get(x+a,y+b,z+c)))waterQueue.push([x,y,z]);
  buildAll();spawnMobs();updateStatsUI();renderBar();
 }
 
-/* Physics with Creative flight & Spectator noclip */
+/* Physics with Ice sliding, Creative flight & Spectator noclip */
 function collides(px,py,pz){
  if(gameMode==='spectator')return false;
  for(let x=Math.floor(px-.3);x<=Math.floor(px+.3);x++)
@@ -837,17 +888,40 @@ function move(axis,d){
   if(d<0){const f=Math.floor(q.y),t=[f+.5,f+.5625,f+1].find(v=>v>=q.y&&!collides(P.x,v,P.z));if(t!==undefined&&t<=P.y)P.y=t;P.ground=true}
   P.vy=0;
  }else if(P.ground&&!collides(q.x,P.y+.57,q.z)){P[axis]=q[axis];P.y+=.57}
+ else if(axis=='x')P.vx=0;else if(axis=='z')P.vz=0;
 }
 const keys={},joy={x:0,y:0};let jumping=false,stepT=0,lastSpace=0;
+function onIce(){
+ if(P.fly||gameMode==='spectator')return false;
+ const fy=Math.floor(P.y-.08);
+ for(const [dx,dz] of [[0,0],[-.28,-.28],[.28,-.28],[-.28,.28],[.28,.28]])
+  if(get(Math.floor(P.x+dx),fy,Math.floor(P.z+dz))===56)return true;
+ return false;
+}
 function physics(dt){
  let f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-joy.y,s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;
  const len=Math.max(1,Math.hypot(f,s));
  const b1=get(P.x|0,P.y+.2|0,P.z|0),b2=get(P.x|0,P.y+.9|0,P.z|0);
  const water=b1==9||b2==9||b1==81||b2==81;
  const sprint=(keys.ControlLeft||Math.hypot(joy.x,joy.y)>.85)&&!water;
- const spd=P.fly?8.5:water?3.4:(sprint?6.8:4.8),v=spd/len*dt/4;
- const dx=(s*Math.cos(P.yaw)-f*Math.sin(P.yaw))*v,dz=(-s*Math.sin(P.yaw)-f*Math.cos(P.yaw))*v;
- if((Math.abs(f)>.1||Math.abs(s)>.1)&&P.ground&&!P.fly){stepT+=dt;if(stepT>.35){stepT=0;sfx('step')}}
+ const spd=P.fly?8.5:water?3.4:(sprint?6.8:4.8);
+ const dirX=(s*Math.cos(P.yaw)-f*Math.sin(P.yaw))/len;
+ const dirZ=(-s*Math.sin(P.yaw)-f*Math.cos(P.yaw))/len;
+ const hasInput=Math.hypot(f,s)>.05;
+ const ice=onIce()&&!water;
+ const targetVx=hasInput?dirX*spd:0,targetVz=hasInput?dirZ*spd:0;
+ if(P.fly||water){
+  P.vx=targetVx;P.vz=targetVz;
+ }else if(ice){
+  const k=hasInput?2.4:1.35;
+  P.vx+=(targetVx-P.vx)*Math.min(1,k*dt);
+  P.vz+=(targetVz-P.vz)*Math.min(1,k*dt);
+ }else{
+  const k=P.ground?18:6;
+  P.vx+=(targetVx-P.vx)*Math.min(1,k*dt);
+  P.vz+=(targetVz-P.vz)*Math.min(1,k*dt);
+ }
+ if((Math.abs(P.vx)>.5||Math.abs(P.vz)>.5)&&P.ground&&!P.fly){stepT+=dt;if(stepT>(ice?.5:.35)){stepT=0;sfx('step')}}
  for(let i=0;i<4;i++){
   if(P.fly){
    P.vy=(keys.Space||jumping)?6:(keys.ShiftLeft||keys.ShiftRight)?-6:0;
@@ -855,7 +929,7 @@ function physics(dt){
    if((keys.Space||jumping)&&(P.ground||water)){P.vy=water?5.8:8;if(P.ground)sfx('jump')}
    P.vy=Math.max(water?-2.2:-18,P.vy-(water?10:24)*dt/4);
   }
-  P.ground=false;move('x',dx);move('z',dz);move('y',P.vy*dt/4);
+  P.ground=false;move('x',P.vx*dt/4);move('z',P.vz*dt/4);move('y',P.vy*dt/4);
  }
 }
 
@@ -901,6 +975,9 @@ function renderBar(){
   for(let i=0;i<Math.min(hotbar.length,nh.length);i++)nh[i]=hotbar[i];
   hotbar=nh;if(activeSlot>=hotbar.length)activeSlot=0;
  }
+ if(gameMode==='survival'){
+  hotbar=hotbar.map(id=>(id&&P.inv[id]>0)?id:0);
+ }
  const bar=$('bar');bar.innerHTML='';
  hotbar.forEach((id,i)=>{
   const b=document.createElement('button');drawIcon(b,id);
@@ -916,33 +993,33 @@ const RECIPES=[
  {out:80,n:1,req:[[4,1],[57,2]]},{out:82,n:3,req:[[86,1]]},{out:55,n:1,req:[[84,4]]},{out:56,n:1,req:[[85,4]]},{out:83,n:2,req:[[84,2]]},
  {out:96,n:2,req:[[38,1]]},{out:96,n:1,req:[[94,1]]},{out:92,n:1,req:[[96,3],[57,3]]},{out:93,n:3,req:[[94,1],[95,1],[31,1]]},
  {out:78,n:1,req:[[98,4],[5,4]]},{out:99,n:1,req:[[97,4]]},{out:82,n:3,req:[[97,1]]},{out:90,n:1,req:[[31,3],[57,2]]},
- {out:4,n:4,req:[[8,1]]},   // Wood -> 4 Planks
- {out:20,n:4,req:[[19,1]]}, // Birch -> 4 Birch Planks
- {out:22,n:4,req:[[21,1]]}, // Spruce -> 4 Spruce Planks
- {out:29,n:1,req:[[4,4]]},  // 4 Planks -> Crafting Table
- {out:30,n:1,req:[[23,8]]}, // 8 Cobble -> Furnace
- {out:12,n:1,req:[[4,3]]},  // 3 Planks -> Pickaxe
- {out:13,n:1,req:[[4,3]]},  // 3 Planks -> Axe
- {out:14,n:1,req:[[4,2]]},  // 2 Planks -> Sword
- {out:31,n:1,req:[[25,1],[33,1]]}, // Iron Ore + Coal -> Iron Ingot
- {out:32,n:1,req:[[26,1],[33,1]]}, // Gold Ore + Coal -> Gold Ingot
- {out:35,n:4,req:[[4,1],[33,1]]},  // Planks + Coal -> 4 Torches
- {out:36,n:1,req:[[39,1],[38,1]]}, // Hay + Wool -> Sponge
- {out:37,n:1,req:[[31,2]]},        // 2 Iron -> Shears
- {out:51,n:1,req:[[4,2]]},         // 2 Planks -> Hoe
- {out:48,n:1,req:[[4,3],[38,3]]},  // 3 Planks + 3 Wool -> Bed
- {out:49,n:4,req:[[4,6]]},         // 6 Planks -> Stairs
- {out:50,n:6,req:[[23,3]]},        // 3 Cobble -> Slabs
- {out:53,n:4,req:[[4,4]]},         // 4 Planks -> Fence
- {out:54,n:2,req:[[4,2]]},         // 2 Planks -> Fence Gate
- {out:46,n:1,req:[[44,1]]},        // Red Flower -> Red Dye
- {out:47,n:1,req:[[45,1]]},        // Yellow Flower -> Yellow Dye
- {out:57,n:4,req:[[4,2]]},   // 2 Planks -> 4 Sticks
- {out:58,n:3,req:[[4,6]]},   // Oak Door
- {out:59,n:3,req:[[20,6]]},  // Birch Door
- {out:60,n:3,req:[[22,6]]},  // Spruce Door
- {out:40,n:1,req:[[38,1],[46,1]]}, // White Wool + Red Dye -> Red Wool
- {out:41,n:1,req:[[38,1],[47,1]]}  // White Wool + Yellow Dye -> Yellow Wool
+ {out:4,n:4,req:[[8,1]]},
+ {out:20,n:4,req:[[19,1]]},
+ {out:22,n:4,req:[[21,1]]},
+ {out:29,n:1,req:[[4,4]]},
+ {out:30,n:1,req:[[23,8]]},
+ {out:12,n:1,req:[[4,3]]},
+ {out:13,n:1,req:[[4,3]]},
+ {out:14,n:1,req:[[4,2]]},
+ {out:31,n:1,req:[[25,1],[33,1]]},
+ {out:32,n:1,req:[[26,1],[33,1]]},
+ {out:35,n:4,req:[[4,1],[33,1]]},
+ {out:36,n:1,req:[[39,1],[38,1]]},
+ {out:37,n:1,req:[[31,2]]},
+ {out:51,n:1,req:[[4,2]]},
+ {out:48,n:1,req:[[4,3],[38,3]]},
+ {out:49,n:4,req:[[4,6]]},
+ {out:50,n:6,req:[[23,3]]},
+ {out:53,n:4,req:[[4,4]]},
+ {out:54,n:2,req:[[4,2]]},
+ {out:46,n:1,req:[[44,1]]},
+ {out:47,n:1,req:[[45,1]]},
+ {out:57,n:4,req:[[4,2]]},
+ {out:58,n:3,req:[[4,6]]},
+ {out:59,n:3,req:[[20,6]]},
+ {out:60,n:3,req:[[22,6]]},
+ {out:40,n:1,req:[[38,1],[46,1]]},
+ {out:41,n:1,req:[[38,1],[47,1]]}
 ];
 let atTable=false;
 function openInv(craftTab,table){
@@ -976,7 +1053,7 @@ function openInv(craftTab,table){
    const ic=document.createElement('i');ic.style.cssText='width:32px;height:32px;flex:none;font:24px/32px sans-serif;font-style:normal';
    if(ITEM_EMOJI[r.out])ic.textContent=ITEM_EMOJI[r.out];else{const c=document.createElement('canvas');c.width=c.height=16;c.style.cssText='width:32px;image-rendering:pixelated';c.getContext('2d').drawImage(atlas,T[r.out][1]*16,0,16,16,0,0,16,16);ic.append(c)}
    const t=document.createElement('span');t.innerText=`${names[r.out]} ×${r.n}\n`+r.req.map(([i,q])=>`${names[i]} ${surv?have(i)+'/':''}${q}`).join(', ');
-   b.append(ic,t);b.onclick=()=>{if(!can(r))return;if(surv)for(const [i,q] of r.req)P.inv[i]-=q;P.inv[r.out]=have(r.out)+r.n;sfx('craft');dirty=true;renderBar();openInv(true)};
+   b.append(ic,t);b.onclick=()=>{if(!can(r))return;if(surv)for(const [i,q] of r.req)P.inv[i]-=q;if(surv)giveToHotbar(r.out,r.n);else P.inv[r.out]=have(r.out)+r.n;sfx('craft');dirty=true;renderBar();openInv(true)};
    g.append(b);
   }
  }
@@ -1011,13 +1088,13 @@ function updateShots(dt){
 function act(put,done){
  if(gameMode==='spectator')return;
  let id=hotbar[activeSlot];if(gameMode==='survival'&&!(P.inv[id]>0))id=0;
- if(put&&id===37){ // Shears on sheep
+ if(put&&id===37){
   const d=camera.getWorldDirection(new THREE.Vector3());
   for(const m of mobs){
    if(m.kind!=='sheep')continue;
    const dx=m.x-P.x,dy=(m.y+.5)-(P.y+1.6),dz=m.z-P.z,dist=Math.hypot(dx,dy,dz);
    if(dist<3.5&&(dx*d.x+dy*d.y+dz*d.z)/dist>.75){
-    if(gameMode==='survival'){P.inv[m.drop]=(P.inv[m.drop]||0)+2;renderBar()}
+    if(gameMode==='survival')giveToHotbar(m.drop,2);
     spawnParticles(m.x-.5,m.y+.5,m.z-.5,'#ffffff',6);sfx('brk');haptic();return;
    }
   }
@@ -1039,7 +1116,7 @@ function act(put,done){
     const mate=mobs.find(o=>o!==m&&o.kind===m.kind&&Math.hypot(o.x-m.x,o.z-m.z)<6);
     if(mate&&mobs.length<28){
      const g=makeMobMesh(m.tp);g.scale.set(.6,.6,.6);g.position.set(m.x,m.y,m.z);scene.add(g);
-     mobs.push({mesh:g,kind:m.kind,tp:m.tp,x:m.x,y:m.y,z:m.z,vy:3,yaw:Math.random()*6.28,timer:1,walk:true,hp:4,hostile:false,drop:m.drop,cd:0});
+     mobs.push({mesh:g,kind:m.kind,tp:m.tp,x:m.x,y:m.y,z:m.z,vx:0,vz:0,vy:3,yaw:Math.random()*6.28,timer:1,walk:true,hp:4,hostile:false,drop:m.drop,cd:0});
     }
     return;
    }
@@ -1072,8 +1149,8 @@ function act(put,done){
    if(gameMode==='survival'){P.inv[id]--;renderBar()}spawnParticles(x,y+1,z,'#9f9',10);sfx('plc');return;
   }
   const target=get(...h.c);
-  if(target===29||target===30){openInv(true,true);return} // open crafting/furnace
-  if(target===48){ // Bed: set spawn & skip night
+  if(target===29||target===30){openInv(true,true);return}
+  if(target===48){
    P.spawn=[h.c[0]+.5,h.c[1]+1,h.c[2]+.5];
    if(isNight){isNight=false;worldTime=10;buildAll()}
    addChat('Spawnpoint set!');return;
@@ -1082,8 +1159,8 @@ function act(put,done){
    const to=target===54?71:target===71?54:target>70?target-14:target+14,[x,y,z]=h.c;
    if(DOOR.has(target))for(const d of [-1,1])if(get(x,y+d,z)===target)setBlock(x,y+d,z,to);
    setBlock(x,y,z,to);sfx('plc');return;
-  } // toggle gate/door open
-  if(id===51&&(target===1||target===2)){setBlock(...h.c,52);sfx('plc');return} // Hoe -> Farmland
+  }
+  if(id===51&&(target===1||target===2)){setBlock(...h.c,52);sfx('plc');return}
   if(target===78&&id===79){ignite(...h.c,2.5);sfx('hiss');return}
   if([80,82,84,85,86].includes(id)||id===79||id===0||id===12||id===13||id===14||id===31||id===32||id===33||id===37||id===46||id===47||id===51||id===57)return;
   if(gameMode==='survival'&&(P.inv[id]||0)<=0)return;
@@ -1097,7 +1174,7 @@ function act(put,done){
   }
   if(DOOR.has(id)&&(!inside(...up)||get(...up)))return;
   setBlock(...p,id);if(DOOR.has(id))setBlock(...up,id);
-  if(id===36){ // Sponge absorbs water in 4-block radius
+  if(id===36){
    for(let dx=-4;dx<=4;dx++)for(let dy=-4;dy<=4;dy++)for(let dz=-4;dz<=4;dz++)
     if(inside(p[0]+dx,p[1]+dy,p[2]+dz)&&get(p[0]+dx,p[1]+dy,p[2]+dz)===9)setBlock(p[0]+dx,p[1]+dy,p[2]+dz,0,true);
   }
@@ -1112,20 +1189,19 @@ function act(put,done){
   for(let y=h.c[1]+1;;y++){
    const up=get(h.c[0],y,h.c[2]);if(!PLANT.has(up)&&up!==61&&up!==83)break;
    setBlock(h.c[0],y,h.c[2],0);
-   if(gameMode==='survival'&&(up===61||up===77)){P.inv[up]=(P.inv[up]||0)+1;renderBar()}
+   if(gameMode==='survival'&&(up===61||up===77))giveToHotbar(up,1);
   }
   spawnParticles(...h.c,COL[T[target][1]]||'#aaa',8);
   if(gameMode==='survival'){
-   // Ores require pickaxe (12)
    if((target===24||target===25||target===26)&&id!==12&&id!==90){breakSound(target);return}
-   if(target===88&&id!==90){breakSound(target);return} // diamond ore requires iron pickaxe
+   if(target===88&&id!==90){breakSound(target);return}
    let drop=target===88?89:target===43?0:target===62?57:target===71?54:target>71?target-14:target===1?2:target===3?23:target===24?33:target===10||target===63?15:target;
    if(id===37&&(target===10||target===63||target===43))drop=target;else if(target===83)drop=id===80?84:0;else if(target===56)drop=id===12?85:0;
-   if(drop&&(id===37||target!==10&&target!==63)||drop&&Math.random()<.35){P.inv[drop]=(P.inv[drop]||0)+1;renderBar()}
+   if(drop&&(id===37||target!==10&&target!==63)||drop&&Math.random()<.35)giveToHotbar(drop,1);
    if(target===10&&Math.random()<.15){
     let birch=false;const [a,b,c]=h.c;
     for(let x=-2;x<=2;x++)for(let y=-5;y<=1;y++)for(let z=-2;z<=2;z++)if(get(a+x,b+y,c+z)===19)birch=true;
-    const sp=birch?76:75;P.inv[sp]=(P.inv[sp]||0)+1;renderBar();
+    giveToHotbar(birch?76:75,1);
    }
   }
   breakSound(target);
@@ -1175,7 +1251,7 @@ function updateWeather(dt){
  wGeo.attributes.position.needsUpdate=true;updateRainSound();
 }
 function updateEnvironment(dt){
- worldTime=(worldTime+dt)%180; // 3-minute day/night cycle
+ worldTime=(worldTime+dt)%180;
  const nightNow=worldTime>100;
  isNight=nightNow;
  const m=isNight?Math.min(worldTime-100,180-worldTime):Math.min(worldTime,100-worldTime);
@@ -1229,7 +1305,7 @@ function runCmd(raw){
   addChat('Commands: /time set day|night, /weather clear|rain|thunder, /gamemode s|c|sp, /give <id> [n], /seed');
  }else if(p[0]==='give'){
   const gid=+p[1],gn=Math.max(1,+p[2]||1);
-  if(gid>0){P.inv[gid]=(P.inv[gid]||0)+gn;renderBar();addChat(`Gave ${gn}x #${gid}`)}
+  if(gid>0){giveToHotbar(gid,gn);addChat(`Gave ${gn}x #${gid}`)}
   else addChat('Usage: /give <id> [count]');
  }else addChat('Unknown command (try /help)');
 }
@@ -1271,7 +1347,7 @@ function applyLang(){
  $('to-main').textContent=m;$('lbl-vol').textContent=v;$('lbl-amb').textContent=am;$('pause-export').textContent=t.exp;$('worlds-btn').textContent=t.worlds;$('export').textContent=t.exp;$('import').textContent=t.imp;
  $('opts').textContent=t.opts;$('open-web').textContent=t.openWeb;$('warn').textContent=t.warn;
  $('lbl-dist').textContent=t.dist;$('lbl-sens').textContent=t.sens;$('lbl-hbar').textContent=t.hbar;$('lbl-snd').textContent=t.snd;$('lbl-fog').textContent=t.fog;$('lbl-lang').textContent=t.lang;
- $('back').textContent=t.done;$('jump').textContent=t.jump;$('break').textContent=t.brk;$('place').textContent=t.plc;
+ $('back').textContent=t.done;$('jump').textContent=t.jump;$('drop-btn').textContent=t.drop;$('break').textContent=t.brk;$('place').textContent=t.plc;
  $('pause').setAttribute('aria-label',t.pause);$('tab-inv').textContent=t.inv;$('tab-craft').textContent=t.craft;$('inv-close').textContent=t.done;
  $('nw-title').textContent=t.worlds;$('lbl-mode').textContent=t.mode;
  $('mode-in').options[0].text=t.surv;$('mode-in').options[1].text=t.crea;$('mode-in').options[2].text=t.spec;
@@ -1319,7 +1395,7 @@ click('new-go',()=>{
 });
 click('respawn',()=>{
  const [sx,sy,sz]=P.spawn||findDrySpawn();
- Object.assign(P,{x:sx,y:sy,z:sz,vy:0,hp:20,hg:20,air:10});updateStatsUI();
+ Object.assign(P,{x:sx,y:sy,z:sz,vx:0,vy:0,vz:0,hp:20,hg:20,air:10});updateStatsUI();
  $('dead').classList.add('hide');playing=true;lock();
 });
 const view=()=>{scene.fog.near=cfg.fog?cfg.dist*.5:9999;scene.fog.far=cfg.fog?cfg.dist:9999};
@@ -1346,6 +1422,9 @@ addEventListener('keydown',e=>{
   return;
  }
  if(!playing)return;keys[e.code]=true;
+ if(e.code==='KeyQ'&&!e.repeat&&$('chat-box').classList.contains('hide')&&$('inv').classList.contains('hide')){
+  e.preventDefault();dropHeldItem();return;
+ }
  if(e.code==='Space'&&!e.repeat&&gameMode==='creative'){
   const now=performance.now();if(now-lastSpace<300)P.fly=!P.fly;lastSpace=now;
  }
@@ -1382,6 +1461,7 @@ drag($('joy'),()=>true,e=>{
 drag(canvas,e=>touch&&playing&&e.clientX>innerWidth*.35,(e,x,y)=>look(x,y,.006),()=>{});
 $('jump').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);jumping=true;haptic()};
 $('jump').onpointerup=$('jump').onpointercancel=()=>jumping=false;
+$('drop-btn').onpointerdown=e=>{e.preventDefault();dropHeldItem()};
 $('break').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);mining=true;act(false)};
 $('break').onpointerup=$('break').onpointercancel=()=>mining=false;
 addEventListener('mouseup',e=>{if(e.button==0)mining=false});
@@ -1407,7 +1487,7 @@ renderer.setAnimationLoop(t=>{
  });
  const h=playing&&ray();mark.visible=!!h&&gameMode!=='spectator';
  if(mark.visible)mark.position.set(h.c[0]+.5,h.c[1]+.5,h.c[2]+.5);
- if(showF3)$('f3').textContent=`Qubecraft v1.0.7 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nSeed: ${seed}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
+ if(showF3)$('f3').textContent=`Qubecraft v1.0.8 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nSeed: ${seed}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
  renderer.render(scene,camera);
 });
 </script>
