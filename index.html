@@ -1870,7 +1870,9 @@ function qcMobElixirSpeed(m){return (m.qcSwift>0?1.35:1)*(m.qcFrozen>0?.38:1)}
 function qcFrozenHud(){
  const b=$('qc-frozen-bar'),remaining=Math.ceil(P.qcFrozen||0);
  b.hidden=!(remaining>0)||gameMode!=='survival'||P.hp<=0;
- $('qc-frozen-veil').hidden=b.hidden;
+ // The Creative effect is purely visual, active only while the player's body intersects snow.
+ const creativeSnow=gameMode==='creative'&&playing&&worldLoaded&&!qcWorldLoading&&P.hp>0&&qcCreativePowderContact();
+ $('qc-frozen-veil').hidden=b.hidden&&!creativeSnow;
  if(!b.hidden){
   const label=qcBrewLang('Freezing','Замерзание','Замерзання','Congelación')+' '+remaining+qcBrewLang('s',' с',' с',' s');
   if(b.textContent!==label)b.textContent=label;
@@ -3162,6 +3164,12 @@ function qcAnimateMagma(phase){
 }
 const qcPowderAt=(x,y,z)=>get(Math.floor(x),Math.floor(y),Math.floor(z))===QC_POWDER_SNOW;
 const qcPowderBoots=()=>Boolean(P.armor?.[QC_LEATHER_ARMOR[3]]);
+function qcCreativePowderContact(){
+ const height=playerHeight();
+ for(let y=Math.floor(P.y+.04),top=Math.floor(P.y+height-.04);y<=top;y++)
+  if(qcPowderAt(P.x,y,P.z))return true;
+ return false;
+}
 function qcPowderMobContact(m,dt){
  if(!qcPowderAt(m.x,m.y+.05,m.z)){m.qcSnowExposure=0;return}
  m.qcSnowExposure=(m.qcSnowExposure||0)+dt;
@@ -10311,7 +10319,7 @@ function validateWorld(s){
  const invWear=qcWearForSave(s.invWear,inv);
  return {...s,edits:e,inv,ar:armor,invWear,armorWear,worldConfig:wc,gamerules:rules,hardcore:s.hardcore===true,hardcoreDead:s.hardcore===true&&(s.hardcoreDead===true||s.hp===0),mode:s.hardcore===true?'survival':(['creative','survival','spectator'].includes(s.mode)?s.mode:'survival'),p:pos(s.p)?[...s.p.slice(0,3),clamp(s.p[3],-1e9,1e9,0),clamp(s.p[4],-1.55,1.55,0)]:null,sp:pos(s.sp)?s.sp.slice(0,3):null,hp:clamp(s.hp,0,20,20),hg:clamp(s.hg,0,20,20),wt:clamp(s.wt,0,179.999,0),wtr:clamp(s.wtr,0,100,45),wl:Array.isArray(s.wl)?s.wl.filter(v=>Array.isArray(v)&&Number.isInteger(v[0])&&v[0]>=0&&v[0]<maxCells&&Number.isInteger(v[1])&&v[1]>=0&&v[1]<=6):[]};
 }
-function worldPayload(){const invStacks=qcStackSave();return{invStacks,hotStacks:qcHotStackRefs.map(r=>r?.slice()||null),qcHives:Object.fromEntries(qcHives),...qcOrchardSave(),qcCreativeLights:[...qcLightRows].map(([k,q])=>[k,q.level]),...qcDimensionSave(),...qcSaveChests(),qcBoats:qcBoatPayload(),bedColors:Object.fromEntries(qcBedColors),coveredWater:[...qcWaterUnderBlocks],qcLilyDirs:[...qc14LilyDirs],cauldrons:qcSaveCauldrons(),qcDeepSurfaceClassic,qcSigns:[...qcSignEntries].map(([k,[a,b]])=>[k,a,b]),qcFrames:[...qcFrames.values()].map(({k,face,item,wear,glow})=>[k,face,item,wear,!!glow]),...qcSpawnerSave(),v:'1.4.1',generatorVersion,mode:gameMode,hardcore:qcHardcore,hardcoreDead:qcHardcoreDead,seed,edits,worldConfig,gamerules,p:[P.x,P.y,P.z,P.yaw,P.pitch],posture:playerHeight(),hp:P.hp,hg:P.hg,qcElixirs:qcElixirState(P,QC_SELF_ELIXIRS),qcPoison:[P.qcPoison||0,P.qcPoisonBeat||0],qcBurn:[P.qcFireTime||0,P.qcFireBeat||0,!!P.qcSoulBurn],inv:P.inv,invWear:qcInvWear,armorWear:qcArmorWear,hotbar,activeSlot,wt:worldTime,nt:isNight,rn:isRaining,th:isThunder,wtr:weatherTimer,wl:[...wl],sp:P.spawn,ar:P.armor,audioBlocks:qcSaveAudioBlocks(),eggMobs:mobs.filter(m=>(m.placedEgg||m.qcCharged)&&!m.qcType&&!m.qcName&&!qcBreedFood(m.kind)&&!m.dead&&m.hp>0).sort((a,b)=>Number(!!b.qcCharged)-Number(!!a.qcCharged)).map(m=>({id:pickedEgg(m),qcCharged:m.qcCharged===true,x:m.x,y:m.y,z:m.z,hp:m.hp,yaw:m.yaw,elixirs:qcElixirState(m,QC_MOB_ELIXIRS),wool:m.kind==='sheep'?m.drop:undefined,sheared:m.sheared,shearTime:m.shearTime,qcIceCarrier:m.qcIceCarrier===true})),drops:drops.map(d=>({id:d.id,count:d.count,x:d.x,y:d.y,z:d.z,age:d.age,wear:d.wear})),falling:falling.map(f=>({x:f.x,y:f.y,z:f.z,id:f.id})),leafQueue,qcFarmMobs:qcSaveFarmMobs(),...qcMobSave()}}
+function worldPayload(){const invStacks=qcStackSave();return{invStacks,hotStacks:qcHotStackRefs.map(r=>r?.slice()||null),qcHives:Object.fromEntries(qcHives),...qcOrchardSave(),qcCreativeLights:[...qcLightRows].map(([k,q])=>[k,q.level]),...qcDimensionSave(),...qcSaveChests(),qcBoats:qcBoatPayload(),bedColors:Object.fromEntries(qcBedColors),coveredWater:[...qcWaterUnderBlocks],qcLilyDirs:[...qc14LilyDirs],cauldrons:qcSaveCauldrons(),qcDeepSurfaceClassic,qcSigns:[...qcSignEntries].map(([k,[a,b]])=>[k,a,b]),qcFrames:[...qcFrames.values()].map(({k,face,item,wear,glow,copied})=>[k,face,item,wear,!!glow,!!copied]),...qcSpawnerSave(),v:'1.4.1',generatorVersion,mode:gameMode,hardcore:qcHardcore,hardcoreDead:qcHardcoreDead,seed,edits,worldConfig,gamerules,p:[P.x,P.y,P.z,P.yaw,P.pitch],posture:playerHeight(),hp:P.hp,hg:P.hg,qcElixirs:qcElixirState(P,QC_SELF_ELIXIRS),qcPoison:[P.qcPoison||0,P.qcPoisonBeat||0],qcBurn:[P.qcFireTime||0,P.qcFireBeat||0,!!P.qcSoulBurn],inv:P.inv,invWear:qcInvWear,armorWear:qcArmorWear,hotbar,activeSlot,wt:worldTime,nt:isNight,rn:isRaining,th:isThunder,wtr:weatherTimer,wl:[...wl],sp:P.spawn,ar:P.armor,audioBlocks:qcSaveAudioBlocks(),eggMobs:mobs.filter(m=>(m.placedEgg||m.qcCharged)&&!m.qcType&&!m.qcName&&!qcBreedFood(m.kind)&&!m.dead&&m.hp>0).sort((a,b)=>Number(!!b.qcCharged)-Number(!!a.qcCharged)).map(m=>({id:pickedEgg(m),qcCharged:m.qcCharged===true,x:m.x,y:m.y,z:m.z,hp:m.hp,yaw:m.yaw,elixirs:qcElixirState(m,QC_MOB_ELIXIRS),wool:m.kind==='sheep'?m.drop:undefined,sheared:m.sheared,shearTime:m.shearTime,qcIceCarrier:m.qcIceCarrier===true})),drops:drops.map(d=>({id:d.id,count:d.count,x:d.x,y:d.y,z:d.z,age:d.age,wear:d.wear})),falling:falling.map(f=>({x:f.x,y:f.y,z:f.z,id:f.id})),leafQueue,qcFarmMobs:qcSaveFarmMobs(),...qcMobSave()}}
 // Keep the exact former autosave before replacing it with the new layout.
 let qcDepthSaveWarning=false;
 function qcBackupPreDepthSave(){
@@ -11276,7 +11284,7 @@ function qcHoneyWall(){
  updatePosture();
  const crawl=bodyHeight===CRAWL_HEIGHT,crouch=bodyHeight<STAND_HEIGHT;
  const sprint=wantsSprint&&!water&&!crouch;
- const spd=(P.fly?8.5:lava?1.75:qcSwimming?5.6:water?3.4:crawl?.9:crouch?1.5:(sprint?6.8:4.8))*(P.qcSwift>0&&!P.fly?1.35:1)*(P.qcFrozen>0&&!P.fly?.42:1);
+ const spd=(P.fly?8.5:lava?1.75:qcSwimming?5.6:water?3.4:crawl?.9:crouch?1.5:(sprint?6.8:4.8))*(P.qcSwift>0&&!P.fly?1.35:1)*(gameMode==='survival'&&P.qcFrozen>0&&!P.fly?.42:1);
  const forward=qcSwimming?f*Math.cos(P.pitch):f;
  const dirX=(s*Math.cos(P.yaw)-forward*Math.sin(P.yaw))/len;
  const dirZ=(-s*Math.sin(P.yaw)-forward*Math.cos(P.yaw))/len;
@@ -11833,16 +11841,16 @@ function qcFrameRestore(s){
  qcFrames.clear();
  for(const row of Array.isArray(s?.qcFrames)?s.qcFrames.slice(0,QC_FRAME_MAX):[]){
   if(!Array.isArray(row))continue;
-  const [k,face,item,raw,glow]=row;
+  const [k,face,item,raw,glow,copied]=row;
   if(!Number.isInteger(k)||k<0||k>=data.length||!Number.isInteger(face)||!QC_FRAME_AXES[face]||!qcFrameSupport(qcPortalIndex(k)))continue;
   const key=k*6+face,valid=validItem(item)?item:0;
-  const dataRow={k,face,item:valid,wear:valid?qcGearClip(valid,raw,1):[],glow:glow===true};
+  const dataRow={k,face,item:valid,wear:valid?qcGearClip(valid,raw,1):[],glow:glow===true,copied:!!valid&&copied===true};
   qcFrames.set(key,dataRow);qcFrameRender(key,dataRow);
  }
 }
 function qcFrameDrop(key,row){
  const center=qcFramePlane(qcPortalIndex(row.k),row.face),[x,y,z]=center;
- if(row.item)spawnDrop(x,y,z,row.item,0,1.4,0,.22,1,row.wear);
+ if(row.item&&!row.copied)spawnDrop(x,y,z,row.item,0,1.4,0,.22,1,row.wear);
  if(gameMode==='survival')spawnDrop(x,y,z,qcFrameItemOf(row),0,1.3,0,.22);
  qcFrames.delete(key);qcFrameRemoveMesh(key);dirty=true;
 }
@@ -11852,7 +11860,7 @@ function qcFrameBlockChanged(x,y,z,was,id){
  for(let face=0;face<6;face++){
   const key=k*6+face,row=qcFrames.get(key);if(!row)continue;
   if(!qcFrameSupport([x,y,z])){
-   if(row.item)spawnDrop(x+.5,y+.5,z+.5,row.item,0,1.4,0,.22,1,row.wear);
+   if(row.item&&!row.copied)spawnDrop(x+.5,y+.5,z+.5,row.item,0,1.4,0,.22,1,row.wear);
    if(gameMode==='survival')spawnDrop(x+.5,y+.5,z+.5,qcFrameItemOf(row),0,1.3,0,.22);
    qcFrames.delete(key);qcFrameRemoveMesh(key);dirty=true;
   }else qcFrameRender(key,row);
@@ -11877,11 +11885,22 @@ function qcFrameInteract(put,id,done){
   const [key,row,dist]=hit;if(!put&&aimMob(Math.min(dist,3.5)))return false;
   if(!put){mining=false;creativeMineT=mineT=0;mineKey='';$('cross').textContent='+'}
   if(row.item){
-   if(put){giveToHotbar(row.item,1,row.wear);}
-   else{const [x,y,z]=qcFrameMeshes.get(key).position.toArray();spawnDrop(x,y,z,row.item,0,1.3,0,.22,1,row.wear)}
-   row.item=0;row.wear=[];qcFrameRender(key,row);
+   if(!row.copied){
+    if(put){giveToHotbar(row.item,1,row.wear);}
+    else{const [x,y,z]=qcFrameMeshes.get(key).position.toArray();spawnDrop(x,y,z,row.item,0,1.3,0,.22,1,row.wear)}
+   }
+   row.item=0;row.wear=[];row.copied=false;qcFrameRender(key,row);
   }else if(!put)qcFrameDrop(key,row);
-  else if(validItem(id)&&P.inv[id]>0){row.item=id;row.wear=qcTakeInvStack(id,qcHeldStack(id),1);renderBar();qcFrameRender(key,row);}
+  else if(validItem(id)&&P.inv[id]>0){
+   const index=qcHeldStack(id);
+   row.item=id;row.copied=gameMode==='creative';
+   if(row.copied){
+    // Preserve the selected unit's metadata, without removing or duplicating inventory.
+    const wear=qcInvWear[id]?.[qcStackOffset(id,index)];
+    row.wear=wear==null?[]:qcGearClip(id,[wear],1);
+   }else{row.wear=qcTakeInvStack(id,index,1);renderBar()}
+   qcFrameRender(key,row);
+  }
   dirty=true;save();sfx(put?'plc':'hit');haptic();return true;
  }
  if(!put||!qcIsFrameItem(id))return false;
@@ -17004,7 +17023,10 @@ qcPackInit();
 let prevT=0;
 renderer.setAnimationLoop(t=>{
  qcTickGameViewport(t);
- if(qcWorldLoading){prevT=t;return}
+ if(qcWorldLoading){
+  if(gameMode==='creative')qcFrozenHud();
+  prevT=t;return;
+ }
  qcAnimateLiquids(t);qcAnimatePortals(t);
  const dt=Math.max(0,Math.min(.05,(t-prevT)/1000));prevT=t;qcBowUpdate();qc14TickPointer(dt);qcTickSpyglass(dt);
  if(dt>0)fps=Math.round(fps*.9+.1/dt);
@@ -17014,6 +17036,7 @@ renderer.setAnimationLoop(t=>{
  if(!worldLoaded||inMenu&&panoramaMenu){qcHeatVisual(true);renderPanorama(t);return}
  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('item-toast').classList.remove('show')}
   if(playing){if(qcStepDimension(dt))return;physics(dt);if(playing)updateMobs(dt);updateDrops(dt);qcStepFishing(dt);stepWater(dt);qcStepLavaDrips(dt);stepIceHeat(dt);stepLava(dt);stepFall(dt);updateFalling(dt);decayLeaves(dt*gamerules.randomTickSpeed);qcStepGroundFire(dt);qcStepChorusSupport();qcStepNaturalGrowth(dt);updateFuses(dt);updateShots(dt);updateMining(dt);qcRepeatPlacement(dt);updateSurvival(dt);updateEnvironment(dt)}
+ if(gameMode==='creative')qcFrozenHud();
  if(inMenu)updateEnvironment(reducedMotion.matches?0:dt,true);
  for(const m of mobs)qcRenderMobTint(m);
  for(const b of qcBoats)qcShadeBoat(b);

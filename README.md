@@ -87,6 +87,8 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 - **Cheese:** Turn a milk bucket into cheese and keep the empty bucket. Cheese is edible; nine pieces compact into a cheese block with matching slabs, stairs and connecting walls.
 - **New mobs:** The Overworld stronghold has a silverfish spawner near the End portal. A successful Ender Pearl teleport has a small chance to spawn an Endermite at the destination. Silverfish usually drop one iron ingot, sometimes none, and rarely two; Endermites have a 25% chance to drop one chorus fruit.
 
+- **Creative polish:** Item frames display a copy without consuming the held item. Powder snow shows a frost overlay without applying a freeze effect, slowdown or damage.
+
 ### 1.4
 
 - **Enchanting:** Craft an enchanting table from obsidian, diamonds and a book. Lapis and XP pay for an enchantment compatible with the selected item. Up to 15 bookshelves with a clear gap improve the offers. Mine lapis ore for 3–5 lapis, or craft a reversible storage block.
