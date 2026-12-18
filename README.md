@@ -136,3 +136,6 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 - **Large mushrooms and trees:** Bone meal grows large red and brown mushrooms when there is room. Trees and mushrooms leave player blocks intact, growing around obstacles in the canopy when possible.
 - **Leaves:** Azalea leaves have a new texture, with violet blossoms on the flowering variant. Shears and Silk Touch recover the leaf blocks. Hoes break leaves faster and improve the odds of sticks, saplings and applicable fruit drops.
 - **Faster harvests:** Axes are fastest on melon, pumpkin and vegetable storage blocks, including their construction variants. Hoes are the quickest tool for hay bales and their shapes.
+- **World loading:** Creating, opening or importing a world and visiting another dimension now show localized loading progress. Terrain preparation runs in smaller batches; nearby chunks are drawn first, with farther chunks filled in as needed.
+- **iPhone touch controls:** Camera drags survive small Telegram viewport changes, without carrying a stale gesture across rotation. Android and joystick behavior are unchanged.
+- **Natural growth:** Plants wait 20 seconds of active play after entering a world or dimension. Sugar cane, bamboo, cactus and kelp then grow in smaller, slower batches near the player. Bone meal still works immediately.

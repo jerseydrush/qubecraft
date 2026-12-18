@@ -196,9 +196,26 @@ input[type=range]{width:100%;touch-action:pan-x}
  .qc-trash-ghost canvas{width:34px;height:34px;image-rendering:pixelated}
  #qc-frozen-bar{grid-column:1/-1;color:#a8edff;text-align:center}
  #qc-frozen-veil{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 61%,#76dcf747 90%,#b8eeff77 100%);mix-blend-mode:screen}
+ #qc-world-loading{position:fixed;inset:0;z-index:30000;display:grid;place-items:center;padding:calc(var(--t) + 10px) calc(var(--r) + 16px) calc(var(--b) + 10px) calc(var(--l) + 16px);touch-action:none;background:radial-gradient(ellipse at 50% 24%,#273953,#101926 75%);color:white}
+ #qc-world-loading[hidden]{display:none}
+ #qc-world-loading[data-dimension=nether]{background:radial-gradient(ellipse at 50% 24%,#522d33,#201623 75%)}
+ #qc-world-loading[data-dimension=end]{background:radial-gradient(ellipse at 50% 24%,#39344f,#1b162b 75%)}
+ #qc-world-loading[data-dimension=sift]{background:radial-gradient(ellipse at 50% 24%,#174651,#102331 75%)}
+ #qc-world-loading section{width:min(100%,340px);display:grid;gap:12px;text-align:center}
+ #qc-world-loading small{letter-spacing:.16em;color:#aee68e;font:700 13px ui-monospace,monospace;text-transform:uppercase}
+ #qc-world-load-title{font:800 clamp(21px,5.4vw,32px) system-ui}
+ #qc-world-load-stage{color:#cdd9e5;font-size:14px;min-height:1.3em}
+ #qc-world-loading progress{width:100%;height:9px;border:0;appearance:none;background:#10131c;border-radius:6px;overflow:hidden;accent-color:#9ad470}
+ #qc-world-loading progress::-webkit-progress-bar{background:#10131c;border-radius:6px}
+ #qc-world-loading progress::-webkit-progress-value{background:linear-gradient(90deg,#579d62,#b6e987);border-radius:6px}
+ #qc-world-loading progress::-moz-progress-bar{background:#9ad470;border-radius:6px}
  </style>
 </head>
 <body>
+<div id="qc-world-loading" hidden role="status" aria-live="polite" aria-labelledby="qc-world-load-title">
+ <section><small>Qubecraft</small><h2 id="qc-world-load-title"></h2>
+ <progress id="qc-world-load-bar" max="100" value="0" aria-labelledby="qc-world-load-stage"></progress><p id="qc-world-load-stage"></p></section>
+</div>
 <div id="hud" class="hide">
  <div id="qc-frozen-veil" hidden aria-hidden="true"></div>
  <div id="qc-fire-veil" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div><div id="qc-lava-veil" hidden aria-hidden="true"></div>
@@ -2088,6 +2105,8 @@ function qcStepBrewing(dt){
    else qcRenderBrew();
   }
  }
+}
+function qcStepWart(dt){
  qcWartTimer+=dt;
  if(qcWartTimer>=1){
   for(const [k,t] of qcWartTimers){
@@ -2351,6 +2370,18 @@ function qcCaneGround(x,y,z){
 }
 const qcCaneBases=new Set(),qcCactusBases=new Set();
 let qcCaneTick=0;
+// Bound each growth pass to nearby plants; sample without favoring the scan order.
+function qcGrowthSample(roots,radius,limit,vertical=Infinity){
+ const picked=[];let entries=0;
+ for(const k of roots){
+  const x=k%N,z=Math.floor(k/N)%N,y=qcIndexY(k),dx=x+.5-P.x,dz=z+.5-P.z;
+  if(dx*dx+dz*dz>radius*radius||Math.abs(y+.5-P.y)>vertical)continue;
+  const sample=[k,x,y,z];
+  if(++entries<=limit)picked.push(sample);
+  else {const i=Math.floor(Math.random()*entries);if(i<limit)picked[i]=sample;}
+ }
+ return picked;
+}
 function qcSeedCane(){
  qcCaneBases.clear();qcCactusBases.clear();qcCaneTick=0;
  for(let k=0;k<data.length;k++){
@@ -2361,27 +2392,34 @@ function qcSeedCane(){
  }
 }
 function qcStepCane(dt){
- qcCaneTick+=dt;if(qcCaneTick<3)return;qcCaneTick%=3;
- for(const k of qcCaneBases){
+ qcCaneTick+=dt;if(qcCaneTick<10)return;qcCaneTick%=10;
+ let grown=0;
+ for(const [k,x,y,z] of qcGrowthSample(qcCaneBases,27,32,18)){
   if(data[k]!==77||data[qcBlockBelowKey(k)]===77){qcCaneBases.delete(k);continue}
-  const x=k%N,z=(k/N|0)%N,y=qcIndexY(k);
   if(!qcCaneGround(x,y,z))continue;
   let len=1;while(len<3&&get(x,y+len,z)===77)len++;
-  if(len<3&&inside(x,y+len,z)&&!get(x,y+len,z)&&Math.random()<.13)setBlock(x,y+len,z,77,true);
+  if(len<3&&inside(x,y+len,z)&&!get(x,y+len,z)&&Math.random()<.09){
+   setBlock(x,y+len,z,77,true);
+   if(++grown>=2)break;
+  }
  }
- for(const k of qcCactusBases){
+ grown=0;
+ for(const [k,x,y,z] of qcGrowthSample(qcCactusBases,27,32,18)){
   if(data[k]!==61||data[qcBlockBelowKey(k)]===61){qcCactusBases.delete(k);continue}
-  const x=k%N,z=(k/N|0)%N,y=qcIndexY(k);
   if(get(x,y-1,z)!==5)continue;
   let t=y;while(t<H&&get(x,t,z)===61)t++;
   if(t>=H)continue;
   const now=get(x,t,z),roll=Math.random();
-  if(t-y<3&&roll<.07&&(now===0||now===QC_CACTUS_FLOWER)&&horizontal.every(([a,b])=>soft(get(x+a,t,z+b)))){
+  if(t-y<3&&roll<.075&&(now===0||now===QC_CACTUS_FLOWER)&&horizontal.every(([a,b])=>soft(get(x+a,t,z+b)))){
    const bloom=now===QC_CACTUS_FLOWER&&inside(x,t+1,z)&&!get(x,t+1,z);
    if(now===QC_CACTUS_FLOWER&&!bloom)continue;
    setBlock(x,t,z,61,true);
    if(bloom)setBlock(x,t+1,z,QC_CACTUS_FLOWER,true);
-  }else if(!now&&roll>.985)setBlock(x,t,z,QC_CACTUS_FLOWER,true);
+   if(++grown>=2)break;
+  }else if(!now&&roll>.982){
+   setBlock(x,t,z,QC_CACTUS_FLOWER,true);
+   if(++grown>=2)break;
+  }
  }
 }
 function qcCactusBloom(x,y,z){
@@ -2919,14 +2957,16 @@ function qcAbsorbDamage(amt){
  const a=Math.min(amt,P.qcAbsorb||0);if(!a)return amt;
  P.qcAbsorb-=a;return amt-a;
 }
-function qcStepOrchard(dt){
+function qcStepBerryGrowth(dt){
  for(const [k,remain] of qcBerryTimers){
   const ripe=qcBerryRipe(data[k]);
   if(!ripe){qcBerryTimers.delete(k);continue}
-  const left=remain-dt*gamerules.randomTickSpeed;
+  const left=remain-dt;
   if(left>0){qcBerryTimers.set(k,left);continue}
   const x=k%N,y=qcIndexY(k),z=(k/N|0)%N;setBlock(x,y,z,ripe,true);qcBerryTimers.delete(k);
  }
+}
+function qcStepOrchard(dt){
  if(gameMode!=='survival'||P.hp<=0)return;
  if(P.qcGoldenTime>0){
   P.qcGoldenTime-=dt;
@@ -4227,10 +4267,11 @@ function qcCaveTypeAt(x,y,z,province){
  return province===5&&y>16?0:province;
 }
 function qcCaveAt(x,y,z){return QC_CAVE_NAMES[qcCaveTypeAt(x,y,z,qcCaveProvince(x,z))]}
-function qcDressCaves(heights){
+function* qcDressCaves(heights){
  const natural=data.slice(),tileByType=[3,211,23,214,215,217];
  const canCoat=id=>id===3||id===23||id===2||id===64;
  for(let x=2;x<N-2;x++)for(let z=2;z<N-2;z++){
+  if(z===2&&x%4==2)yield;
   const deep=heights[x+N*z]-5,province=qcCaveProvince(x,z);
   for(let y=2;y<deep;y++){
    const k=idx(x,y,z),id=natural[k],t=qcCaveTypeAt(x,y,z,province);
@@ -4532,21 +4573,21 @@ T[102]=Array(3).fill(QC14_BAMBOO_TILE);COL[QC14_BAMBOO_TILE]='#a0a742';
  }
  tex.needsUpdate=true;
 }
-let qc14BambooTick=0,qc14BambooCursor=0;
+let qc14BambooTick=0;
 function qc14StepBamboo(dt){
- qc14BambooTick+=dt;if(qc14BambooTick<5||!qc14BambooRoots.size)return;
- qc14BambooTick%=5;const roots=[...qc14BambooRoots],count=Math.min(roots.length,72);
- for(let i=0;i<count;i++){
-  const k=roots[(qc14BambooCursor+i)%roots.length],x=k%N,z=(k/N|0)%N,y=qcIndexY(k);
+ qc14BambooTick+=dt;if(qc14BambooTick<8||!qc14BambooRoots.size)return;
+ qc14BambooTick%=8;let grown=0;
+ for(const [k,x,y,z] of qcGrowthSample(qc14BambooRoots,27,36,18)){
   if(get(x,y,z)!==102||!bambooSoil(get(x,y-1,z))){qc14BambooRoots.delete(k);continue}
-  if(Math.hypot(x+.5-P.x,z+.5-P.z)>27)continue;
   let h=1;while(h<8&&get(x,y+h,z)===102)h++;
-  if(h<8&&inside(x,y+h,z)&&!get(x,y+h,z)&&hasSky(x,y+h,z)&&Math.random()<.23)setBlock(x,y+h,z,102,true);
+  if(h<8&&inside(x,y+h,z)&&!get(x,y+h,z)&&Math.random()<.13&&hasSky(x,y+h,z)){
+   setBlock(x,y+h,z,102,true);
+   if(++grown>=3)break;
+  }
  }
- qc14BambooCursor=(qc14BambooCursor+count)%roots.length;
 }
 function repairBamboo(){
- qc14BambooRoots.clear();qc14BambooTick=qc14BambooCursor=0;
+ qc14BambooRoots.clear();qc14BambooTick=0;
  for(let y=MIN_Y+1;y<H;y++)for(let z=0;z<N;z++)for(let x=0;x<N;x++){
   const k=idx(x,y,z);
   if(data[k]!==102)continue;
@@ -4950,9 +4991,10 @@ function qcGenerateNetherFire(){
   }
  }
 }
-function qcGenerateNether(){
+function* qcGenerateNether(){
  const qcForestDecor=[];
  for(let x=0;x<N;x++)for(let z=0;z<N;z++){
+  if(z===0&&x%4==0)yield;
   const biome=qcDimensionBiome(x,z),height=qcNetherY(x,z),roof=qcFlatTerrain?H-8:H-8+Math.floor(Math.sin(x/11)*Math.cos(z/9)*4);
   const basin=Math.sin((x+seed%31)*.086)*Math.cos((z-seed%17)*.108)+Math.sin((x-z)*.145)*.35;
   const basalt=biome==='Basalt Deltas',basaltPatches=Math.sin((x+seed%53)*.44)+Math.cos((z-seed%43)*.4)+Math.sin((x+z)*.34)*.6;
@@ -5134,9 +5176,10 @@ function qcPlaceChorusPatches(patches){
   if(!get(x,y+height,z)&&get(x,y+height-1,z)===208)qcBuild(x,y+height,z,QC_CHORUS_FLOWER);
  }
 }
-function qcGenerateEnd(){
+function* qcGenerateEnd(){
  const c=N/2,qcEndChorus=[];
  for(let x=0;x<N;x++)for(let z=0;z<N;z++){
+  if(z===0&&x%8==0)yield;
   const r=Math.hypot(x-c,z-c),bias=Math.sin(x/5)*Math.cos(z/5)*5+Math.sin(z/9)*3;
   if(!qcFlatTerrain&&r>Math.min(34,N*.40)+bias)continue;
   const h=qcFlatTerrain?20:19+Math.max(-5,Math.min(5,Math.floor(bias*.5))),low=qcFlatTerrain?1:Math.max(6,Math.floor(7+r*.22));
@@ -5202,13 +5245,14 @@ function qcGenerateFlatSift(){
  }
  qcSiftTerrace(c,()=>23);
 }
-function qcGenerateSift(){
+function* qcGenerateSift(){
  if(qcFlatTerrain)return qcGenerateFlatSift();
  const c=N/2,lower=new Uint8Array(N*N),upper=new Uint8Array(N*N);
  const lobes=[[.50,.50,.145],[.24,.27,.116],[.24,.66,.110],[.51,.22,.091],[.75,.25,.122],[.76,.64,.129],[.54,.78,.088]]
   .map(([x,z,r])=>[Math.round(x*N),Math.round(z*N),r*N]);
  const yf=(x,z)=>x+N*z;
  for(let x=0;x<N;x++)for(let z=0;z<N;z++){
+  if(z===0&&x%8==0)yield;
   const k=yf(x,z),b=qcDimensionBiome(x,z);
   const land=Math.sin(x*.112+seed%22)*Math.cos(z*.089)+Math.sin((x+z)*.071)*.42;
   const shoal=b==='Pearl Shoals'||land<-.56;
@@ -5299,11 +5343,11 @@ function qcSiftTerrace(c,heightAt){
  }
 }
 
-function qcGenerateDimension(){
+function* qcGenerateDimension(){
  data=new Uint16Array(qcDataLength());
- if(qcDimName==='nether')qcGenerateNether();
- else if(qcDimName==='end')qcGenerateEnd();
- else qcGenerateSift();
+ if(qcDimName==='nether')yield* qcGenerateNether();
+ else if(qcDimName==='end')yield* qcGenerateEnd();
+ else yield* qcGenerateSift();
 }
 function qcBuildGateVault(kind){
  const [x,y,z]=qcGateSite(kind),wall=kind==='end'?23:247;
@@ -5434,7 +5478,15 @@ function qcRestoreDimension(s){
  }
 }
 function qcDimensionSave(){return{dimension:qcDimName,qcDepthVersion:1,qcFlatTerrain,qcNetherLayout:qcDimName==='nether'?qcNetherLayout:undefined,dimensions:qcVisits,qcPortalMobQueue,dimensionProgress:qcProgress,qcGateLayouts,qcSiftLayout:qcDimName==="sift"?QC_SIFT_LAYOUT:undefined}}
-function qcTravel(to,respawning=false,options={}){
+async function qcTravel(to,respawning=false,options={}){
+ if(qcWorldLoading)return false;
+ let result=false;
+ try{result=await qcWithWorldLoading(to,()=>qcTravelWorld(to,respawning,options))}
+ catch(e){console.error('Dimension load failed',e);worldLoaded=false;show(false);panoramaMenu=true;qcWorldError()}
+ if(worldLoaded){save();if(result)sfx('plc')}
+ return result;
+}
+async function qcTravelWorld(to,respawning=false,options={}){
  respawning=respawning===true&&to==='overworld'&&gameMode==='survival'&&P.hp===0&&!qcHardcore;
  if((P.hp===0&&!respawning)||qcHardcoreDead||!QC_DIMENSIONS.includes(to)||to===qcDimName||!worldLoaded)return false;
  const rollback=options.portal?worldPayload():null;
@@ -5458,7 +5510,7 @@ function qcTravel(to,respawning=false,options={}){
   enderChest:current.enderChest,qcGolden:current.qcGolden,qcPoison:respawning?null:current.qcPoison,qcBurn:respawning?null:current.qcBurn,qcElixirs:respawning?null:current.qcElixirs,posture:current.posture,invWear:current.invWear,armorWear:current.armorWear
  };
  try{
-  start(false,next);
+  await start(false,next);
   if(target){
    if(collides(...target,STAND_HEIGHT))throw new Error('qc-blocked-command');
    qcSetTravelPoint(target);bodyHeight=STAND_HEIGHT;
@@ -5468,10 +5520,10 @@ function qcTravel(to,respawning=false,options={}){
    if(!qcLandAtNetherArrival(reference||qcNetherArrival||qcDimensionSpawn('nether')))throw new Error('qc-unsafe-nether-arrival');
    bodyHeight=STAND_HEIGHT;
   }else if(fromEnd)qcLandFromEnd(landing?.qcEndPortalFrom);
-  qcRestorePortalMobs();qcPortalDelay=1.6;qcPortalMustLeave=true;save();sfx('plc');return true;
+  qcRestorePortalMobs();qcPortalDelay=1.6;qcPortalMustLeave=true;await qcFinishWorldLoading();return true;
  }catch(e){
   if(!['qc-blocked-command','qc-unsafe-nether-arrival'].includes(e.message))console.error('Dimension change failed',e);
-  start(false,rollback||current);save();
+  await start(false,rollback||current);await qcFinishWorldLoading();
   if(e.message==='qc-unsafe-nether-arrival')qcSay('Clear a dry landing next to the Nether portal.','Освободи безопасное место рядом с порталом в Незере.','Звільни безпечне місце біля порталу в Незері.','Despeja un lugar seguro junto al portal del Nether.');
   return false;
  }
@@ -5566,7 +5618,7 @@ function qcStepDimension(dt){
  const x=Math.floor(P.x),z=Math.floor(P.z),y=Math.floor(P.y+.13);
  const gate=qcPortalAt(P.x,P.y,P.z,playerHeight());
  if(!gate)qcPortalMustLeave=false;
- else if(!qcPortalDelay&&!qcPortalMustLeave)return qcTravel(gate,false,{portal:true});
+ else if(!qcPortalDelay&&!qcPortalMustLeave){void qcTravel(gate,false,{portal:true});return true}
  if(qcDimName==='sift'&&(get(x,y,z)===210||get(x,y+1,z)===210)){
   qcHealT+=dt;if(qcHealT>=.8){qcHealT=0;if(P.hp<20){P.hp=Math.min(20,P.hp+2);updateStatsUI();dirty=true}}
  }else qcHealT=0;
@@ -5701,19 +5753,20 @@ function qcFlatResources(){
   if(n<(y===2?.012:y===3?.025:.055))qcBuild(x,y,z,y===2?88:y===3?26:y<6?25:y===8?64:24);
  }
 }
-function generate(){
+function generate(){for(const _ of qcGenerateWorldSteps()){}}
+function* qcGenerateWorldSteps(){
  // New dry sites are chosen after terrain generation. Replay the same cave exclusions on load.
  const saved=qcGateLayouts;
  if(saved.end?.drySite||saved.sift?.drySite){
   qcGateLayouts={...saved};
   for(const kind of ['end','sift'])if(saved[kind]?.drySite)delete qcGateLayouts[kind];
  }
- try{generateTerrain()}finally{qcGateLayouts=saved}
+ try{yield* generateTerrain()}finally{qcGateLayouts=saved}
 }
-function generateTerrain(){
+function* generateTerrain(){
  qcAzaleaSurfaceHeights=null;
  qcHives.clear();qcGeneratedHives.clear(); qcAxolotlPools.length=0;
- if(qcDimension()!=='overworld'){qcGenerateDimension();return}
+ if(qcDimension()!=='overworld'){yield* qcGenerateDimension();return}
  if(worldConfig.type==='flat'&&!qcStructuresEnabled()){
   const layer=N*N;
   data=new Uint16Array(qcDataLength());
@@ -5751,6 +5804,7 @@ function generateTerrain(){
  const surface=(x,z)=>heights[x+N*z],bamboo=[];
  const waterLevel=worldConfig.type==='flat'?12:17,snowy=[],vineStarts=[];
  for(let x=0;x<N;x++)for(let z=0;z<N;z++){
+  if(z===0&&x%4==0)yield;
   const h=surface(x,z),bm=getBiome(x,z),jungle=bm==='Jungle',swamp=bm==='Swamp',taiga=bm==='Taiga';
   const mountain=bm==='Mountains',alpineFrost=mountain&&h>=37+Math.sin((x+z)/6)*5;
   const foothill=generatorVersion>=4&&h>=25&&(mountain||qcMountainWeight(x,z)>.38+qcCaveRandom(x,31,z)*.19);
@@ -5844,16 +5898,18 @@ function generateTerrain(){
  }
  for(const [x,h,z] of snowy)if((data[idx(x,h,z)]===1||(generatorVersion>=4&&[3,55].includes(data[idx(x,h,z)])))&&!data[idx(x,h+1,z)])data[idx(x,h+1,z)]=83;
  for(let x=0;x<N;x++)for(let z=0;z<N;z++){
-  const h=height(x,z);
+  if(z===0&&x%12===0)yield;
+  const h=surface(x,z);
   if(h<waterLevel-1&&rnd()<.1&&data[idx(x,h+1,z)]===9)data[idx(x,h+1,z)]=81;
  }
  for(let x=1;x<N-1;x++)for(let z=1;z<N-1;z++){
-  const h=height(x,z);
+  if(z===1&&x%12===1)yield;
+  const h=surface(x,z);
   if(h<waterLevel||h>waterLevel+1||![1,2,5,64].includes(data[idx(x,h,z)])||data[idx(x,h+1,z)]||rnd()>.2)continue;
   if([[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>data[idx(x+a,h,z+b)]===9))for(let y=1,n=1+rnd()*3;y<=n;y++)data[idx(x,h+y,z)]=77;
  }
  for(let i=0;i<(worldConfig.type==='flat'?0:1400);i++){
-  const x=rnd()*N|0,z=rnd()*N|0,h=height(x,z);
+  const x=rnd()*N|0,z=rnd()*N|0,h=surface(x,z);
   if([1,106].includes(data[idx(x,h,z)])&&!data[idx(x,h+1,z)]){const k=rnd();data[idx(x,h+1,z)]=generatorVersion<4?(k<.78?43:k<.89?44:45):(k<.74?43:k<.86?44:k<.96?45:91)}
  }
  for(const [x,h,z] of vineStarts){
@@ -5873,7 +5929,7 @@ function generateTerrain(){
    else if(n<.066)data[idx(x,h+1,z)]=n<.047?255:158;
   }
   qcSwampPlants(heights,waterLevel);
-  qcDressCaves(heights);qcBuildGeodes(heights);
+  yield* qcDressCaves(heights);yield;qcBuildGeodes(heights);
   // Small outcrops just below mountain summits, replacing only plain stone.
   for(let x=2;x<N-2;x++)for(let z=2;z<N-2;z++){
    const h=heights[x+N*z];
@@ -5886,7 +5942,7 @@ function generateTerrain(){
    for(const [a,b,c] of [[0,0,0],[1,0,0],[0,-1,0],[0,0,1]])
     if(get(x+a,y+b,z+c)===3)data[idx(x+a,y+b,z+c)]=226;
   }
-  if(generatorVersion>=5){qcCaveLava(heights);const treasureRooms=qcStructuresEnabled()?qcTreasureRooms(heights):[];qcSurfaceClay(heights,waterLevel);qcMossPools(heights,treasureRooms);qcAzaleas(heights);if(generatorVersion>=6)qcCaveBerryVines(heights);if(generatorVersion>=10)qcSulfurPools(heights,treasureRooms);qcGenerateHives(heights);qcCopperVeins(heights)}
+  if(generatorVersion>=5){yield;qcCaveLava(heights);yield;const treasureRooms=qcStructuresEnabled()?qcTreasureRooms(heights):[];qcSurfaceClay(heights,waterLevel);qcMossPools(heights,treasureRooms);qcAzaleas(heights);if(generatorVersion>=6)qcCaveBerryVines(heights);if(generatorVersion>=10)qcSulfurPools(heights,treasureRooms);qcGenerateHives(heights);qcCopperVeins(heights)}
   if(generatorVersion>=8)qcRockDeposits(heights);
   if(generatorVersion>=11)qcGenerateFoliage14(heights,waterLevel);
   if(generatorVersion>=11)qcFarmFruits(heights);
@@ -6096,8 +6152,20 @@ function getGrassTint(x,z){
  if(!rgb){const [,j,s]=biomeWeights(x,z);rgb=[1-.08*j-.32*s,1+.15*j-.34*s,1-.16*j-.42*s];grassTint.set(k,rgb)}
  return rgb;
 }
+let qcMeshLighting=null;
+const qcOccludesSky=id=>id&&id!==QC_BARRIER&&!PLANT.has(id)&&!SHAPED.has(id)&&!QC_GLASS.has(id)&&!isWater(id)&&!isLeaf(id)&&!qcIsTorch(id);
 function hasSky(x,y,z){
- for(let yy=y+1;yy<H;yy++){const id=get(x,yy,z);if(id&&id!==QC_BARRIER&&!PLANT.has(id)&&!SHAPED.has(id)&&!QC_GLASS.has(id)&&!isWater(id)&&!isLeaf(id)&&!qcIsTorch(id))return false}
+ if(qcMeshLighting&&x>=0&&x<N&&z>=0&&z<N){
+  const key=x+N*z,sky=qcMeshLighting.sky;
+  let top=sky.get(key);
+  if(top===undefined){
+   top=MIN_Y-2;
+   for(let yy=H-1;yy>=MIN_Y;yy--)if(qcOccludesSky(get(x,yy,z))){top=yy;break}
+   sky.set(key,top);
+  }
+  return y>=top;
+ }
+ for(let yy=y+1;yy<H;yy++)if(qcOccludesSky(get(x,yy,z)))return false;
  return true;
 }
 // Separate high-density emitters from the ordinary point-light registry.
@@ -6144,6 +6212,15 @@ function qcNearbyLavaLight(x,y,z){
  return val;
 }
 function getLight(x,y,z,ambient=1,covered=.55){
+ const cache=qcMeshLighting?.faces;
+ if(!cache||ambient!==1||covered!==.55||!inside(x,y,z))return qcComputeLight(x,y,z,ambient,covered);
+ const k=idx(x,y,z),memo=cache.get(k);
+ if(memo!==undefined){torchLit=memo>1;return torchLit?memo-2:memo}
+ const light=qcComputeLight(x,y,z,ambient,covered);
+ cache.set(k,torchLit?light+2:light);
+ return light;
+}
+function qcComputeLight(x,y,z,ambient,covered){
  if(qcIsTorch(get(x,y,z))){torchLit=true;return 1}
  torchLit=false;let l=hasSky(x,y,z)?1:covered;
  if(l<1&&(get(x,y-1,z)===217||get(x,y,z)===217||get(x-1,y,z)===217||get(x+1,y,z)===217||get(x,y,z-1)===217||get(x,y,z+1)===217))l=.29;
@@ -6270,8 +6347,14 @@ const qcSunflowerGeometry=(()=>{
  box(upper,[.74,cy-.112,cz-.123],[.791,cy+.112,cz+.123],[9,9,10,8,9,9]);
  return [lower,upper];
 })();
+const qcMeshFaces=FACES.map(([n,l,pattern])=>[n,l,pattern.split(' ').map(p=>Array.from(p,Number))]);
+const qcMeshUnitBoxes=[[0,0,0,16,16,16]];
 function build(cxi,czi,targetScene=scene,targetChunks=chunks,targetMats=mats){
- qcLavaLightCache.clear();qcLavaLightBuilding=targetScene===scene;
+ qcMeshLighting={sky:new Map(),faces:new Map()};qcLavaLightCache.clear();qcLavaLightBuilding=targetScene===scene;
+ try{return qcBuildMesh(cxi,czi,targetScene,targetChunks,targetMats)}
+ finally{qcMeshLighting=null;qcLavaLightBuilding=false;qcLavaLightCache.clear()}
+}
+function qcBuildMesh(cxi,czi,targetScene,targetChunks,targetMats){
  const geo=[0,1,2,3,4,5].map(()=>({p:[],u:[],c:[],i:[]}));
  const quad=(g,pts,tile,sh,both,grass,water,copper=null,fluidTint=null)=>{
   const k=g.p.length/3;
@@ -6338,7 +6421,7 @@ function build(cxi,czi,targetScene=scene,targetChunks=chunks,targetMats=mats){
   const water=qcFlowableWater(id),fluidTint=id===9&&qcSulfurWater(x,y,z,id)?qcSulfurRgb:null;
   const joined=qcJoinedChestId(id)?qcChestJoin(x,y,z,id):null;
   const litOre=qcDeepRedOre(id)&&qc14OreGlow.has(idx(x,y,z));
-  for(const bx of shaped?boxes(x,y,z,id):[[0,0,0,16,16,16]])for(const [n,l,cs] of FACES){
+  for(const bx of shaped?boxes(x,y,z,id):qcMeshUnitBoxes)for(const [n,l,cs] of qcMeshFaces){
    const ax=x+n[0],ay=y+n[1],az=z+n[2];let o=qcAquaticFluid(get(ax,ay,az));if(o===QC_BARRIER)o=0;
    if(joined&&n[0]===joined[0]&&n[2]===joined[1]&&n[1]===0&&
       (n[0]?(n[0]<0?bx[0]===0:bx[3]===16):(n[2]<0?bx[2]===0:bx[5]===16)))continue;
@@ -6353,7 +6436,7 @@ function build(cxi,czi,targetScene=scene,targetChunks=chunks,targetMats=mats){
    if((id===9||id===210)&&o===56)continue;
    const crystal=qcIceCrystal(id);
    const sh=id===QC_MAGMA_BLOCK?(.69+.12*l):litOre?(.64+.32*l):id===QC_REDSTONE_TORCH&&bx[6]===QF_TIP?.86+.14*l:crystal?.90+.10*l:isLava(id)?(.88+.12*l):QC_PORTAL_BLOCKS.has(id)?1:l*(shaped?getLight(x,y,z):getLight(ax,ay,az)),g=geo[crystal||id===QC_MAGMA_BLOCK||isLava(id)||litOre?2:(id===9||id===210)?1:id==56?3:torchLit?2:0];
-   const pts=cs.split(' ').map(q=>{const [a,b,c]=[...q].map(Number),px=bx[a?3:0]/16,py=water?(b?waterHeight(x,y,z):shore?waterHeight(ax,ay,az):0)/16:bx[b?4:1]/16,pz=bx[c?5:2]/16;
+   const pts=cs.map(q=>{const [a,b,c]=q,px=bx[a?3:0]/16,py=water?(b?waterHeight(x,y,z):shore?waterHeight(ax,ay,az):0)/16:bx[b?4:1]/16,pz=bx[c?5:2]/16;
     return[x+px,y+py,z+pz,qcIsTorch(id)?(.42+.16*+q[3]):shaped?(n[0]?pz:px):+q[3],qcIsTorch(id)?(n[1]>0?.92:n[1]<0?.05:+q[4]):shaped?(n[1]?pz:py):+q[4]]});
    const tile=bx[6]??(litOre&&!qcPackTiles.has(id===7906?334:QF_ORE)?(id===7906?QC_DEEP_LIT_REDSTONE:QC14_LIT_ORE_TILE):faceTile(id,x,y,z,n));
     quad(g,pts,tile,sh,false,generatorVersion>=3&&(id===1&&n[1]>=0||tile===QC_DIRT_TILE),id===9||id===210,
@@ -6364,13 +6447,14 @@ function build(cxi,czi,targetScene=scene,targetChunks=chunks,targetMats=mats){
  qcLavaLightBuilding=false;qcLavaLightCache.clear();
  const k=cxi+czi*CHUNKS;
  (targetChunks[k]||[]).forEach(m=>{targetScene.remove(m);m.geometry.dispose()});
- targetChunks[k]=geo.map((g,t)=>{
+ targetChunks[k]=geo.flatMap((g,t)=>{
+  if(!g.i.length)return [];
   const b=new THREE.BufferGeometry();
   b.setAttribute('position',new THREE.Float32BufferAttribute(g.p,3));
   b.setAttribute('uv',new THREE.Float32BufferAttribute(g.u,2));
   b.setAttribute('color',new THREE.Float32BufferAttribute(g.c,3));
   b.setIndex(g.i);b.computeBoundingSphere();
-  const m=new THREE.Mesh(b,targetMats[t]);targetScene.add(m);return m;
+  const m=new THREE.Mesh(b,targetMats[t]);targetScene.add(m);return [m];
  });
 }
 const buildAll=()=>{for(let i=0;i<CHUNKS*CHUNKS;i++)build(i%CHUNKS,i/CHUNKS|0)};
@@ -10136,6 +10220,7 @@ function qcBackupPreDepthSave(){
  return safe(()=>{if(localStorage.getItem(key)===null)localStorage.setItem(key,raw);return true})===true;
 }
 function save(){
+ if(qcWorldLoading)return false;
  if(!worldLoaded)return true;
  if(!qcBackupPreDepthSave()){
   if(!qcDepthSaveWarning){
@@ -10261,13 +10346,14 @@ for(const [id,tiles,name] of [
  COL[338]='#484650';COL[339]='#3e3c46';tex.needsUpdate=true;
 }
 
-function qcGenerateDeepslate(){
+function* qcGenerateDeepslate(){
  if(qcDimName!=='overworld'||MIN_Y>=0)return;
  const n=N,low=MIN_Y,sk=seed%347,write=(x,y,z,v)=>{data[idx(x,y,z)]=v;};
  const sin=Math.sin,cos=Math.cos;
  const flat=worldConfig.type==='flat';
  // Two branching tunnel systems, with undulating ceilings and junctions.
  for(let x=0;x<n;x++)for(let z=0;z<n;z++){
+  if(z===0&&x%6==0)yield;
   const floorVariation=qcCaveRandom(x,7900,z);
   if(get(x,0,z)===11)write(x,0,z,QC_DEEPSLATE);
   const a=(x+sk*.73)*.217,b=(z-sk*.54)*.193,c=(x-z+sk)*.087,d=(x+z-sk)*.112;
@@ -10604,12 +10690,80 @@ function findDrySpawn(){
  return[N/2+.5,Math.min(H-2,19),N/2+.5];
 }
 
-function start(fresh,custom,customSeed,customMode,newConfig,newRules){
+let qcWorldLoading=false,qcWorldLoadStage=-1,qcWorldMeshQueue=new Set();
+const QC_WORLD_LOAD_LABELS={
+ en:['Loading world','Overworld','Nether','The End','Sift','Reading save','Generating terrain','Preparing blocks and liquids','Drawing the first chunks','Entering world'],
+ ru:['Загрузка мира','Обычный мир','Незер','Край','Сифт','Читаем сохранение','Создаём ландшафт','Подготавливаем блоки и жидкости','Рисуем первые чанки','Входим в мир'],
+ uk:['Завантаження світу','Звичайний світ','Незер','Край','Сіфт','Читаємо збереження','Створюємо ландшафт','Готуємо блоки й рідини','Малюємо перші чанки','Входимо у світ'],
+ es:['Cargando mundo','Mundo normal','Nether','El End','Sift','Leyendo la partida','Generando terreno','Preparando bloques y líquidos','Dibujando los primeros chunks','Entrando al mundo']
+};
+function qcWorldLoadLabel(dim){
+ const el=$('qc-world-loading'),t=QC_WORLD_LOAD_LABELS[cfg.lang]||QC_WORLD_LOAD_LABELS.en;
+ el.dataset.dimension=dim||'';
+ $('qc-world-load-title').textContent=t[1+QC_DIMENSIONS.indexOf(dim)];
+}
+function qcWorldLoadProgress(stage,value){
+ if(qcWorldLoadStage!==stage){
+  qcWorldLoadStage=stage;
+  $('qc-world-load-stage').textContent=(QC_WORLD_LOAD_LABELS[cfg.lang]||QC_WORLD_LOAD_LABELS.en)[5+stage];
+ }
+ $('qc-world-load-bar').value=value;
+}
+function qcWorldYield(){
+ return new Promise(resolve=>{
+  let raf=0;
+  const timeout=setTimeout(()=>{cancelAnimationFrame(raf);resolve()},90);
+  if(!document.hidden)raf=requestAnimationFrame(()=>{clearTimeout(timeout);setTimeout(resolve,0)});
+ });
+}
+async function qcWithWorldLoading(dim,work){
+ if(qcWorldLoading)return false;
+ const screen=$('qc-world-loading'),wasPlaying=playing;
+ qcWorldLoading=true;playing=false;resetControls();qcWorldLoadStage=-1;
+ if(qcChatOpen())toggleChat(false,false);
+ screen.hidden=false;qcWorldLoadLabel(dim);qcWorldLoadProgress(0,1);
+ try{
+  // Let the host paint before any parsing/generation or a large mesh allocation.
+  await qcWorldYield();
+  return await work();
+ }finally{
+  qcWorldLoading=false;playing=wasPlaying&&!document.hidden;
+  screen.hidden=true;
+  if(wasPlaying&&document.hidden)show(false);
+ }
+}
+function qcChunkDistance(k){
+ const x=k%CHUNKS*C+C/2-P.x,z=(k/CHUNKS|0)*C+C/2-P.z;return x*x+z*z;
+}
+function* qcWarmWorldMeshes(){
+ for(const group of chunks)if(group)for(const mesh of group){scene.remove(mesh);mesh.geometry.dispose()}
+ chunks.length=0;dirtyChunks.clear();grassTint.clear();waterTint.clear();
+ const keys=Array.from({length:CHUNKS*CHUNKS},(_,k)=>k).sort((a,b)=>qcChunkDistance(a)-qcChunkDistance(b));
+ qcWorldMeshQueue=new Set(keys);
+ // The spawn and its immediate surroundings are ready on the first playable frame.
+ const radius=Math.min(cfg.dist+12,27),r2=radius*radius,built=[];
+ for(const k of keys){if(built.length&&qcChunkDistance(k)>=r2)break;built.push(k)}
+ for(const [i,k] of built.entries()){
+  build(k%CHUNKS,k/CHUNKS|0);qcWorldMeshQueue.delete(k);
+  yield [3,63+33*(i+1)/built.length];
+ }
+}
+async function start(...args){
+ let deadline=performance.now()+7;
+ for(const step of qcStartWorldSteps(...args)){
+  const changed=!!step&&step[0]!==qcWorldLoadStage;
+  if(step)qcWorldLoadProgress(...step);
+  if(changed||performance.now()>=deadline){
+   await qcWorldYield();deadline=performance.now()+7;
+  }
+ }
+}
+function* qcStartWorldSteps(fresh,custom,customSeed,customMode,newConfig,newRules){
  qc14OreGlow.clear();qc14ClearLightning();qcClearBubbleColumns();
  qcSpawnerClear();
  let s=custom||(!fresh&&load('qc_world'));
  if(s){try{s=validateWorld(s)}catch(e){if(custom)throw e;s=null;addChat(tr().impFail)}}
- qcRestoreDimension(s);
+ qcRestoreDimension(s);qcWorldLoadLabel(qcDimName);yield [1,8];
  qcHardcore=s?.hardcore===true||!s&&customMode==='survival'&&newConfig?.difficulty==='hardcore';qcHardcoreDead=qcHardcore&&s?.hardcoreDead===true;
  $('dead').classList.add('hide');qcRefreshDeathLabels();
  gameMode=qcHardcore?'survival':customMode||s?.mode||'survival';worldConfig={...DEFAULT_WORLD,...(s?.worldConfig||newConfig)};gamerules={...DEFAULT_RULES,...(s?.gamerules||newRules)};if(qcHardcore)gamerules.keepInventory=false;
@@ -10617,11 +10771,17 @@ function start(fresh,custom,customSeed,customMode,newConfig,newRules){
  qcFlatTerrain=worldConfig.type==='flat'&&(!s||s.qcFlatTerrain===true);
  qcDeepSurfaceClassic=!!s&&s.qcDeepSurfaceClassic!==false;
  seed=customSeed??s?.seed??(1+Math.random()*1e6|0);edits=s?.edits||{};qcChestInit();
- qcNaturalSpikeRoots.length=0;generate();qcGenerateOverworldGates();qcPrepareSiftSave(s);qcRedstoneDeposits();qcMagmaDeposits();qcLapisDeposits();qcBalanceDiamondOre();qcGenerateDeepslate();qcAzaleaSurface();qcCompleteNativeSpikes();for(const k in edits)data[k]=edits[k];qcRestoreGroundFire();repairBamboo();initializeVines();qcSeedCane();qcRestoreBedColors(s);qcSignRestore(s);qcOrchardRestore(s);qcFrameRestore(s);qcLoadChestData(s);qcCopperStart();qcClearBrewingVisuals();
- rebuildTorches();furnaceGlow.clear();qcLoadAudioBlocks(s?.audioBlocks);
+ qcNaturalSpikeRoots.length=0;yield* qcGenerateWorldSteps();yield [1,24];
+ qcGenerateOverworldGates();qcPrepareSiftSave(s);yield;
+ qcRedstoneDeposits();qcMagmaDeposits();qcLapisDeposits();qcBalanceDiamondOre();yield [1,34];
+ yield* qcGenerateDeepslate();qcAzaleaSurface();qcCompleteNativeSpikes();yield [2,44];
+ for(const k in edits)data[k]=edits[k];
+ qcRestoreGroundFire();yield;repairBamboo();yield;initializeVines();yield;qcSeedCane();yield;
+ qcRestoreBedColors(s);qcSignRestore(s);qcOrchardRestore(s);qcFrameRestore(s);qcLoadChestData(s);qcCopperStart();qcClearBrewingVisuals();yield;
+ rebuildTorches();furnaceGlow.clear();qcLoadAudioBlocks(s?.audioBlocks);yield;
  wl=new Map(s?.wl||[]);qcRestoreCoveredWater(s);qcSeedKelp();qcSeedLilyPads();qc14RestoreLilyDirs(s);qcSpecialRestore(s);qcRestoreCauldrons(s);P.spawn=s?.sp||null;P.armor=s?.ar||{};qcInvWear=Object.assign(Object.create(null),s?.invWear);qcArmorWear=Object.assign(Object.create(null),s?.armorWear);P.air=10;fallQueue.length=0;cactusT=0;qcSulfurFxTime=0;P.qcPoison=clamp(s?.qcPoison?.[0],0,22,0);P.qcPoisonBeat=clamp(s?.qcPoison?.[1],0,1.6,0);P.qcFireTime=clamp(s?.qcBurn?.[0],0,8,0);P.qcFireBeat=clamp(s?.qcBurn?.[1],0,1,0);P.qcSoulBurn=s?.qcBurn?.[2]===true;
  worldTime=s?.wt??0;isNight=worldTime>100;isRaining=!!s?.rn;isThunder=isRaining&&!!s?.th;weatherTimer=s?.wtr??45;
- const [sx,sy,sz]=P.spawn||findDrySpawn();
+ yield;const [sx,sy,sz]=P.spawn||findDrySpawn();
  Object.assign(P,{x:sx,y:sy,z:sz,vx:0,vy:0,vz:0,ground:false,yaw:0,pitch:-.2,fly:gameMode==='spectator',hp:qcHardcoreDead?0:(s?.hp??20),hg:s?.hg??20,inv:s?.inv||{}});
  if(s?.p)[P.x,P.y,P.z,P.yaw,P.pitch]=s.p;
   qcRestoreBoats(s);
@@ -10643,22 +10803,32 @@ function start(fresh,custom,customSeed,customMode,newConfig,newRules){
  qcSpikeGrowthSeeds.clear();qcSpikeGrowthClock=qcSpikeGrowthCursor=0;
  qcPortalCells.clear();qcFarmPlots.clear();qcFarmTick=0;lavaSources.clear();lavaLevels.clear();lavaTimer=0;qcLavaAge=0;
  qcLavaLightBins.clear();qcLavaLightWorld=data;
- for(let y=MIN_Y+1;y<H;y++)for(let z=0;z<N;z++)for(let x=0;x<N;x++){
-  const lightId=get(x,y,z);
-  if(QC_SPIKES.has(lightId))qcTrackSpikeSeed(x,y,z,lightId);
-  if(lightId===LAVA_SOURCE)lavaSources.add(idx(x,y,z));
-  if(isLava(lightId)||lightId===QC_CAULDRON&&qcCauldronState.get(idx(x,y,z))?.id===QC_LAVA_FLASK)qcChangeLavaLight(x,y,z,1);
-  if(get(x,y,z)===QC_CAULDRON)qcDripCauldrons.add(idx(x,y,z));
-  if(qcFarmSoil(get(x,y,z)))qcTrackFarm(x,y,z,get(x,y,z));
-  if(qcCrop(get(x,y,z))&&!qcFarmGrowthSite(x,y,z,get(x,y,z)))data[idx(x,y,z)]=edits[idx(x,y,z)]=0;
-  if(QC_PORTAL_BLOCKS.has(get(x,y,z)))qcPortalCells.add(idx(x,y,z));
-  if(get(x,y,z)===QC_LILY_PAD&&!qcLilySource(x,y,z))data[idx(x,y,z)]=0;
-  if(get(x,y,z)===1||get(x,y,z)===2)qcQueueGrass(x,y,z);
-  if(get(x,y,z)===QC_DRAGON_EGG&&!qcEggSupport(x,y,z)||qcConcreteByPowder.has(get(x,y,z))&&(qcPowderOpen(get(x,y-1,z))||qcConcreteWet(x,y,z)))fallQueue.push([x,y,z]);
-  if(qcFlowableWater(qcAquaticFluid(get(x,y,z)))&&[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,-1,0]].some(([a,b,c])=>qcWaterMayFill(x+a,y+b,z+c)))waterQueue.push([x,y,z]);
-  if(get(x,y,z)===78&&[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,1,0],[0,-1,0]].some(([a,b,c])=>isLava(get(x+a,y+b,z+c))))ignite(x,y,z,2.5);
+ const moves=[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,-1,0]];
+ for(let y=MIN_Y+1;y<H;y++){
+  if(y%3===0)yield [2,45+12*(y-MIN_Y)/(H-MIN_Y)];
+  const row=idx(0,y,0);
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){
+   const k=row+x+N*z,id=data[k];if(!id)continue;
+   if(QC_SPIKES.has(id))qcTrackSpikeSeed(x,y,z,id);
+   if(id===LAVA_SOURCE)lavaSources.add(k);
+   if(isLava(id)||id===QC_CAULDRON&&qcCauldronState.get(k)?.id===QC_LAVA_FLASK)qcChangeLavaLight(x,y,z,1);
+   if(id===QC_CAULDRON)qcDripCauldrons.add(k);
+   if(qcFarmSoil(id))qcTrackFarm(x,y,z,id);
+   if(qcCrop(id)&&!qcFarmGrowthSite(x,y,z,id))data[k]=edits[k]=0;
+   if(QC_PORTAL_BLOCKS.has(id))qcPortalCells.add(k);
+   if(id===QC_LILY_PAD&&!qcLilySource(x,y,z))data[k]=0;
+   if(id===1||id===2)qcQueueGrass(x,y,z);
+   if(id===QC_DRAGON_EGG&&!qcEggSupport(x,y,z)||qcConcreteByPowder.has(id)&&(qcPowderOpen(get(x,y-1,z))||qcConcreteWet(x,y,z)))fallQueue.push([x,y,z]);
+   const fluid=qcAquaticFluid(id);
+   if(qcFlowableWater(fluid)){
+    // Interior lake cells cannot flow. Examine live adjacent cells only at the water's edges.
+    for(const [dx,dy,dz] of moves)if(qcWaterMayFill(x+dx,y+dy,z+dz)){waterQueue.push([x,y,z]);break}
+   }
+   if(id===78&&QC_LAVA_NEIGHBORS.some(([dx,dy,dz])=>isLava(get(x+dx,y+dy,z+dz))))ignite(x,y,z,2.5);
+  }
  }
- refreshLava();qcPrimeNetherLava();iceHeat.clear();icicleHeat.clear();iceHeatTick=0;dirtyChunks.clear();grassTint.clear();waterTint.clear();buildAll();if(qcDimension()==='overworld')spawnMobs();else{mobs.forEach(m=>disposeMesh(m.mesh));mobs.length=0}
+ yield [2,58];refreshLava();yield;qcPrimeNetherLava();iceHeat.clear();icicleHeat.clear();iceHeatTick=0;
+ if(qcDimension()==='overworld')spawnMobs();else{mobs.forEach(m=>disposeMesh(m.mesh));mobs.length=0}
  if(typeof qcSpawnDimensionMobs==='function')qcSpawnDimensionMobs(s);
  if(qcDimName==='end'&&(qcProgress.endDefeated||s?.qcBossFlags?.dragon===true))qcAwardDragonEgg();
  if(Array.isArray(s?.eggMobs))for(const m of s.eggMobs.slice(0,80))if(m&&[m.x,m.y,m.z].every(Number.isFinite))spawnEggMob(m.id,m.x,m.y,m.z,m);
@@ -11093,13 +11263,14 @@ function ray(includeWater=false,lightOverlay=false){
 }
 const dirtyChunks=new Set();
 function flushChunks(){
- if(!dirtyChunks.size)return;
- if(qcDimName!=='nether'){for(const k of dirtyChunks)build(k%CHUNKS,k/CHUNKS|0);dirtyChunks.clear();return}
- // Keep neighboring edits responsive and amortize large simultaneous rebuilds.
- const cx=Math.floor(P.x/C),cz=Math.floor(P.z/C),dist=k=>(k%CHUNKS-cx)**2+((k/CHUNKS|0)-cz)**2;
- const keys=[...dirtyChunks].sort((a,b)=>dist(a)-dist(b)),begin=performance.now();
- for(let i=0;i<keys.length&&i<3;i++){
-  const k=keys[i];build(k%CHUNKS,k/CHUNKS|0);dirtyChunks.delete(k);
+ if(!dirtyChunks.size&&!qcWorldMeshQueue.size)return;
+ const maxDist=(cfg.dist+18)**2;
+ // Edits take priority. Unseen chunks stay cheap until the player is close.
+ const keys=[...new Set([...dirtyChunks,...qcWorldMeshQueue])].filter(k=>qcChunkDistance(k)<maxDist);
+ keys.sort((a,b)=>Number(dirtyChunks.has(b))-Number(dirtyChunks.has(a))||qcChunkDistance(a)-qcChunkDistance(b));
+ const begin=performance.now();
+ for(let i=0;i<keys.length&&i<2;i++){
+  const k=keys[i];build(k%CHUNKS,k/CHUNKS|0);dirtyChunks.delete(k);qcWorldMeshQueue.delete(k);
   if(performance.now()-begin>5)break;
  }
 }
@@ -11800,7 +11971,7 @@ const QC_KELP=7200,QC_DRIED_KELP=7201,QC_DRIED_KELP_BLOCK=7202,QC_KELP_TILE=474,
 const qcAquaticPlant=id=>id===81||id===QC_KELP;
 const qcAquaticFluid=id=>qcAquaticPlant(id)?9:id;
 const qcKelpRoots=new Set();
-let qcKelpTime=0,qcKelpCursor=0;
+let qcKelpTime=0;
 T[QC_KELP]=Array(3).fill(QC_KELP_TILE);
 T[QC_DRIED_KELP_BLOCK]=Array(3).fill(QC_DRY_KELP_TILE);
 PLANT.add(QC_KELP);QC_AXE_BLOCKS.add(QC_DRIED_KELP_BLOCK);
@@ -11825,7 +11996,7 @@ function qcKelpBed(x,y,z){
 }
 const qcKelpWater=(x,y,z)=>inside(x,y,z)&&get(x,y,z)===9&&!(wl.get(idx(x,y,z))>0);
 function qcSeedKelp(){
- qcKelpRoots.clear();qcKelpTime=qcKelpCursor=0;
+ qcKelpRoots.clear();qcKelpTime=0;
  // Clear naturally generated sea grass or kelp growing on magma in existing worlds.
  // Explicit player edits are kept; reverting a natural plant exposes its source water.
  if(qcDimension()==='overworld')for(let k=0;k<data.length;k++){
@@ -11875,14 +12046,11 @@ function qcRemoveAquatic(x,y,z,water=true){
 }
 function qcStepKelp(dt){
  if(!dt||!qcKelpRoots.size)return;
- qcKelpTime+=dt;if(qcKelpTime<12)return;qcKelpTime-=12;
- const roots=[...qcKelpRoots],steps=Math.min(roots.length,48);
- for(let i=0;i<steps;i++){
-  const k=roots[(qcKelpCursor+i)%roots.length],x=k%N,y=qcIndexY(k),z=Math.floor(k/N)%N;
-  if(Math.hypot(P.x-x,P.z-z)>24)continue;
-  if(Math.random()<.24)qcGrowKelp(x,y,z);
+ qcKelpTime+=dt;if(qcKelpTime<14)return;qcKelpTime%=14;
+ let grown=0;
+ for(const [,x,y,z] of qcGrowthSample(qcKelpRoots,24,32,24)){
+  if(Math.random()<.13&&qcGrowKelp(x,y,z)&&++grown>=3)break;
  }
- qcKelpCursor=(qcKelpCursor+steps)%roots.length;
 }
 function qcScatterSeaGrass(x,y,z){
  const spots=[];
@@ -14337,7 +14505,7 @@ function addChat(msg){
  while(log.children.length>5)log.firstChild.remove();
  setTimeout(()=>d.remove(),7000);
 }
-function qcTeleportCommand(args){
+async function qcTeleportCommand(args){
  const say=(...names)=>addChat(qc13Text(...names));
  if(qcHardcore||gameMode==='spectator'||!worldLoaded||P.hp===0){
   say('Command unavailable in this mode.','Команда недоступна в этом режиме.','Команда недоступна в цьому режимі.','Comando no disponible en este modo.');return;
@@ -14347,7 +14515,7 @@ function qcTeleportCommand(args){
  if(dim)args=args.slice(1);
  if(dim&&!args.length){
   if(dim===qcDimName){say('Already in '+dim,'Ты уже в измерении '+dim,'Ти вже у вимірі '+dim,'Ya estás en '+dim);return;}
-  if(qcTravel(dim,false,{command:true})){say('Teleported to '+dim,'Телепорт в измерение '+dim,'Телепорт у вимір '+dim,'Teletransporte a '+dim);}
+  if(await qcTravel(dim,false,{command:true})){say('Teleported to '+dim,'Телепорт в измерение '+dim,'Телепорт у вимір '+dim,'Teletransporte a '+dim);}
   return;
  }
  const origin=[P.x,P.y,P.z],decimal=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/;
@@ -14365,7 +14533,7 @@ function qcTeleportCommand(args){
   say('Those coordinates are outside the current world.','Эти координаты за пределами текущего мира.','Ці координати за межами поточного світу.','Esas coordenadas quedan fuera del mundo actual.');return;
  }
  if(dim&&dim!==qcDimName){
-  if(qcTravel(dim,false,{point:xyz,command:true}))say('Teleported to '+dim+' '+xyz.join(' '),'Телепорт: '+dim+' '+xyz.join(' '),'Телепорт: '+dim+' '+xyz.join(' '),'Teletransporte a '+dim+' '+xyz.join(' '));
+  if(await qcTravel(dim,false,{point:xyz,command:true}))say('Teleported to '+dim+' '+xyz.join(' '),'Телепорт: '+dim+' '+xyz.join(' '),'Телепорт: '+dim+' '+xyz.join(' '),'Teletransporte a '+dim+' '+xyz.join(' '));
   else say('That destination is blocked or unavailable.','Эта точка недоступна или занята блоками.','Ця точка недоступна або зайнята блоками.','Ese destino está bloqueado o no está disponible.');
   return;
  }
@@ -14536,7 +14704,7 @@ function runCmd(raw){
 }
 let qcChatHadLock=false,qcChatInputEpoch=0;
 const qcChatOpen=()=>!$('chat-box').classList.contains('hide');
-const qcLiveInput=()=>playing&&!qcChatOpen();
+const qcLiveInput=()=>playing&&!qcWorldLoading&&!qcChatOpen();
 const qcCommandHistory=[];
 let qcHistoryAt=-1,qcChatDraft='';
 function qcSubmitChat(){
@@ -14932,11 +15100,46 @@ $('menu-music-volume').value=cfg.music;
  document.addEventListener('visibilitychange',qcUnlockMenuSound);
  qcUnlockMenuSound();
  const click=(id,f)=>$(id).onclick=()=>{haptic();sfx('click');f()};
-click('play',()=>{if(!worldLoaded)start(false);dirty=true;hasStarted=true;show(true);if(playing)lock()});
+async function qcFinishWorldLoading(){
+ qcWorldLoadProgress(3,64);await qcWorldYield();
+ for(const [stage,n] of qcWarmWorldMeshes()){
+  qcWorldLoadProgress(stage,n);await qcWorldYield();
+ }
+ qcWorldLoadProgress(4,100);
+}
+function qcWorldError(){
+ const msg=qc13Text('Could not load the world. The last save is still available.','Не удалось загрузить мир. Последнее сохранение осталось на месте.','Не вдалося завантажити світ. Останнє збереження залишилося на місці.','No se pudo cargar el mundo. Se conserva el guardado anterior.');
+ const menu=$('menu'),note=$('qc-world-load-error')||document.createElement('p');
+ note.id='qc-world-load-error';note.className='note';note.textContent=msg;
+ menu.querySelector('.panel').append(note);
+}
+async function qcEnterWorld(args,dim){
+ if(qcWorldLoading)return false;
+ // On errors, restore the previous play session before re-enabling menus or autosave.
+ const prior=worldLoaded?worldPayload():null;
+ let failed=false;
+ try{
+  await qcWithWorldLoading(dim,async()=>{
+   try{await start(...args);await qcFinishWorldLoading()}
+   catch(e){
+    failed=true;console.error('World load failed',e);
+    if(prior){await start(false,prior);await qcFinishWorldLoading()}
+    else worldLoaded=false;
+   }
+  });
+ }catch(e){console.error('World restore failed',e);worldLoaded=false;return false}
+ return !failed;
+}
+click('play',async()=>{
+ if(qcWorldLoading)return;
+ if(!worldLoaded&&!await qcEnterWorld([false],null)){qcWorldError();return}
+ $('qc-world-load-error')?.remove();dirty=true;hasStarted=true;show(!document.hidden);if(playing)lock();
+});
 click('save',()=>{$('save').textContent=save()?tr().saved:tr().saveFail});
 click('worlds-btn',()=>{$('seed-in').value='';$('menu').classList.add('hide');$('worlds').classList.remove('hide')});
-const doExport=()=>{
- if(!worldLoaded)start(false);
+const doExport=async()=>{
+ if(qcWorldLoading)return;
+ if(!worldLoaded&&!await qcEnterWorld([false],null)){qcWorldError();return}
  const blob=new Blob([JSON.stringify(worldPayload())],{type:'application/json'});
  const file=new File([blob],'qubecraft-world.json',{type:'application/json'});
  if(touch&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file]}).catch(()=>{});return}
@@ -14954,11 +15157,12 @@ $('file').onchange=e=>{
   $('import').textContent=tr().impFail;
   setTimeout(()=>{if(epoch===qcWorldImportEpoch)applyLang()},2000);
  };
- r.onload=()=>{
-  if(epoch!==qcWorldImportEpoch)return;
+ r.onload=async()=>{
+  if(epoch!==qcWorldImportEpoch||qcWorldLoading)return;
   try{
    const d=JSON.parse(r.result);validateWorld(d);
-   start(false,d);dirty=true;save();hasStarted=true;applyLang();$('save').classList.remove('hide');
+   if(!await qcEnterWorld([false,d],d.dimension||'overworld')){failed();return}
+   dirty=true;save();hasStarted=true;applyLang();$('save').classList.remove('hide');
   }catch{failed();return}
   $('worlds').classList.add('hide');
   show(true);
@@ -14998,19 +15202,19 @@ click('seed-rnd',()=>{$('seed-in').value=qcNewSeed()});
 click('new-cancel',()=>{$('worlds').classList.add('hide');$('menu').classList.remove('hide')});
 function qcSyncDifficulty(){const off=$('mode-in').value!=='survival';$('qc-difficulty-row').classList.toggle('hide',off);$('qc-difficulty').disabled=off;if(off)$('qc-difficulty').value='normal';$('rule-keep').disabled=!off&&$('qc-difficulty').value==='hardcore';if($('rule-keep').disabled)$('rule-keep').checked=false}
 $('mode-in').onchange=$('qc-difficulty').onchange=qcSyncDifficulty;qcSyncDifficulty();
-click('new-go',()=>{
- if($('worlds').classList.contains('hide'))return;
+click('new-go',async()=>{
+ if(qcWorldLoading||$('worlds').classList.contains('hide'))return;
  const sd=parseSeed($('seed-in').value),md=$('mode-in').value;
   const type=$('world-type').value,wc={type,structures:$('world-structures').checked,biome:type==='biome'?$('world-biome').value:'Plains',difficulty:md==='survival'?$('qc-difficulty').value:'normal'};
   const gr={keepInventory:$('rule-keep').checked,randomTickSpeed:+$('rule-speed').value,doDaylightCycle:$('rule-day').checked,doWeatherCycle:$('rule-weather').checked};
- try{start(true,null,sd,md,wc,gr)}
+ try{if(!await qcEnterWorld([true,null,sd,md,wc,gr],'overworld'))throw new Error('World creation failed')}
  catch(e){
   console.error('World creation failed',e);
   const note=$('qc-create-error')||document.createElement('p');note.id='qc-create-error';note.className='note';
   note.textContent=({en:'Could not create the world. Your saved world was not overwritten.',ru:'Не удалось создать мир. Старое сохранение не перезаписано.',uk:'Не вдалося створити світ. Збережений світ не перезаписано.',es:'No se pudo crear el mundo. Tu partida guardada no fue sobrescrita.'})[cfg.lang];
   $('new-go').insertAdjacentElement('beforebegin',note);return;
  }
- $('qc-create-error')?.remove();$('worlds').classList.add('hide');dirty=true;hasStarted=true;save();show(true);lock();
+ $('qc-create-error')?.remove();$('worlds').classList.add('hide');dirty=true;hasStarted=true;save();show(!document.hidden);lock();
 });
 click('qc-hardcore-main',()=>{$('dead').classList.add('hide');show(false);panoramaMenu=true;for(const id of ['save','pause-export','to-main'])$(id).classList.add('hide');$('worlds-btn').classList.remove('hide')});
 function qcRespawnSafe(p,bed=false){
@@ -15046,11 +15250,11 @@ function qcResetRespawnPosition(){
  Object.assign(P,{x,y,z,vx:0,vy:0,vz:0,hp:20,hg:20,air:10,fallPeak:null,lavaBurn:0,ground:false,fly:false,qcAbsorb:0,qcGoldenTime:0,qcRegen:0,qcRegenBeat:0,qcPoison:0,qcPoisonBeat:0,qcFireRes:0,qcSwift:0,qcStrength:0,qcNightVision:0,qcFrozen:0,qcFrozenBeat:0,qcFireTime:0,qcFireBeat:0,qcSoulBurn:false,qcRot:0});
  bodyHeight=STAND_HEIGHT;qcPortalDelay=1.6;qcPortalMustLeave=true;dirty=true;updateStatsUI();return true;
 }
-click('respawn',()=>{
- if(qcHardcore||qcHardcoreDead||P.hp!==0)return;
- const okay=qcDimName==='overworld'?qcResetRespawnPosition():qcTravel('overworld',true);
+click('respawn',async()=>{
+ if(qcWorldLoading||qcHardcore||qcHardcoreDead||P.hp!==0)return;
+ const okay=qcDimName==='overworld'?qcResetRespawnPosition():await qcTravel('overworld',true);
  if(!okay){show(true);return}
- $('dead').classList.add('hide');show(true);save();if(playing)lock();
+ $('dead').classList.add('hide');show(!document.hidden);save();if(playing)lock();
 });
 const view=()=>{scene.fog.near=cfg.fog?cfg.dist*.5:9999;scene.fog.far=cfg.fog?cfg.dist:9999};
 click('opts',()=>{$('menu').classList.add('hide');$('settings').classList.remove('hide')});
@@ -15161,6 +15365,7 @@ $('qc-shot-share').onclick=async()=>{
 
 /* Desktop controls */
 addEventListener('keydown',e=>{
+ if(qcWorldLoading){e.preventDefault();return}
  if(qcSignDialog||qcBookDialog)return;
  if(qcCaptureKey(e))return;
  if(!$('qc-shot').classList.contains('hide')){
@@ -15268,31 +15473,60 @@ document.addEventListener('touchmove',e=>{if(!e.target.closest('.screen,#chat-bo
 // Mobile WebViews may drop pointer capture during a second touch or geometry change.
 // Keep a stable Touch.identifier for each drag; pointer events remain for mouse and pen.
 var qcTouchCancels;
+const qcAppleTouch=touch&&(/iP(?:hone|ad|od)/i.test(navigator.userAgent)||
+ /^Mac/i.test(navigator.platform)&&navigator.maxTouchPoints>1);
+let qcAppleCameraDragStop=null;
 function qcCancelTouchControls(){
  for(const stop of qcTouchCancels||[])stop();
 }
+function qcTouchViewportChanged(){
+ // WebKit in Telegram frequently delivers cosmetic viewport resizes while a
+ // finger is down. Keep the camera finger until release/cancel/real rotation.
+ for(const stop of qcTouchCancels||[])if(stop!==qcAppleCameraDragStop)stop();
+}
 const qcTouchBindStop=stop=>(qcTouchCancels||=new Set()).add(stop);
-function drag(el,onDown,onMove,onUp){
- let id=null,last=null,epoch=-1,kind='';
+function qcTouchListHas(list,id){
+ for(let i=0;i<list.length;i++)if(list[i].identifier===id)return true;
+ return false;
+}
+function qcAppleCameraSpace(){
+ const vv=window.visualViewport;
+ return {offsetX:vv?.offsetLeft||0,offsetY:vv?.offsetTop||0,
+         scale:vv?.scale||1,landscape:canvas.clientWidth>canvas.clientHeight};
+}
+function drag(el,onDown,onMove,onUp,appleCamera=false){
+ let id=null,last=null,epoch=-1,kind='',space=null;
  const stop=()=>{
   if(id===null)return;
-  const old=id,was=kind;id=null;last=null;kind='';
+  const old=id,was=kind;id=null;last=null;kind='';space=null;
   if(was==='pointer')safe(()=>{if(el.hasPointerCapture(old))el.releasePointerCapture(old)});
   onUp();
  };
  qcTouchBindStop(stop);
+ if(appleCamera)qcAppleCameraDragStop=stop;
  const live=()=>qcLiveInput()&&!document.hidden;
  function begin(e,key,source){
   if(!live()||id!==null||!onDown(e))return false;
-  id=key;kind=source;epoch=qcChatInputEpoch;last=e;onMove(e,0,0);
+  id=key;kind=source;epoch=qcChatInputEpoch;last={x:e.clientX,y:e.clientY};
+  space=appleCamera&&source==='touch'?qcAppleCameraSpace():null;
+  onMove(e,0,0);
   return true;
  }
  function move(e){
   if(!live()||epoch!==qcChatInputEpoch){stop();return}
-  const old=last;last=e;onMove(e,e.clientX-old.clientX,e.clientY-old.clientY);
+  const old=last;last={x:e.clientX,y:e.clientY};
+  if(!Number.isFinite(last.x)||!Number.isFinite(last.y)){last=old;return}
+  if(space){
+   const prev=space;space=qcAppleCameraSpace();
+   if(prev.landscape!==space.landscape){stop();return}
+   // Rebase only if the coordinate space shifted, not for harmless resize events.
+   if(prev.offsetX!==space.offsetX||prev.offsetY!==space.offsetY||prev.scale!==space.scale)return;
+  }
+  onMove(e,last.x-old.x,last.y-old.y);
  }
  el.addEventListener('touchstart',e=>{
-  for(const t of e.changedTouches){
+  for(let i=0;i<e.changedTouches.length;i++){
+   const t=e.changedTouches[i];
    // Materialize only the fields shared with PointerEvent.
    const p={target:t.target,clientX:t.clientX,clientY:t.clientY,pointerType:'touch'};
    if(begin(p,t.identifier,'touch')){if(e.cancelable)e.preventDefault();break}
@@ -15300,10 +15534,13 @@ function drag(el,onDown,onMove,onUp){
  },{passive:false});
  addEventListener('touchmove',e=>{
   if(kind!=='touch')return;
-  for(const t of e.changedTouches)if(t.identifier===id){if(e.cancelable)e.preventDefault();move(t);break}
+  for(let i=0;i<e.changedTouches.length;i++){
+   const t=e.changedTouches[i];
+   if(t.identifier===id){if(e.cancelable)e.preventDefault();move(t);break}
+  }
  },{capture:true,passive:false});
  const touchEnd=e=>{
-  if(kind==='touch'&&([...e.changedTouches].some(t=>t.identifier===id)||![...e.touches].some(t=>t.identifier===id)))stop();
+  if(kind==='touch'&&(qcTouchListHas(e.changedTouches,id)||!qcTouchListHas(e.touches,id)))stop();
  };
  addEventListener('touchend',touchEnd,true);addEventListener('touchcancel',touchEnd,true);
  el.addEventListener('pointerdown',e=>{
@@ -15337,9 +15574,9 @@ function qcTouchHold(el,onDown,onUp){
  el.addEventListener('lostpointercapture',end);
 }
 addEventListener('orientationchange',qcCancelTouchControls);
-addEventListener('qc-game-viewport-changed',qcCancelTouchControls);
-addEventListener('resize',qcCancelTouchControls);
-window.visualViewport?.addEventListener('resize',qcCancelTouchControls);
+addEventListener('qc-game-viewport-changed',qcTouchViewportChanged);
+addEventListener('resize',qcTouchViewportChanged);
+window.visualViewport?.addEventListener('resize',qcTouchViewportChanged);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)qcCancelTouchControls()});
 
 $('sprint-btn').onclick=()=>{
@@ -15353,7 +15590,14 @@ drag($('joy'),e=>!e.target.closest('#sprint-btn'),e=>{
  let x=(e.clientX-r.left-r.width/2)/(r.width*.375),y=(e.clientY-r.top-r.height/2)/(r.height*.375);const l=Math.max(1,Math.hypot(x,y));
  joy.x=x/l;joy.y=y/l;$('knob').style.translate=`${joy.x*r.width*.29}px ${joy.y*r.height*.29}px`;
 },()=>{joy.x=joy.y=0;$('knob').style.translate=''});
-drag(canvas,e=>touch&&e.pointerType!=='mouse',(e,x,y)=>look(x,y,.006),()=>{});
+drag(canvas,e=>touch&&e.pointerType!=='mouse',(e,x,y)=>look(x,y,.006),()=>{},qcAppleTouch);
+// WKWebView may interpret the second finger as pinch/rotate even though both
+// surfaces use touch-action:none. Suppress these proprietary events in play.
+if(qcAppleTouch)for(const type of ['gesturestart','gesturechange']){
+ document.addEventListener(type,e=>{
+  if(qcLiveInput()&&(e.target===canvas||e.target===$('joy')||e.target===document||e.target===document.body)&&e.cancelable)e.preventDefault();
+ },{passive:false});
+}
 qcTouchHold($('jump'),()=>{jumping=true;haptic()},()=>{jumping=false});
 const qcChatDrop=$('drop-btn');
 bindTapHold(qcChatDrop,all=>dropHeldItem(all));
@@ -16208,10 +16452,25 @@ function qcTickSpyglass(dt){
  const f=mix(camera.fov,target,1-Math.exp(-Math.max(dt,0)*16));
  if(Math.abs(camera.fov-target)>.075){camera.fov=Math.abs(f-target)<.08?target:f;camera.updateProjectionMatrix()}
 }
+// Charge natural growth only during active play, not while changing worlds or in the background.
+const QC_GROWTH_ENTRY_GRACE=20;
+let qcGrowthWorld=null,qcGrowthGrace=QC_GROWTH_ENTRY_GRACE;
+function qcStepNaturalGrowth(dt){
+ if(qcGrowthWorld!==data){
+  qcGrowthWorld=data;qcGrowthGrace=QC_GROWTH_ENTRY_GRACE;growT=0;
+ }
+ if(!dt||document.hidden)return;
+ if(qcGrowthGrace>0){qcGrowthGrace=Math.max(0,qcGrowthGrace-dt);return}
+ dt*=gamerules.randomTickSpeed;
+ if(!dt)return;
+ growSaplings(dt);qcStepCane(dt);qc14StepBamboo(dt);qcStepKelp(dt);updateVines(dt);
+ qcStepGrass(dt);qcStepFarm(dt);qcStepSpikeGrowth(dt);qcStepWart(dt);qcStepBerryGrowth(dt);
+}
 qcPackInit();
 let prevT=0;
 renderer.setAnimationLoop(t=>{
  qcTickGameViewport(t);
+ if(qcWorldLoading){prevT=t;return}
  qcAnimateLiquids(t);qcAnimatePortals(t);
  const dt=Math.max(0,Math.min(.05,(t-prevT)/1000));prevT=t;qcBowUpdate();qc14TickPointer(dt);qcTickSpyglass(dt);
  if(dt>0)fps=Math.round(fps*.9+.1/dt);
@@ -16220,7 +16479,7 @@ renderer.setAnimationLoop(t=>{
  qcTickCaptions(inMenu);qcTickAudio(dt,inMenu);
  if(!worldLoaded||inMenu&&panoramaMenu){qcHeatVisual(true);renderPanorama(t);return}
  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('item-toast').classList.remove('show')}
-  if(playing){if(qcStepDimension(dt))return;physics(dt);if(playing)updateMobs(dt);updateDrops(dt);qcStepFishing(dt);stepWater(dt);qcStepLavaDrips(dt);qcStepKelp(dt*gamerules.randomTickSpeed);stepIceHeat(dt);stepLava(dt);stepFall(dt);updateFalling(dt);decayLeaves(dt*gamerules.randomTickSpeed);growSaplings(dt*gamerules.randomTickSpeed);qcStepCane(dt*gamerules.randomTickSpeed);qcStepSpikeGrowth(dt*gamerules.randomTickSpeed);qcStepGroundFire(dt);qc14StepBamboo(dt*gamerules.randomTickSpeed);updateVines(dt*gamerules.randomTickSpeed);qcStepGrass(dt*gamerules.randomTickSpeed);qcStepFarm(dt*gamerules.randomTickSpeed);updateFuses(dt);updateShots(dt);updateMining(dt);qcRepeatPlacement(dt);updateSurvival(dt);updateEnvironment(dt)}
+  if(playing){if(qcStepDimension(dt))return;physics(dt);if(playing)updateMobs(dt);updateDrops(dt);qcStepFishing(dt);stepWater(dt);qcStepLavaDrips(dt);stepIceHeat(dt);stepLava(dt);stepFall(dt);updateFalling(dt);decayLeaves(dt*gamerules.randomTickSpeed);qcStepGroundFire(dt);qcStepNaturalGrowth(dt);updateFuses(dt);updateShots(dt);updateMining(dt);qcRepeatPlacement(dt);updateSurvival(dt);updateEnvironment(dt)}
  if(inMenu)updateEnvironment(reducedMotion.matches?0:dt,true);
  for(const m of mobs)qcRenderMobTint(m);
  for(const b of qcBoats)qcShadeBoat(b);
