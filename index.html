@@ -267,7 +267,7 @@ input[type=range]{width:100%;touch-action:pan-x}
   <svg viewBox="0 0 32 32"><polygon points="16,2 30,9 16,16 2,9" fill="#62b044"/><polygon points="2,9 16,16 16,30 2,23" fill="#8a5f3c"/><polygon points="30,9 16,16 16,30 30,23" fill="#6b4a2b"/><polygon points="2,9 16,16 16,19 2,12" fill="#4f9436"/><polygon points="30,9 16,16 16,19 30,12" fill="#3d7d2e"/></svg>
   <h1>QUBECRAFT</h1>
  </div>
- <div class="ver">v1.4</div>
+ <div class="ver">v1.4.1</div>
  <button id="play" class="main"></button>
  <button id="save" class="hide"></button>
  <button id="pause-export" class="hide"></button>
@@ -753,6 +753,8 @@ function qcFluidContact(entity,impact=0){
 // A voice is a short bundle of original pitch sweeps: shape, start/end Hz,
 // seconds and optional delay. Noise supplies breath, bubbles and rattling.
 const QC_MOB_VOICES={
+ silverfish:[['n',2340,1520,.049],['n',2850,1160,.074,.063],['triangle',685,330,.052,.09,.32]],
+ endermite:[['triangle',388,685,.072],['sine',1180,720,.091,.059,.52],['n',1940,1130,.061,.108,.47]],
  pig:[['triangle',157,217,.17],['square',173,119,.11,.075,.32]],
  cow:[['triangle',134,81,.60],['sine',270,166,.49,.052,.30]],
  sheep:[['triangle',330,250,.23],['triangle',311,208,.20,.16]],
@@ -783,6 +785,8 @@ const QC_MOB_VOICES={
  dragon:[['sawtooth',88,48,.71,0,.46],['n',331,114,.58,.12,.82],['sine',128,53,.68,.10,.77]]
 };
 const QC_EXTRA_FOLEY_CAPTIONS={
+ silverfish:['Silverfish skitters','Шорох чешуйницы','Шурхіт лусківниці','Corretea el pececillo de plata'],
+ endermite:['Endermite chirps','Писк эндермита','Писк ендерміта','Chirría el endermite'],
  'fire-crackle':['Fire crackles','Потрескивает огонь','Потріскує вогонь','Crepita el fuego'],
  'fire-soul':['Soul fire crackles','Потрескивает огонь душ','Потріскує вогонь душ','Crepita el fuego de almas'],
  fish:['Fish splashes','Рыба плещется','Риба хлюпає','Chapotea un pez'],
@@ -1782,6 +1786,13 @@ const QC_DIM_ITEMS=[
  [306,'⛏️','Diamond Pickaxe','Алмазная кирка','Діамантове кайло','Pico de diamante'],
 ];
 const QC_BOAT=1650;
+const QC_WET_SPONGE=9050,QC_POPPED_CHORUS=9051,QC_END_ROD=9052,QC_CHEESE=9058,QC_CHEESE_BLOCK=9059;
+const qcEndRod=id=>id>=QC_END_ROD&&id<QC_END_ROD+6;
+const QC_ROD_NORMALS=[[0,1,0],[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]];
+const qcEndRodBlock=(p,anchor)=>{
+ const dir=QC_ROD_NORMALS.findIndex(n=>n.every((v,i)=>p[i]-anchor[i]===v));
+ return QC_END_ROD+Math.max(0,dir);
+};
  const qcNameItem=(id,names)=>['en','ru','uk','es'].forEach((l,i)=>{if(I18N[l])I18N[l].items[id]=names[i]});
 const I_MAGMA_CREAM=1150, QC_WART=1151,QC_WART_RIPE=1152,QC_BREWER=1153,
  QC_BOTTLE=1154,QC_WATER_FLASK=1155,QC_PEARL_FLASK=1156,QC_DRAGON_FLASK=1157,
@@ -2178,6 +2189,35 @@ for(const [i,[log,planks,colors]] of QC_DIM_WOOD_ENDS.entries())for(const [part,
  qcPaintDimWoodEnd(tile,colors,part===1);
 }
 tex.needsUpdate=true;
+const QC_END_LOG=8850,QC_END_PLANKS=8851,QC_END_SLAB=8852,QC_END_STAIRS=8854,QC_END_FENCE=8862,QC_END_GATE=8863,QC_END_BOAT=8867,QC_END_HATCH=8868,QC_END_DOOR=8884,QC_END_SIGN=8900;
+const QC_END_WOOD_SIDE=410,QC_END_WOOD_HEART=411,QC_END_WOOD_PLANK=412,QC_END_WOOD_HATCH=413,QC_END_WOOD_DOOR=414;
+const QC_END_WOOD_COLORS=['#352947','#513c69','#654c80','#8968a5','#bd98d2','#e5c7f0'];
+const QC_END_WOOD_NAMES=[
+ ['Purple End Log','Фиолетовое бревно Края','Фіолетова колода Енду','Tronco morado del End'],
+ ['End Planks','Доски Края','Дошки Енду','Tablones del End'],
+ ['End Slab','Плита Края','Плита Енду','Losa del End'],
+ ['End Stairs','Ступеньки Края','Сходи Енду','Escaleras del End'],
+ ['End Fence','Забор Края','Паркан Енду','Valla del End'],
+ ['End Fence Gate','Калитка Края','Хвіртка Енду','Puerta de valla del End'],
+ ['End Boat','Лодка Края','Човен Енду','Bote del End'],
+ ['End Trapdoor','Люк Края','Люк Енду','Trampilla del End'],
+ ['End Door','Дверь Края','Двері Енду','Puerta del End'],
+ ['End Sign','Табличка Края','Табличка Енду','Cartel del End']
+];
+T[QC_END_LOG]=[QC_END_WOOD_HEART,QC_END_WOOD_SIDE,QC_END_WOOD_HEART];T[QC_END_PLANKS]=Array(3).fill(QC_END_WOOD_PLANK);
+qcNameItem(QC_END_LOG,QC_END_WOOD_NAMES[0]);qcNameItem(QC_END_PLANKS,QC_END_WOOD_NAMES[1]);
+COL[QC_END_WOOD_SIDE]='#63487e';COL[QC_END_WOOD_HEART]=QC_END_WOOD_COLORS[2];COL[QC_END_WOOD_PLANK]='#a67eb6';
+for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+ const bend=Math.floor(Math.sin(y*.50+x*.67)*1.7),groove=(x+bend+18)%6,grain=(x*19+y*13+x*y)%23;
+ cx.fillStyle=groove===0?'#382b4b':groove===1?'#51385f':grain===4?'#9a72ad':groove===2?'#755487':'#63487e';
+ cx.fillRect(QC_END_WOOD_SIDE*16+x,y,1,1);
+ const stagger=(x+8*((y>>2)%2))%16;
+ cx.fillStyle=y%4===0?'#76558b':stagger===0?'#866296':y%4===1?'#c79ace':grain<3?'#986ea7':'#ad82ba';
+ cx.fillRect(QC_END_WOOD_PLANK*16+x,y,1,1);
+}
+qcPaintDimWoodEnd(QC_END_WOOD_HEART,QC_END_WOOD_COLORS,false);
+tex.needsUpdate=true;
+
 function qcAnimateDimWoodEnds(phase){
  for(let i=0;i<2;i++)for(let part=0;part<2;part++){
   const tile=QC_WOOD_END_TILE+i*2+part;
@@ -2186,6 +2226,7 @@ function qcAnimateDimWoodEnds(phase){
 }
 // Oak keeps the original boat ID so old saves and dropped items remain compatible.
 const QC_BOAT_TYPES=new Map([
+ [QC_END_BOAT,[QC_END_PLANKS,[0x73528a,0xae80be,0xc093cc,0x614672,0xb186c5],...QC_END_WOOD_NAMES[6]]],
  [QC_BOAT,[4,[0xa46939,0xc28b53,0xce9a62,0x80512b,0xca9257],'Oak Boat','Дубовая лодка','Дубовий човен','Bote de roble']],
  [1660,[20,[0xb79461,0xd4b982,0xe5c994,0x8d704f,0xcfb180],'Birch Boat','Берёзовая лодка','Березовий човен','Bote de abedul']],
  [1661,[22,[0x5c3c27,0x845c3e,0x977055,0x423020,0x896447],'Spruce Boat','Еловая лодка','Ялиновий човен','Bote de abeto']],
@@ -2698,6 +2739,7 @@ function qcMiningProfile(id){
  const slab=SLAB_VARIANTS.get(id)||qcStairs.get(id)||qcWalls.get(id);
  if(slab)id=slab.block;
  if(id===39)return ['hoe',.85,0];
+ if(id===36||id===QC_WET_SPONGE)return ['hoe',.8,0];
  if(id===QC_MELON||id===QC_PUMPKIN||qcFruitFacings.has(id))return ['axe',1.15,0];
  if(id>=5522&&id<=5525||id===QC_DRIED_KELP_BLOCK)return ['axe',1.35,0];
  if(id===QC_PEARL_ORE)return ['pick',7,4];
@@ -3657,12 +3699,13 @@ const QC_SIGN_WOODS=[
  [101,'Jungle Sign','Тропическая табличка','Тропічна табличка','Cartel de jungla'],
  [251,'Crimson Sign','Багровая табличка','Багряна табличка','Cartel carmesí'],
  [252,'Warped Sign','Искажённая табличка','Химерна табличка','Cartel distorsionado'],
- [253,'Sift Sign','Табличка Сифта','Табличка Сифту','Cartel de Sift']
+ [253,'Sift Sign','Табличка Сифта','Табличка Сифту','Cartel de Sift'],
+ [QC_END_PLANKS,...QC_END_WOOD_NAMES[9]]
 ];
 const QC_SIGN_IDS=[],QC_SIGN_FORMS=new Map();
 const QC_SIGN_DIRS=[[0,1],[1,0],[0,-1],[-1,0]];
 for(const [species,[wood,...name]] of QC_SIGN_WOODS.entries()){
- const base=1700+species*8;QC_SIGN_IDS.push(base);
+ const base=wood===QC_END_PLANKS?QC_END_SIGN:1700+species*8;QC_SIGN_IDS.push(base);
  for(let i=0;i<8;i++){
   const id=base+i,dir=i%4,wall=i>=4,[dx,dz]=QC_SIGN_DIRS[dir],offset=wall*4;
   const board=dx?[7-dx*offset,wall?5:7,1,9-dx*offset,wall?14:16,15]:[1,wall?5:7,7-dz*offset,15,wall?14:16,9-dz*offset];
@@ -3871,6 +3914,11 @@ for(const [i,[wood,...name]] of QC_HATCH_WOODS.entries()){
  qcPanelRegister(id,name,tile);QC_HATCH_ITEMS.push(id);QC_PANEL_RECIPES.push({out:id,n:2,req:[[wood,6]]});
  qcPanelPaintTile(tile,T[wood][1]);
 }
+for(const [id,tile,isDoor] of [[QC_END_HATCH,QC_END_WOOD_HATCH,false],[QC_END_DOOR,QC_END_WOOD_DOOR,true]]){
+ qcPanelRegister(id,QC_END_WOOD_NAMES[isDoor?8:7],tile,-1,isDoor);
+ qcPanelPaintTile(tile,QC_END_WOOD_PLANK,isDoor);
+ if(!isDoor)QC_HATCH_ITEMS.push(id);QC_PANEL_RECIPES.push({out:id,n:isDoor?3:2,req:[[QC_END_PLANKS,6]]});
+}
 for(const [door,base] of [[false,QC_COPPER_HATCH_BASE],[true,QC_COPPER_DOOR_BASE]]){
  const tile=QC_PANEL_TILE+(door?8:7);qcPanelPaintTile(tile,T[470][1],door);
  const nouns=door?['Door','дверь','двері','Puerta']:['Trapdoor','люк','люк','Trampilla'];
@@ -3900,7 +3948,7 @@ function qcPanelChange(pos,form,to){
  if(form.door){
   const mateY=y+(form.upper?-1:1),mate=QC_PANEL_FORMS.get(get(x,mateY,z));
   if(mate?.door&&mate.upper!==form.upper&&mate.base===form.base&&mate.dir===form.dir&&mate.open===form.open)
-   setBlock(x,mateY,z,to^(4),true);
+   setBlock(x,mateY,z,form.base+((to-form.base)^4),true);
  }
  setBlock(x,y,z,to,true);
 }
@@ -3953,8 +4001,8 @@ function qcPanelPaintIcon(c,id){
 }
 
  const validItem=id=>(!qcCakeBlock(id)||id===QC_CAKE)&&(!qcCompostBlock(id)||id===QC_COMPOSTER)&&id!==QC_SUNFLOWER_TOP&&id!==QC_TALL_GRASS_TOP&&!qcIsFire(id)&&Number.isInteger(id)&&id>0&&id!==LAVA_FLOW&&(Object.hasOwn(T,id)||Object.hasOwn(ITEM_EMOJI,id)||QC_STAINED_DYES.has(id));
-const placeable=id=>(!qcCakeBlock(id)||id===QC_CAKE)&&(!QC_BAMBOO_GATE_FORMS.has(id)||id===QC_BAMBOO_GATE)&&(!qcCompostBlock(id)||id===QC_COMPOSTER)&&id!==QC_SUNFLOWER_TOP&&id!==QC_TALL_GRASS_TOP&&(!qcFruitFacings.has(id)||qcFruitFacings.get(id).base===id)&&(!QC_PANEL_FORMS.has(id)||QC_PANEL_FORMS.get(id).base===id)&&(!QC_SIGN_FORMS.has(id)||QC_SIGN_FORMS.get(id).base===id)&&!qcCrop(id)&&id!==QC_FARM_RECOVERY&&!qcIsFire(id)&&id!==QC_UNRIPE_BUSH&&id!==QC_BARE_VINE&&Object.hasOwn(T,id)&&id!==LAVA_FLOW&&!SLAB_VARIANTS.get(id)?.top&&(!qcStairs.has(id)||qcStairs.get(id).stairs===id)&&id!==116&&!OPEN_DOOR.has(id)&&!OPEN_GATE.has(id);
-const canonical=id=>qcCakeBlock(id)?QC_CAKE:QC_BAMBOO_GATE_FORMS.has(id)?QC_BAMBOO_GATE:qcCompostBlock(id)?QC_COMPOSTER:id===QC_SUNFLOWER_TOP?QC_SUNFLOWER:id===QC_TALL_GRASS_TOP?QC_TALL_GRASS:QC_PANEL_FORMS.has(id)?QC_PANEL_FORMS.get(id).base:QC_SIGN_FORMS.has(id)?QC_SIGN_FORMS.get(id).base:qcFruitFacings.has(id)?qcFruitFacings.get(id).base:qcCrop(id)?qcCropInfo(id).family[0]:id===QC_FARM_RECOVERY?2:id===QC_WART_RIPE?QC_WART:QC_SPIKES.get(id)?.[0]||qcStairs.get(id)?.stairs||qcBerryRipe(id)||(id===223?222:id===225?224:isSnowLayer(id)?83:SLAB_VARIANTS.has(id)?SLAB_VARIANTS.get(id).lower:id===116?48:([...DOOR_OPEN,...GATE].find(([,open])=>open===id)?.[0]??id));
+const placeable=id=>(!qcEndRod(id)||id===QC_END_ROD)&&(!qcCakeBlock(id)||id===QC_CAKE)&&(!QC_BAMBOO_GATE_FORMS.has(id)||id===QC_BAMBOO_GATE_FORMS.get(id).base)&&(!qcCompostBlock(id)||id===QC_COMPOSTER)&&id!==QC_SUNFLOWER_TOP&&id!==QC_TALL_GRASS_TOP&&(!qcFruitFacings.has(id)||qcFruitFacings.get(id).base===id)&&(!QC_PANEL_FORMS.has(id)||QC_PANEL_FORMS.get(id).base===id)&&(!QC_SIGN_FORMS.has(id)||QC_SIGN_FORMS.get(id).base===id)&&!qcCrop(id)&&id!==QC_FARM_RECOVERY&&!qcIsFire(id)&&id!==QC_UNRIPE_BUSH&&id!==QC_BARE_VINE&&Object.hasOwn(T,id)&&id!==LAVA_FLOW&&!SLAB_VARIANTS.get(id)?.top&&(!qcStairs.has(id)||qcStairs.get(id).stairs===id)&&id!==116&&!OPEN_DOOR.has(id)&&!OPEN_GATE.has(id);
+const canonical=id=>qcEndRod(id)?QC_END_ROD:qcCakeBlock(id)?QC_CAKE:QC_BAMBOO_GATE_FORMS.has(id)?QC_BAMBOO_GATE_FORMS.get(id).base:qcCompostBlock(id)?QC_COMPOSTER:id===QC_SUNFLOWER_TOP?QC_SUNFLOWER:id===QC_TALL_GRASS_TOP?QC_TALL_GRASS:QC_PANEL_FORMS.has(id)?QC_PANEL_FORMS.get(id).base:QC_SIGN_FORMS.has(id)?QC_SIGN_FORMS.get(id).base:qcFruitFacings.has(id)?qcFruitFacings.get(id).base:qcCrop(id)?qcCropInfo(id).family[0]:id===QC_FARM_RECOVERY?2:id===QC_WART_RIPE?QC_WART:QC_SPIKES.get(id)?.[0]||qcStairs.get(id)?.stairs||qcBerryRipe(id)||(id===223?222:id===225?224:isSnowLayer(id)?83:SLAB_VARIANTS.has(id)?SLAB_VARIANTS.get(id).lower:id===116?48:([...DOOR_OPEN,...GATE].find(([,open])=>open===id)?.[0]??id));
 
 // Creative light occupies an overlay, never replacing a voxel or its fluid state.
 const QC_LIGHT_BASE=8440,QC_BARRIER=8456;
@@ -4085,6 +4133,7 @@ function qcSpecialInteract(put,held){
 
 const soft=id=>!id||id===QC_POWDER_SNOW||id===QC_REDSTONE_TORCH||id===QC_STRING||id===9||id===210||QC_CARPETS.has(id)||QC_PORTAL_BLOCKS.has(id)||PLANT.has(id)||qcIsTorch(id)||QC_LANTERNS.has(id)||id===81||isSnowLayer(id)||isLava(id);
 function boxes(x,y,z,id){
+ if(id===208)return qcChorusBoxes(x,y,z);
  if(qcCakeBlock(id))return [[1+(id-QC_CAKE)*2,0,1,15,7,15]];
  if(id===QC_CAULDRON)return qcCauldronBoxes;
  if(qcCompostBlock(id))return qcCompostModels[id-QC_COMPOSTER];
@@ -4670,7 +4719,7 @@ const QC_DIMENSIONS=['overworld','nether','end','sift'];
 let qcDimName='overworld',qcVisits={},qcProgress={},qcPortalDelay=0,qcPortalMustLeave=false,qcPuzzle={step:0,until:0},qcHealT=0;
 // Save the terrain choice per dimension so a visit never reshapes existing builds.
 let qcFlatTerrain=false;
-let qcNetherLayout=1;
+let qcNetherLayout=1,qcEndLayout=1;
 const qcDimension=()=>qcDimName;
 const qcStructuresEnabled=()=>worldConfig.structures!==false;
 function qcStructuresOffMessage(){
@@ -4859,7 +4908,7 @@ function qcGuideEye(){
 
 function qcDimensionBiome(x,z){
  if(qcDimName==='overworld')return getBiome(x,z);
- if(qcDimName==='end')return 'End Barrens';
+ if(qcDimName==='end')return qcEndBiomeAt(x,z);
  if(qcDimName==='sift'){
   return ['Pearl Shoals','Crimson Isles','Turquoise Groves'][(Math.floor((x+Math.sin(z/12)*6)/(N/3))+3)%3];
  }
@@ -5177,6 +5226,7 @@ function qcPlaceChorusPatches(patches){
  }
 }
 function* qcGenerateEnd(){
+ if(qcEndLayout>=2){yield* qcGenerateNewEnd();return}
  const c=N/2,qcEndChorus=[];
  for(let x=0;x<N;x++)for(let z=0;z<N;z++){
   if(z===0&&x%8==0)yield;
@@ -5349,6 +5399,22 @@ function* qcGenerateDimension(){
  else if(qcDimName==='end')yield* qcGenerateEnd();
  else yield* qcGenerateSift();
 }
+function qcEndVaultSilverfish(x,y,z){
+ // This free square is off the frame, clear of the vault fixtures, and
+ // outside the four-block torch suppression radius of the corner lighting.
+ const p=[x,y,z+4];
+ if(!inside(...p)||qcGateBlockEdited(...p)||qcGateBlockEdited(x,y-1,z+4)||
+    get(...p)!==0||!qcSolid(get(x,y-1,z+4)))return;
+ qcBuild(...p,452);
+ qcGeneratedSpawner('silverfish',...p);
+}
+function qcPearlArrivalMite(){
+ if(Math.random()>=.05||mobs.filter(m=>m.qcType==='endermite'&&!m.dead&&Math.hypot(m.x-P.x,m.y-P.y,m.z-P.z)<12).length>=4)return;
+ if(qcAddMob('endermite',[P.x,P.y,P.z])){
+  dirty=true;spawnParticles(P.x-.5,P.y+.14,P.z-.5,'#a264b0',6);
+ }
+}
+
 function qcBuildGateVault(kind){
  const [x,y,z]=qcGateSite(kind),wall=kind==='end'?23:247;
  if(qcGateLayouts[kind]?.drySite&&qcWetBox(x,y,z,8,7,-2,6)){
@@ -5368,6 +5434,7 @@ function qcBuildGateVault(kind){
  for(const a of [-5,5])for(const b of [-4,4])qcBuild(x+a,y,z+b,kind==='end'?35:224);
  if(kind==='end'){
   if(typeof qcGeneratedChest==='function'&&!qcGateBlockEdited(x+5,y,z+3))qcGeneratedChest('stronghold',x+5,y,z+3);
+  qcEndVaultSilverfish(x,y,z);
   for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
    const edge=Math.abs(a)===2||Math.abs(b)===2,corner=Math.abs(a)===2&&Math.abs(b)===2;
    qcBuild(x+a,y-1,z+b,197);
@@ -5463,6 +5530,7 @@ function qcOnNote(p,pitch){
 function qcRestoreDimension(s){
  qcDimName=QC_DIMENSIONS.includes(s?.dimension)?s.dimension:'overworld';
  qcNetherLayout=qcDimName==='nether'&&s?.qcNetherLayout===2?2:1;
+ qcEndLayout=qcDimName==='end'&&s?.qcEndLayout===2?2:1;
  qcGateLayouts={};for(const k of ['end','sift']){const l=s?.qcGateLayouts?.[k];if(l&&typeof l==='object')qcGateLayouts[k]=l}
  qcLastEye=-Infinity;
  qcVisits={};if(s?.dimensions&&typeof s.dimensions==='object')for(const d of QC_DIMENSIONS){
@@ -5477,7 +5545,7 @@ function qcRestoreDimension(s){
   if(Array.isArray(rows))qcPortalMobQueue[d]=rows.filter(e=>e&&typeof e==='object').slice(0,48);
  }
 }
-function qcDimensionSave(){return{dimension:qcDimName,qcDepthVersion:1,qcFlatTerrain,qcNetherLayout:qcDimName==='nether'?qcNetherLayout:undefined,dimensions:qcVisits,qcPortalMobQueue,dimensionProgress:qcProgress,qcGateLayouts,qcSiftLayout:qcDimName==="sift"?QC_SIFT_LAYOUT:undefined}}
+function qcDimensionSave(){return{dimension:qcDimName,qcDepthVersion:1,qcFlatTerrain,qcNetherLayout:qcDimName==='nether'?qcNetherLayout:undefined,qcEndLayout:qcDimName==='end'?qcEndLayout:undefined,dimensions:qcVisits,qcPortalMobQueue,dimensionProgress:qcProgress,qcGateLayouts,qcSiftLayout:qcDimName==="sift"?QC_SIFT_LAYOUT:undefined}}
 async function qcTravel(to,respawning=false,options={}){
  if(qcWorldLoading)return false;
  let result=false;
@@ -5503,7 +5571,7 @@ async function qcTravelWorld(to,respawning=false,options={}){
  delete visits[to];
  const spawn=to==='overworld'||to==='nether'?null:qcDimensionSpawn(to);
  const next={
-  ...landing,v:current.v,seed,generatorVersion,dimension:to,qcNetherLayout:to==='nether'?(landing?landing.qcNetherLayout:2):undefined,qcFlatTerrain:landing?landing.qcFlatTerrain===true:worldConfig.type==='flat',dimensions:visits,qcPortalMobQueue,dimensionProgress:qcProgress,
+  ...landing,v:current.v,seed,generatorVersion,dimension:to,qcNetherLayout:to==='nether'?(landing?landing.qcNetherLayout:2):undefined,qcEndLayout:to==='end'?(landing?landing.qcEndLayout===2?2:1:2):undefined,qcFlatTerrain:landing?landing.qcFlatTerrain===true:worldConfig.type==='flat',dimensions:visits,qcPortalMobQueue,dimensionProgress:qcProgress,
   worldConfig:current.worldConfig,qcGateLayouts:current.qcGateLayouts,qcDeepSurfaceClassic:current.qcDeepSurfaceClassic,edits:landing?.edits||{},p:respawning?null:target?[...target,P.yaw,P.pitch]:to==='nether'?null:landing?.p||spawn,sp:landing?.sp||spawn,
   inv:current.inv,ar:current.ar,hotbar:current.hotbar,invStacks:current.invStacks,hotStacks:current.hotStacks,activeSlot:current.activeSlot,mode:current.mode,hardcore:current.hardcore,hardcoreDead:current.hardcoreDead,
   hp:respawning?20:current.hp,hg:respawning?20:current.hg,gamerules:current.gamerules,xp:current.xp,experience:current.experience,qcXp:current.qcXp,qcBossFlags:current.qcBossFlags,qcTags:current.qcTags,
@@ -5728,7 +5796,7 @@ function qcDimensionWaterTint(x,z){
  const a=.5+.5*Math.sin(x*.20+z*.1), b=.5+.5*Math.cos(z*.18-x*.06);
  return [.30+.52*a,.47+.42*b,.85+.15*(1-a)];
 }
-const QC_DIM_SKY={nether:{'Nether Wastes':'#782730','Soul Sand Valley':'#4c4657','Basalt Deltas':'#41404b','Crimson Forest':'#742026','Warped Forest':'#1b6471'},end:{'End Barrens':'#3f2267'},sift:{'Pearl Shoals':'#9f8acf','Crimson Isles':'#a75476','Turquoise Groves':'#517c9b'}};
+const QC_DIM_SKY={nether:{'Nether Wastes':'#782730','Soul Sand Valley':'#4c4657','Basalt Deltas':'#41404b','Crimson Forest':'#742026','Warped Forest':'#1b6471'},end:{'End Barrens':'#3f2267','Violet Groves':'#4b285e'},sift:{'Pearl Shoals':'#9f8acf','Crimson Isles':'#a75476','Turquoise Groves':'#517c9b'}};
 function qcDimensionFrame(dt,preview){
  if(qcDimName==='overworld'){sun.visible=moon.visible=true;for(const c of clouds)c.visible=true;return false}
  const k=weatherVisualReady?1-Math.exp(-dt*2.2):1;weatherVisualReady=true;
@@ -6099,7 +6167,7 @@ function stepFurnaces(dt){
  }
 }
 const qcNetherLights=new Map();
-const qcNetherLight=id=>qcIceCrystal(id)||id===QC_BERRY_VINE||id===QC_MAGMA_BLOCK||qcIsFire(id)||id===467||id===468||qcFruitFacings.get(id)?.base===QC_JACK_O_LANTERN;
+const qcNetherLight=id=>qcEndRod(id)||qcIceCrystal(id)||id===QC_BERRY_VINE||id===QC_MAGMA_BLOCK||qcIsFire(id)||id===467||id===468||qcFruitFacings.get(id)?.base===QC_JACK_O_LANTERN;
 function qcSetNetherLight(x,y,z,id){
  const k=(x/C|0)+(z/C|0)*CHUNKS,n=idx(x,y,z),a=qcNetherLights.get(k);
  if(qcNetherLight(id)){if(a)a.add(n);else qcNetherLights.set(k,new Set([n]))}
@@ -6405,7 +6473,7 @@ function qcBuildMesh(cxi,czi,targetScene,targetChunks,targetMats){
    }
    continue;
   }
-  if(PLANT.has(id)){
+  if(PLANT.has(id)&&id!==208){
    const sh=qcIsFire(id)?1:getLight(x,y,z),g=geo[torchLit?2:0];
    for(const [a,b] of [[0,1],[1,0]]){
     quad(g,[[x,y,z+a,0,0],[x+1,y,z+b,1,0],[x,y+1,z+a,0,1],[x+1,y+1,z+b,1,1]],qcIsBerryVine(id)?T[103][1]:T[id][1],sh,true);
@@ -6417,7 +6485,7 @@ function qcBuildMesh(cxi,czi,targetScene,targetChunks,targetMats){
    continue;
   }
   const swampOak=id===10&&qcDimension()==='overworld'&&getBiome(x,z)==='Swamp';
-  const shaped=SHAPED.has(id)||isLava(id);
+  const shaped=SHAPED.has(id)||isLava(id)||id===208;
   const water=qcFlowableWater(id),fluidTint=id===9&&qcSulfurWater(x,y,z,id)?qcSulfurRgb:null;
   const joined=qcJoinedChestId(id)?qcChestJoin(x,y,z,id):null;
   const litOre=qcDeepRedOre(id)&&qc14OreGlow.has(idx(x,y,z));
@@ -6435,7 +6503,7 @@ function qcBuildMesh(cxi,czi,targetScene,targetChunks,targetMats){
    if(shore?waterHeight(ax,ay,az)>=waterHeight(x,y,z):qcOccludesVoxelFace(id,o,shaped))continue;
    if((id===9||id===210)&&o===56)continue;
    const crystal=qcIceCrystal(id);
-   const sh=id===QC_MAGMA_BLOCK?(.69+.12*l):litOre?(.64+.32*l):id===QC_REDSTONE_TORCH&&bx[6]===QF_TIP?.86+.14*l:crystal?.90+.10*l:isLava(id)?(.88+.12*l):QC_PORTAL_BLOCKS.has(id)?1:l*(shaped?getLight(x,y,z):getLight(ax,ay,az)),g=geo[crystal||id===QC_MAGMA_BLOCK||isLava(id)||litOre?2:(id===9||id===210)?1:id==56?3:torchLit?2:0];
+   const sh=qcEndRod(id)?.90+.1*l:id===QC_MAGMA_BLOCK?(.69+.12*l):litOre?(.64+.32*l):id===QC_REDSTONE_TORCH&&bx[6]===QF_TIP?.86+.14*l:crystal?.90+.10*l:isLava(id)?(.88+.12*l):QC_PORTAL_BLOCKS.has(id)?1:l*(shaped?getLight(x,y,z):getLight(ax,ay,az)),g=geo[crystal||qcEndRod(id)||id===QC_MAGMA_BLOCK||isLava(id)||litOre?2:(id===9||id===210)?1:id==56?3:torchLit?2:0];
    const pts=cs.map(q=>{const [a,b,c]=q,px=bx[a?3:0]/16,py=water?(b?waterHeight(x,y,z):shore?waterHeight(ax,ay,az):0)/16:bx[b?4:1]/16,pz=bx[c?5:2]/16;
     return[x+px,y+py,z+pz,qcIsTorch(id)?(.42+.16*+q[3]):shaped?(n[0]?pz:px):+q[3],qcIsTorch(id)?(n[1]>0?.92:n[1]<0?.05:+q[4]):shaped?(n[1]?pz:py):+q[4]]});
    const tile=bx[6]??(litOre&&!qcPackTiles.has(id===7906?334:QF_ORE)?(id===7906?QC_DEEP_LIT_REDSTONE:QC14_LIT_ORE_TILE):faceTile(id,x,y,z,n));
@@ -6734,11 +6802,11 @@ const qcFlammableLogs=new Set([8,19,21,100,243]);
 const qcFlammablePlanks=new Set([4,20,22,101,253,7600,7601]);
 const qcFlammablePlants=new Set([43,44,45,75,76,77,91,102,103,117,158,237,242,255,455,456,457]);
 function qcFireFuel(id){
- if(qcFlammableLogs.has(id))return 11;
+ if(qcFlammableLogs.has(id)||qcWood14FireLogs.has(id)||id===QC_END_LOG)return 11;
  if(isLeaf(id)||id===244)return 4.5;
  if(qcHugeMushroomMaterial.has(id))return id===QC_HUGE_MUSHROOM_STEM?6:4;
  const material=(qcStairs.get(id)||SLAB_VARIANTS.get(id)||qcWalls.get(id))?.block??id;
- if(qcFlammablePlanks.has(material)||[54,71,112,114,7612].includes(id)||QC_BAMBOO_GATE_FORMS.has(id))return 7.5;
+ if(qcFlammablePlanks.has(material)||material===QC_END_PLANKS||[54,71,112,114,7612,QC_END_FENCE].includes(id)||[QC_END_HATCH,QC_END_DOOR].includes(QC_PANEL_FORMS.get(id)?.base)||QC_BAMBOO_GATE_FORMS.has(id))return 7.5;
  if(material===39)return 5;
  if(qcFlammablePlants.has(id)||qcSaplingWood.has(id)||qcCrop(id)||qcReplaceableGrass(id)||
     qcWashableFlowers.has(id)||qcIsBerryVine(id)||qcAzaleaPlants.has(id)||id===QC_SIFT_GRASS_SPROUT||
@@ -6931,6 +6999,7 @@ function qcBlastDropBlock(id,x,y,z,add){
  else if(id===467||qcDeepRedOre(id))count=2+Math.floor(Math.random()*3);
  else if(id===QC_BOOKSHELF)count=3;
  else if(id===QC_MELON)count=3+Math.floor(Math.random()*5);
+ else if(id===QC_CHORUS_FLOWER)count=qcChorusfruitCount();
  add(drop,count,x,y,z);
 }
 function qcGameBlast(x,y,z,cause,owner=null,mobTriggered=false){
@@ -6992,6 +7061,7 @@ function growSaplings(dt,only){
    }
    continue;
   }
+  if(id===QC_END_SAPLING){if(only!==undefined)return qcGrowEndTree(x,y,z);if(Math.random()<1/100)qcGrowEndTree(x,y,z);continue}
   if(!qcSaplingWood.has(id)||only===undefined&&Math.random()>1/30)continue;
   const wood=qcSaplingWood.get(id),spruce=wood===21,sl=qcCaveRandom(x,y,z),length=spruce?5+Math.floor(sl*3):wood===243?4+Math.floor(sl*2):4;
   const soils=wood===243?qcSiftSaplingSoils:[1,2,55,106,229,235,QC_ROOTED_DIRT,QC_COARSE_DIRT];
@@ -7029,7 +7099,7 @@ function decayLeaves(dt){
   const expected=qcLeafSpecies.get(leaf)?.[1];let linked=false;
   for(let a=-3;a<=3&&!linked;a++)for(let b=-4;b<=3&&!linked;b++)for(let c=-3;c<=3;c++){
    const v=get(x+a,y+b,z+c);
-   if(expected?v===expected:qcLeafTreeTrunks.has(v)){linked=true;break}
+   if(expected?v===expected||expected===QC_END_TREE_TRUNK&&[8931,8932,8933].includes(v):qcLeafTreeTrunks.has(v)){linked=true;break}
   }
   if(linked)continue;
   setBlock(x,y,z,0);qcDropOrdinaryLeafLoot(x,y,z,leaf,false,true);
@@ -7948,7 +8018,10 @@ ITEM_EMOJI[QC_INK_SAC]='◆';ITEM_EMOJI[QC_GLOW_INK_SAC]='◆';
 for(const [l,names] of Object.entries({en:['Ink Sac','Glow Ink Sac'],ru:['Чернильный мешок','Светящийся чернильный мешок'],uk:['Чорнильний мішок','Сяйний чорнильний мішок'],es:['Saco de tinta','Saco de tinta brillante']})){
  I18N[l].items[QC_INK_SAC]=names[0];I18N[l].items[QC_GLOW_INK_SAC]=names[1];
 }
+const QC_SILVERFISH_EGG=9080,QC_ENDERMITE_EGG=9081;
 const QC_TYPES={
+ silverfish:{en:'Silverfish',ru:'Чешуйница',uk:'Лусківниця',es:'Pececillo de plata',c:0x8b929a,hp:9,drop:0,xp:3,h:.37,r:.22,s:3.15,hit:2,hostile:true},
+ endermite:{en:'Endermite',ru:'Эндермит',uk:'Ендерміт',es:'Endermite',c:0x65446e,hp:8,drop:0,xp:3,h:.33,r:.21,s:2.83,hit:2,hostile:true},
  glow_squid:{en:'Glow Squid',ru:'Светящийся спрут',uk:'Сяйний спрут',es:'Calamar brillante',c:0x205265,hp:9,drop:QC_GLOW_INK_SAC,xp:2,h:1.06,r:.34,s:1.15,hit:0},
  squid:{en:'Squid',ru:'Спрут',uk:'Спрут',es:'Calamar',c:0x35486c,hp:9,drop:QC_INK_SAC,xp:2,h:1.06,r:.34,s:1.2,hit:0},
  goat:{en:'Goat',ru:'Горный козёл',uk:'Гірський козел',es:'Cabra montés',c:0xe5dacf,hp:10,drop:0,xp:3,h:1.28,r:.43,s:2.75,hit:4},
@@ -7973,7 +8046,7 @@ const QC_TYPES={
  blab:{en:'Blab',ru:'Блаб',uk:'Блаб',es:'Blab',c:0x30a8ef,hp:14,drop:0,xp:2,h:.84,r:.45,s:1.9,hit:0}
 };
 for(const [i,[type,v]] of Object.entries(QC_TYPES).entries()){
- const id=type==='glow_squid'?QC_GLOW_SQUID_EGG:type==='squid'?QC_SQUID_EGG:type==='goat'?6202:type==='bee'?574:type==='slime'?575:type==='magma_cube'?QC_MAGMA_EGG:type==='bat'?QC_BAT_EGG:type==='ghast'?491:type==='hoglin'?492:type==='zoglin'?493:type==='singer'?494:type==='axolotl'?495:type==='rabbit'?339:type==='fox'?343:330+['enderman','blaze','piglin','zombified_piglin','warden','wither','dragon','blab'].indexOf(type);EGGS.set(id,[type,v.en,v.ru,v.uk,v.c,type==='blab'?0xa9f3ff:0x302844,v.drop]);EGG_ID.set(type,id);ITEM_EMOJI[id]='🥚';
+ const id=type==='silverfish'?QC_SILVERFISH_EGG:type==='endermite'?QC_ENDERMITE_EGG:type==='glow_squid'?QC_GLOW_SQUID_EGG:type==='squid'?QC_SQUID_EGG:type==='goat'?6202:type==='bee'?574:type==='slime'?575:type==='magma_cube'?QC_MAGMA_EGG:type==='bat'?QC_BAT_EGG:type==='ghast'?491:type==='hoglin'?492:type==='zoglin'?493:type==='singer'?494:type==='axolotl'?495:type==='rabbit'?339:type==='fox'?343:330+['enderman','blaze','piglin','zombified_piglin','warden','wither','dragon','blab'].indexOf(type);EGGS.set(id,[type,v.en,v.ru,v.uk,v.c,type==='silverfish'?0xd6dce1:type==='endermite'?0xb47ac9:type==='blab'?0xa9f3ff:0x302844,v.drop]);EGG_ID.set(type,id);ITEM_EMOJI[id]='🥚';
  for(const l of ['en','ru','uk','es'])if(I18N[l])I18N[l].items[id]=({en:v.en+' Spawn Egg',ru:'Яйцо призыва: '+v.ru,uk:'Яйце виклику: '+v.uk,es:'Huevo generador: '+v.es})[l];
 }
 const QC_DESERT_ZOMBIE_EGG=6200,QC_DESERT_SKELETON_EGG=6201,QC_GOAT_EGG=6202;
@@ -8060,6 +8133,8 @@ function qcBurningMob(m,dt){
  }
 }
 function qcMobLoot(m,rand=Math.random){
+ if(m.qcType==='silverfish'){const r=rand();return r<.20?[]:[[31,r>=.95?2:1]];}
+ if(m.qcType==='endermite')return rand()<.25?[[QC_CHORUS_FRUIT,1]]:[];
  if(qcIsSquid(m.qcType))return [[QC_TYPES[m.qcType].drop,1+Math.floor(rand()*3)]];
  if(m.qcType==='slime')return [[571,1+(rand()<.55?1:0)]];
  const burned=m.qcBurn>0||m.sunExposure>0||m.fireTicks>0;
@@ -8344,6 +8419,26 @@ const QC_RABBIT_COATS=[0x976747,0xd1a775,0xf1f3ec,0x3c3736,0xc8b6a7];
 function qcMakeMob(type,coat=0){
  if(type==='bee'||type==='slime')return qcApiaryModel(type,coat);
  const d=QC_TYPES[type],g=new THREE.Group(),a=(s,p,c)=>qcPiece(g,s,p,c??d.c);
+ if(type==='silverfish'||type==='endermite'){
+  const silver=type==='silverfish',shell=silver?[0xb0b7be,0x757e88,0x9ca4ad]:[0x855590,0x453050,0x6b4776];
+  const count=silver?4:3;
+  for(let i=0;i<count;i++){
+   const z=.14-i*.128,y=.14-(i===count-1?.035:0),w=(silver?.31:.32)-i*.046;
+   const segment=a([w,.20-(i*.021),.143],[0,y,z],shell[i%3]);
+   segment.userData.qcBugSegment=i;
+   a([w*.79,.038,.11],[0,y+.097-i*.01,z],shell[0]).userData.qcBugSegment=i;
+   for(const side of [-1,1]){
+    const leg=a([.146,.035,.046],[side*(w*.42+.05),.082,z],shell[1]);
+    leg.userData.qcBugLeg=[side,i];leg.rotation.z=side*-.42;
+   }
+  }
+  const face=a([.255,.159,.135],[0,.177,.245],shell[1]);
+  for(const side of [-1,1]){
+   a([.049,.031,.015],[side*.075,.204,.319],silver?0x201c25:0xd88aff);
+   a([.023,.029,.103],[side*.084,.175,.345],shell[0]).rotation.y=side*.26;
+  }
+  return g;
+ }
  if(qcIsSquid(type)){
   const glow=type==='glow_squid';
   a([.56,.53,.55],[0,.775,0]);
@@ -9093,7 +9188,15 @@ function qcUpdateMob(m,dt){
    if(m.y<MIN_Y+1){if(m.tame)[m.x,m.y,m.z]=m.home;else {m.dead=.45;m.hp=0}}}
   if(k==='warden'&&active&&dist<13&&dist>3.2&&m.cd<=0){m.cd=4.8;sfx('hiss');spawnParticles(P.x-.5,P.y+.7,P.z-.5,'#76d0d2',6);damagePlayer(5,true)}
  }
- if(active&&dist<v.r+1.05&&m.cd<=0){m.cd=1.35+(m.qcFrozen>0?.65:0);damagePlayer(v.hit+(m.qcStrength>0?2:0),true)}
+ const bug=k==='silverfish'||k==='endermite';
+ if(active&&dist<v.r+1.05&&m.cd<=0&&(!bug||Math.abs(m.y-P.y)<.57&&qcMobVisible(m,.2))){
+  m.cd=(bug?.95:1.35)+(m.qcFrozen>0?.65:0);damagePlayer(v.hit+(m.qcStrength>0?2:0),true);
+  if(bug)qcMobVoice(m);
+ }
+ if(bug)for(const part of m.mesh.children){
+  if(part.userData.qcBugLeg){const [side,i]=part.userData.qcBugLeg;part.rotation.y=Math.sin(m.phase*24+i*1.25)*.23*side}
+  else if(part.userData.qcBugSegment!==undefined)part.position.x=Math.sin(m.phase*17-part.userData.qcBugSegment*.8)*.019;
+ }
  if(k==='singer'){
   m.qcSings=Math.max(0,(m.qcSings||0)-dt);
   if(m.phase>(m.qcSongAt??3)&&d<12)qcSingerSong(m);
@@ -10208,7 +10311,7 @@ function validateWorld(s){
  const invWear=qcWearForSave(s.invWear,inv);
  return {...s,edits:e,inv,ar:armor,invWear,armorWear,worldConfig:wc,gamerules:rules,hardcore:s.hardcore===true,hardcoreDead:s.hardcore===true&&(s.hardcoreDead===true||s.hp===0),mode:s.hardcore===true?'survival':(['creative','survival','spectator'].includes(s.mode)?s.mode:'survival'),p:pos(s.p)?[...s.p.slice(0,3),clamp(s.p[3],-1e9,1e9,0),clamp(s.p[4],-1.55,1.55,0)]:null,sp:pos(s.sp)?s.sp.slice(0,3):null,hp:clamp(s.hp,0,20,20),hg:clamp(s.hg,0,20,20),wt:clamp(s.wt,0,179.999,0),wtr:clamp(s.wtr,0,100,45),wl:Array.isArray(s.wl)?s.wl.filter(v=>Array.isArray(v)&&Number.isInteger(v[0])&&v[0]>=0&&v[0]<maxCells&&Number.isInteger(v[1])&&v[1]>=0&&v[1]<=6):[]};
 }
-function worldPayload(){const invStacks=qcStackSave();return{invStacks,hotStacks:qcHotStackRefs.map(r=>r?.slice()||null),qcHives:Object.fromEntries(qcHives),...qcOrchardSave(),qcCreativeLights:[...qcLightRows].map(([k,q])=>[k,q.level]),...qcDimensionSave(),...qcSaveChests(),qcBoats:qcBoatPayload(),bedColors:Object.fromEntries(qcBedColors),coveredWater:[...qcWaterUnderBlocks],qcLilyDirs:[...qc14LilyDirs],cauldrons:qcSaveCauldrons(),qcDeepSurfaceClassic,qcSigns:[...qcSignEntries].map(([k,[a,b]])=>[k,a,b]),qcFrames:[...qcFrames.values()].map(({k,face,item,wear,glow})=>[k,face,item,wear,!!glow]),...qcSpawnerSave(),v:'1.4',generatorVersion,mode:gameMode,hardcore:qcHardcore,hardcoreDead:qcHardcoreDead,seed,edits,worldConfig,gamerules,p:[P.x,P.y,P.z,P.yaw,P.pitch],posture:playerHeight(),hp:P.hp,hg:P.hg,qcElixirs:qcElixirState(P,QC_SELF_ELIXIRS),qcPoison:[P.qcPoison||0,P.qcPoisonBeat||0],qcBurn:[P.qcFireTime||0,P.qcFireBeat||0,!!P.qcSoulBurn],inv:P.inv,invWear:qcInvWear,armorWear:qcArmorWear,hotbar,activeSlot,wt:worldTime,nt:isNight,rn:isRaining,th:isThunder,wtr:weatherTimer,wl:[...wl],sp:P.spawn,ar:P.armor,audioBlocks:qcSaveAudioBlocks(),eggMobs:mobs.filter(m=>(m.placedEgg||m.qcCharged)&&!m.qcType&&!m.qcName&&!qcBreedFood(m.kind)&&!m.dead&&m.hp>0).sort((a,b)=>Number(!!b.qcCharged)-Number(!!a.qcCharged)).map(m=>({id:pickedEgg(m),qcCharged:m.qcCharged===true,x:m.x,y:m.y,z:m.z,hp:m.hp,yaw:m.yaw,elixirs:qcElixirState(m,QC_MOB_ELIXIRS),wool:m.kind==='sheep'?m.drop:undefined,sheared:m.sheared,shearTime:m.shearTime,qcIceCarrier:m.qcIceCarrier===true})),drops:drops.map(d=>({id:d.id,count:d.count,x:d.x,y:d.y,z:d.z,age:d.age,wear:d.wear})),falling:falling.map(f=>({x:f.x,y:f.y,z:f.z,id:f.id})),leafQueue,qcFarmMobs:qcSaveFarmMobs(),...qcMobSave()}}
+function worldPayload(){const invStacks=qcStackSave();return{invStacks,hotStacks:qcHotStackRefs.map(r=>r?.slice()||null),qcHives:Object.fromEntries(qcHives),...qcOrchardSave(),qcCreativeLights:[...qcLightRows].map(([k,q])=>[k,q.level]),...qcDimensionSave(),...qcSaveChests(),qcBoats:qcBoatPayload(),bedColors:Object.fromEntries(qcBedColors),coveredWater:[...qcWaterUnderBlocks],qcLilyDirs:[...qc14LilyDirs],cauldrons:qcSaveCauldrons(),qcDeepSurfaceClassic,qcSigns:[...qcSignEntries].map(([k,[a,b]])=>[k,a,b]),qcFrames:[...qcFrames.values()].map(({k,face,item,wear,glow})=>[k,face,item,wear,!!glow]),...qcSpawnerSave(),v:'1.4.1',generatorVersion,mode:gameMode,hardcore:qcHardcore,hardcoreDead:qcHardcoreDead,seed,edits,worldConfig,gamerules,p:[P.x,P.y,P.z,P.yaw,P.pitch],posture:playerHeight(),hp:P.hp,hg:P.hg,qcElixirs:qcElixirState(P,QC_SELF_ELIXIRS),qcPoison:[P.qcPoison||0,P.qcPoisonBeat||0],qcBurn:[P.qcFireTime||0,P.qcFireBeat||0,!!P.qcSoulBurn],inv:P.inv,invWear:qcInvWear,armorWear:qcArmorWear,hotbar,activeSlot,wt:worldTime,nt:isNight,rn:isRaining,th:isThunder,wtr:weatherTimer,wl:[...wl],sp:P.spawn,ar:P.armor,audioBlocks:qcSaveAudioBlocks(),eggMobs:mobs.filter(m=>(m.placedEgg||m.qcCharged)&&!m.qcType&&!m.qcName&&!qcBreedFood(m.kind)&&!m.dead&&m.hp>0).sort((a,b)=>Number(!!b.qcCharged)-Number(!!a.qcCharged)).map(m=>({id:pickedEgg(m),qcCharged:m.qcCharged===true,x:m.x,y:m.y,z:m.z,hp:m.hp,yaw:m.yaw,elixirs:qcElixirState(m,QC_MOB_ELIXIRS),wool:m.kind==='sheep'?m.drop:undefined,sheared:m.sheared,shearTime:m.shearTime,qcIceCarrier:m.qcIceCarrier===true})),drops:drops.map(d=>({id:d.id,count:d.count,x:d.x,y:d.y,z:d.z,age:d.age,wear:d.wear})),falling:falling.map(f=>({x:f.x,y:f.y,z:f.z,id:f.id})),leafQueue,qcFarmMobs:qcSaveFarmMobs(),...qcMobSave()}}
 // Keep the exact former autosave before replacing it with the new layout.
 let qcDepthSaveWarning=false;
 function qcBackupPreDepthSave(){
@@ -10801,6 +10904,7 @@ function* qcStartWorldSteps(fresh,custom,customSeed,customMode,newConfig,newRule
   if(lower)bodyHeight=lower;else{[P.x,P.y,P.z]=findDrySpawn();bodyHeight=STAND_HEIGHT}
  }
  qcSpikeGrowthSeeds.clear();qcSpikeGrowthClock=qcSpikeGrowthCursor=0;
+ qcChorusTips.clear();qcChorusCheck.clear();qcChorusClock=0;qcChorusCursor=0;
  qcPortalCells.clear();qcFarmPlots.clear();qcFarmTick=0;lavaSources.clear();lavaLevels.clear();lavaTimer=0;qcLavaAge=0;
  qcLavaLightBins.clear();qcLavaLightWorld=data;
  const moves=[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,-1,0]];
@@ -10809,6 +10913,7 @@ function* qcStartWorldSteps(fresh,custom,customSeed,customMode,newConfig,newRule
   const row=idx(0,y,0);
   for(let z=0;z<N;z++)for(let x=0;x<N;x++){
    const k=row+x+N*z,id=data[k];if(!id)continue;
+   if(id===QC_CHORUS_FLOWER)qcChorusTips.add(k);
    if(QC_SPIKES.has(id))qcTrackSpikeSeed(x,y,z,id);
    if(id===LAVA_SOURCE)lavaSources.add(k);
    if(isLava(id)||id===QC_CAULDRON&&qcCauldronState.get(k)?.id===QC_LAVA_FLASK)qcChangeLavaLight(x,y,z,1);
@@ -11422,6 +11527,7 @@ function setBlock(x,y,z,id,noWater){
  if(was===56)iceHeat.delete(k);if(QC_SPIKES.get(was)?.[0]===219)icicleHeat.delete(k);
  data[idx(x,y,z)]=edits[idx(x,y,z)]=id;dirty=true;qcSpecialBlockChanged(x,y,z,k,was,id);
  qcTrackGroundFire(k,id);
+ qcChorusChanged(x,y,z,k,was,id);
  if(QC_SPIKES.has(was)||QC_SPIKES.has(id)){qcTrackSpikeSeed(x,y,z,id);qcTrackSpikeSeed(x,y-1,z);qcTrackSpikeSeed(x,y+1,z)}
  qcKelpChanged(x,y,z,was,id);
  if(isWater(id))for(const [dx,dy,dz] of qcConcreteWaterSides){
@@ -12408,7 +12514,7 @@ function qcPaintItem(c,id){
   c.fillStyle='#78d9e3';c.fillRect(22,8,5,4);c.fillStyle='#bef0ef';c.fillRect(22,8,3,2);
   return;
  }
- if(qcFarmItemIcon(c,id))return;
+ if(qc141FoodIcon(c,id)||qcFarmItemIcon(c,id))return;
  if(qcPaintPearlGear(c,id))return;
  if(id===481){qcPaintNameTag(c);return}
   if(QC_BOAT_TYPES.has(id)){
@@ -12606,11 +12712,65 @@ for(let y=0;y<16;y++)for(let x=0;x<16;x++){
 }
 tex.needsUpdate=true;
 
+const QC_WOOD14_VARIANTS=[
+ [8,4,'Oak','Дуб','Дуб','roble',['#a97243','#bf8b53','#d7a76a','#e7c08a']],
+ [19,20,'Birch','Берёза','Береза','abedul',['#9d855b','#c5a16e','#e0bf87','#eed2a2']],
+ [21,22,'Spruce','Ель','Ялина','abeto',['#62412f','#846044','#9f754e','#b88f63']],
+ [100,101,'Jungle','Тропическое дерево','Тропічне дерево','jungla',['#845447','#ad7059','#cf8c6a','#e3a781']],
+ [203,251,'Crimson','Багровый гриб','Багряний гриб','carmesí',['#74334a','#a34c62','#bc7082','#df8e9d']],
+ [204,252,'Warped','Искажённый гриб','Химерний гриб','distorsionado',['#225c58','#377f73','#5fa294','#91c2a8']],
+ [243,253,'Sift','Дерево Сифта','Дерево Сіфту','Sift',['#29626c','#478592','#68a8b0','#9ac6c3']],
+ [QC_END_LOG,QC_END_PLANKS,'End','Дерево Края','Дерево Енду','End',['#694784','#8d64a3','#ac87ba','#cfa4d4']],
+ [7600,7601,'Bamboo','Бамбук','Бамбук','bambú',['#9e7c41','#bb994f','#d5b365','#eaca83']]
+];
+const qcWood14Strip=new Map(),qcWood14All=[],qcWood14Recipes=[],qcWood14FireLogs=new Set();
+for(const [i,[log,planks,en,ru,uk,es,colors]] of QC_WOOD14_VARIANTS.entries()){
+ const tile=401+i,stripped=8910+i*3,bark=stripped+1,strippedBark=stripped+2;
+ for(let x=0;x<16;x++)for(let y=0;y<16;y++){
+  const warp=Math.floor(Math.sin(y*.29+i)*.8),line=(x+warp+17)%5,r=(x*13+y*23+x*y)%29;
+  cx.fillStyle=colors[line===0&&r>3?0:line===1||r<3?2:r>25?3:1];cx.fillRect(tile*16+x,y,1,1);
+ }
+ COL[tile]=colors[1];const [top,side,bottom]=T[log];
+ T[stripped]=[top,tile,bottom];T[bark]=Array(3).fill(side);T[strippedBark]=Array(3).fill(tile);
+ const stem=i===4||i===5?'Stem':'Log';
+ qcNameItem(stripped,['Stripped '+en+' '+stem,'Обтёсанное бревно: '+ru,'Обтесана колода: '+uk,'Tronco sin corteza de '+es]);
+ qcNameItem(bark,[en+' Wood','Древесина: '+ru,'Деревина: '+uk,'Madera de '+es]);
+ qcNameItem(strippedBark,['Stripped '+en+' Wood','Обтёсанная древесина: '+ru,'Обтесана деревина: '+uk,'Madera sin corteza de '+es]);
+ qcWood14All.push(stripped,bark,strippedBark);qcWood14Strip.set(log,stripped);qcWood14Strip.set(bark,strippedBark);
+ QC_AXE_BLOCKS.add(stripped);QC_AXE_BLOCKS.add(bark);QC_AXE_BLOCKS.add(strippedBark);
+ if(i!==4&&i!==5)for(const id of [stripped,bark,strippedBark])qcWood14FireLogs.add(id);
+ qcWood14Recipes.push({out:bark,n:3,req:[[log,3]]},{out:strippedBark,n:3,req:[[stripped,3]]});
+ for(const id of [stripped,bark,strippedBark])qcWood14Recipes.push({out:planks,n:i===8?2:4,req:[[id,1]]});
+}
+function qcStripWood(held,pos){
+ const id=get(...pos),to=qcWood14Strip.get(id);
+ if(!to||!qcToolType(held,'axe'))return false;
+ setBlock(...pos,to);if(gameMode==='survival')qcWearItem(held);
+ spawnParticles(pos[0]+.5,pos[1]+.65,pos[2]+.5,COL[T[to][1]],6);
+ sfx('craft');haptic();return true;
+}
+for(const [id,i] of [[QC_END_SLAB,2],[QC_END_SLAB+1,2],...Array.from({length:8},(_,j)=>[QC_END_STAIRS+j,3]),[QC_END_FENCE,4],...Array.from({length:4},(_,j)=>[QC_END_GATE+j,5])]){
+ T[id]=T[QC_END_PLANKS];qcNameItem(id,QC_END_WOOD_NAMES[i]);SHAPED.add(id);QC_AXE_BLOCKS.add(id);
+}
+QC_AXE_BLOCKS.add(QC_END_LOG);QC_AXE_BLOCKS.add(QC_END_PLANKS);FENCE.add(QC_END_FENCE);
+SLABS.push([QC_END_SLAB,QC_END_SLAB+1,QC_END_PLANKS,...QC_END_WOOD_NAMES[2]]);
+for(let i=0;i<2;i++)SLAB_VARIANTS.set(QC_END_SLAB+i,{lower:QC_END_SLAB,upper:QC_END_SLAB+1,block:QC_END_PLANKS,top:i===1});
+for(let i=0;i<8;i++)qcStairs.set(QC_END_STAIRS+i,{block:QC_END_PLANKS,stairs:QC_END_STAIRS,dir:i%4,top:i>=4});
+for(const v of QC_BAMBOO_GATE_FORMS.values())v.base=QC_BAMBOO_GATE;
+for(let i=0;i<2;i++){
+ const closed=QC_END_GATE+i,open=QC_END_GATE+i+2;
+ GATE.set(closed,open);OPEN_GATE.add(open);
+ QC_BAMBOO_GATE_FORMS.set(closed,{base:QC_END_GATE,closed,open,axis:i,isOpen:false});
+ QC_BAMBOO_GATE_FORMS.set(open,{base:QC_END_GATE,closed,open,axis:i,isOpen:true});
+}
+qcWood14Recipes.push({out:QC_END_PLANKS,n:4,req:[[QC_END_LOG,1]]},{out:QC_END_STAIRS,n:4,req:[[QC_END_PLANKS,6]]},{out:QC_END_FENCE,n:3,req:[[QC_END_PLANKS,4],[57,2]]},{out:QC_END_GATE,n:1,req:[[QC_END_PLANKS,2],[57,4]]});
+tex.needsUpdate=true;
+
 /* Qubecraft 1.4 composting. The fill level is a block variant, so normal
    edits, exports, and per-dimension visits preserve it without another registry. */
 const QC_COMPOSTER=7100,QC_COMPOST_LEVELS=7,QC_COMPOST_SIDE=466,QC_COMPOST_END=467,QC_COMPOST_FILL=468,QC_COMPOST_RIPE=469;
 const qcCompostBlock=id=>id>=QC_COMPOSTER&&id<=QC_COMPOSTER+QC_COMPOST_LEVELS;
-const QC_COMPOST_WOODS=new Set([4,20,22,101,251,252,253,QC_BAMBOO_PLANKS]);
+const QC_COMPOST_WOODS=new Set([4,20,22,101,251,252,253,QC_BAMBOO_PLANKS,QC_END_PLANKS]);
 const QC_COMPOST_MORE_SLABS=[
  [7110,251,'Crimson Slab','Багровая плита','Багряна плита','Losa carmesí'],
  [7112,252,'Warped Slab','Искажённая плита','Спотворена плита','Losa distorsionada'],
@@ -12994,7 +13154,114 @@ function qcHarvestLeaf(x,y,z,leaf,tool,silk){
  else qcDropOrdinaryLeafLoot(x,y,z,leaf,qcToolType(tool,'hoe'));
 }
 
+// End rods and 1.4.1 food/storage variants share the normal registry and save IDs.
+const qc141CheeseForms={lower:9060,upper:9061,stairs:9062,wall:9070};
+const qc141FoodRecipes=[
+ {out:QC_CHEESE,n:3,req:[[QC_MILK_BUCKET,1]],returns:[QC_BUCKET,1]},
+ {out:QC_CHEESE_BLOCK,n:1,req:[[QC_CHEESE,9]]},{out:QC_CHEESE,n:9,req:[[QC_CHEESE_BLOCK,1]]},
+ {out:qc141CheeseForms.stairs,n:4,req:[[QC_CHEESE_BLOCK,6]]},{out:qc141CheeseForms.wall,n:6,req:[[QC_CHEESE_BLOCK,6]]}
+];
+{
+ const wetTile=415,cheeseTile=416;
+ for(const [id,tile,palette,pattern] of [
+  [QC_WET_SPONGE,wetTile,['#86732d','#b2a042','#d0b35b','#56724f','#74a392'],'sponge'],
+  [QC_CHEESE_BLOCK,cheeseTile,['#c88127','#f8c550','#ffe081','#e9aa3d','#fff0aa'],'cheese']
+ ]){
+  T[id]=Array(3).fill(tile);COL[tile]=palette[1];
+  const holes=pattern==='sponge'?[[2,2,1.7],[9,2,1.4],[13,6,2],[4,7,2],[4,13,1.55],[10,11,1.4],[14,14,1.6]]:
+   [[2,3,1.3],[8,1,1.5],[13,5,1.9],[5,9,2.2],[12,13,1.7],[1,14,1.3]];
+  for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+   const n=(x*113+y*47+x*y*79)%31;
+   const hole=holes.some(([a,b,r])=>(x-a)**2+(y-b)**2<r*r);
+   const rim=holes.some(([a,b,r])=>(x-a)**2+(y-b+1)**2<r*r);
+   const edge=(x===0||y===0)||(x===15||y===15);
+   cx.fillStyle=palette[hole?0:rim?4:pattern==='sponge'&&n<7?3:edge?2:n>22?2:n<4?3:1];
+   cx.fillRect(tile*16+x,y,1,1);
+  }
+ }
+ qcNameItem(QC_WET_SPONGE,['Wet Sponge','Мокрая губка','Мокра губка','Esponja mojada']);
+ qcNameItem(QC_CHEESE_BLOCK,['Block of Cheese','Блок сыра','Блок сиру','Bloque de queso']);
+ qcNameItem(QC_CHEESE,['Cheese','Сыр','Сир','Queso']);
+ qcNameItem(QC_POPPED_CHORUS,['Popped Chorus Fruit','Приготовленный плод хоруса','Приготований плід хоруса','Fruta de chorus horneada']);
+ ITEM_EMOJI[QC_CHEESE]='◆';ITEM_EMOJI[QC_POPPED_CHORUS]='◆';FOOD_VAL[QC_CHEESE]=4;
+ QC_AXE_BLOCKS.add(QC_CHEESE_BLOCK);
+ const {lower,upper,stairs,wall}=qc141CheeseForms;
+ const slabNames=['Cheese Slab','Плита из сыра','Плита з сиру','Losa de queso'];
+ const stairNames=['Cheese Stairs','Ступеньки из сыра','Сходи з сиру','Escaleras de queso'];
+ const save=(id,names)=>{T[id]=T[QC_CHEESE_BLOCK];SHAPED.add(id);qcNameItem(id,names)};
+ SLABS.push([lower,upper,QC_CHEESE_BLOCK,...slabNames]);
+ for(const id of [lower,upper]){SLAB_VARIANTS.set(id,{lower,upper,block:QC_CHEESE_BLOCK,top:id===upper});save(id,slabNames)}
+ for(let i=0;i<8;i++){const id=stairs+i;qcStairs.set(id,{block:QC_CHEESE_BLOCK,stairs,dir:i%4,top:i>=4});save(id,stairNames)}
+ qcWalls.set(wall,{block:QC_CHEESE_BLOCK});save(wall,['Cheese Wall','Ограда из сыра','Огорожа з сиру','Muro de queso']);
+ for(const [i,axis] of QC_ROD_NORMALS.entries()){
+  const id=QC_END_ROD+i;
+  T[id]=T[55];SHAPED.add(id);qcNameItem(id,['End Rod','Стержень Края','Стрижень Краю','Vara del End']);
+  const turn=(x,y,z)=>axis[0]?[axis[0]>0?y:16-y,x,z]:axis[2]?[x,z,axis[2]>0?y:16-y]:[x,axis[1]>0?y:16-y,z];
+  qcForgeParts.set(id,[[5,0,5,11,2,11,T[248][1]],[7,2,7,9,16,9,T[55][1]]].map(([x,y,z,X,Y,Z,t])=>{
+   const a=turn(x,y,z),b=turn(X,Y,Z);
+   return [...a.map((v,j)=>Math.min(v,b[j])),...a.map((v,j)=>Math.max(v,b[j])),t];
+  }));
+ }
+ tex.needsUpdate=true;
+}
+function qc141FoodIcon(c,id){
+ if(id!==QC_CHEESE&&id!==QC_POPPED_CHORUS)return false;
+ const cheese=id===QC_CHEESE;
+ const colors=cheese?['#9a5923','#d78f36','#ffc754','#ffe17c','#fff4b2']:['#433254','#694778','#95709b','#cb92b4','#ecd1da'];
+ const rows=cheese?['............','.......00...','.....00330..','...00333430.','.00333322330','.1340334330.','.1222033320.','.1202233220.','.1222202201.','..12120001..','...0000.....']:
+  ['............','.....04.....','...00320....','..02432240..','..023440320.','.0234223210.','.0242104210.','.0232324210.','..012213210.','..00111000..','....000.....'];
+ for(const [y,row] of rows.entries())for(const [x,v] of [...row].entries())if(v!=='.'){c.fillStyle=colors[+v];c.fillRect(4+x*2,5+y*2,2,2)}
+ return true;
+}
+
+const QC_STONECUTTER=9000,QC_SMOOTH_STONE=9001;
+const qcSmoothTile=312;
+T[QC_SMOOTH_STONE]=[qcSmoothTile,qcSmoothTile,qcSmoothTile];COL[qcSmoothTile]='#a1a4a6';
+for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+ const grain=(x*31+y*19+x*y*5)%31;
+ cx.fillStyle=x===15||y===15?'#767b7f':x===0||y===0?'#c0c4c5':grain<4?'#979a9b':grain>28?'#b0b3b4':'#a4a7a9';
+ cx.fillRect(qcSmoothTile*16+x,y,1,1);
+}
+tex.needsUpdate=true;
+qcNameItem(QC_SMOOTH_STONE,['Smooth Stone','Гладкий камень','Гладкий камінь','Piedra lisa']);
+T[QC_STONECUTTER]=[QF_ANVIL_TOP,T[4][1],T[4][2]];SHAPED.add(QC_STONECUTTER);
+qcForgeParts.set(QC_STONECUTTER,[
+ [0,0,0,16,7,16,null],[0,7,0,16,9,16,QF_ANVIL_TOP],
+ [2,9,7,14,10,9,QF_ANVIL_SIDE],[4,10,7,12,14,9,QF_ANVIL_TOP],
+ [6,14,7,10,16,9,QF_ANVIL_TOP],[3,11,7,4,13,9,QF_ANVIL_TOP],[12,11,7,13,13,9,QF_ANVIL_TOP]
+]);
+qcNameItem(QC_STONECUTTER,['Stonecutter','Камнерез','Каменеріз','Cortapiedras']);
+QC_PICK_BLOCKS.add(QC_STONECUTTER);QC_PICK_BLOCKS.add(QC_SMOOTH_STONE);
+qcStoneCatalog.push(QC_STONECUTTER,QC_SMOOTH_STONE);
+for(const [base,lower,names] of [
+ [3,9013,['Stone Slab','Каменная плита','Кам’яна плита','Losa de piedra']],
+ [QC_SMOOTH_STONE,9002,['Smooth Stone Slab','Плита из гладкого камня','Плита з гладкого каменю','Losa de piedra lisa']]
+]){
+ const upper=lower+1;
+ SLABS.push([lower,upper,base,...names]);qcStoneCatalog.push(lower);
+ for(const id of [lower,upper]){T[id]=T[base];SHAPED.add(id);SLAB_VARIANTS.set(id,{lower,upper,block:base,top:id===upper});qcNameItem(id,names)}
+}
+const qcSmoothStair=9004,qcSmoothWall=9012;
+for(let i=0;i<8;i++){
+ const id=qcSmoothStair+i;T[id]=T[QC_SMOOTH_STONE];SHAPED.add(id);
+ qcStairs.set(id,{block:QC_SMOOTH_STONE,stairs:qcSmoothStair,dir:i%4,top:i>=4});
+ qcNameItem(id,['Smooth Stone Stairs','Ступеньки из гладкого камня','Сходи з гладкого каменю','Escaleras de piedra lisa']);
+}
+T[qcSmoothWall]=T[QC_SMOOTH_STONE];SHAPED.add(qcSmoothWall);
+qcWalls.set(qcSmoothWall,{block:QC_SMOOTH_STONE});
+qcNameItem(qcSmoothWall,['Smooth Stone Wall','Ограда из гладкого камня','Огорожа з гладкого каменю','Muro de piedra lisa']);
+qcStoneCatalog.push(qcSmoothStair,qcSmoothWall);
+qcStoneRecipes.push({out:qcSmoothStair,n:4,req:[[QC_SMOOTH_STONE,6]]},{out:qcSmoothWall,n:6,req:[[QC_SMOOTH_STONE,6]]});
+
 const RECIPES=[
+ {out:QC_STONECUTTER,n:1,req:[[3,3],[31,1]]},
+ {out:3,n:1,req:[[23,1],[33,1]],furnace:true},
+ {out:QC_SMOOTH_STONE,n:1,req:[[3,1],[33,1]],furnace:true},
+ ...qc141FoodRecipes,
+ {out:36,n:1,req:[[QC_WET_SPONGE,1],[33,1]],furnace:true},
+ {out:QC_POPPED_CHORUS,n:1,req:[[QC_CHORUS_FRUIT,1],[33,1]],furnace:true},
+ {out:248,n:4,req:[[QC_POPPED_CHORUS,4]]},
+ {out:QC_END_ROD,n:4,req:[[QC_POPPED_CHORUS,1],[301,1]]},
  {out:QC_SANDSTONE,n:1,req:[[5,4]]},
  {out:QC_SMOOTH_SANDSTONE,n:1,req:[[QC_SANDSTONE,1],[33,1]],furnace:true},
  ...qcRawMetalRecipes,
@@ -13031,6 +13298,7 @@ const RECIPES=[
  {out:QC_BOOKSHELF,n:1,req:[[4,6],[QC_TABLE_BOOK_REFERENCE,3]]},
  {out:QC_LAPIS_BLOCK,n:1,req:[[QC_LAPIS,9]]},{out:QC_LAPIS,n:9,req:[[QC_LAPIS_BLOCK,1]]},
  ...QC_PANEL_RECIPES,
+ ...qcWood14Recipes,
  ...QC_SIGN_IDS.map((out,i)=>({out,n:3,req:[[QC_SIGN_WOODS[i][0],6],[57,1]]})),
  {out:16,n:1,req:[[QC_WHEAT,3]]},
  {out:QC_REDSTONE_TORCH,n:1,req:[[QC_REDSTONE_DUST,1],[57,1]]},
@@ -13117,7 +13385,6 @@ const RECIPES=[
  {out:31,n:1,req:[[25,1],[33,1]],furnace:true},
  {out:32,n:1,req:[[26,1],[33,1]],furnace:true},
  {out:35,n:4,req:[[57,1],[33,1]]},
- {out:36,n:1,req:[[39,1],[38,1]]},
  {out:37,n:1,req:[[31,2]]},
  
  {out:49,n:4,req:[[4,6]]},
@@ -13275,6 +13542,51 @@ function bindTapHold(el,action,holdAllowed=true){
  el.onclick=e=>{if(ignoreClick){ignoreClick=false;e.preventDefault();return}action(e.ctrlKey===true)};
 }
 let atTable=false,atFurnace=false,ownedOnly=false,furnacePos=null;
+let qcCutPos=null,qcCutSelected=0;
+function qcCutOptions(){
+ const map=new Map(),add=(base,id,n)=>{
+  if(qcMiningProfile(base)[0]!=='pick'&&base!==55&&base!==QC_POLISHED_SNOW&&base!==QC_CHEESE_BLOCK)return;
+  if(!map.has(base))map.set(base,[]);
+  map.get(base).push([id,n]);
+ };
+ for(const [id,row] of SLAB_VARIANTS)if(!row.top)add(row.block,id,2);
+ for(const [id,row] of qcStairs)if(id===row.stairs)add(row.block,id,1);
+ for(const [id,row] of qcWalls)add(row.block,id,1);
+ for(const r of qcStoneRecipes){
+  const [base,count]=r.req[0];
+  if(r.req.length!==1||count!==r.n||base===r.out||!map.has(r.out))continue;
+  add(base,r.out,1);
+  for(const [id,n] of map.get(r.out))if(!map.get(base)?.some(([other])=>id===other))add(base,id,n);
+ }
+ return map;
+}
+function qcRenderStonecutter(){
+ const grid=$('craft-grid'),pick=document.createElement('select'),options=qcCutOptions(),surv=gameMode==='survival';
+ grid.classList.remove('qc-brew-grid');
+ const label=qc13Text('Choose a material','Выбери материал','Вибери матеріал','Elige un material');
+ pick.setAttribute('aria-label',label);
+ pick.add(new Option(label,'0'));
+ const name=id=>tr().items[id]||('#'+id);
+ for(const id of [...options.keys()].sort((a,b)=>name(a).localeCompare(name(b),cfg.lang))){
+  if(!surv||(P.inv[id]||0)>0)pick.add(new Option(name(id)+(surv?' ×'+P.inv[id]:''),id));
+ }
+ if(!Array.from(pick.options).some(o=>+o.value===qcCutSelected))qcCutSelected=0;
+ pick.value=qcCutSelected;pick.onchange=()=>{qcCutSelected=+pick.value;openInv(true);$('qc-stonecutter-material').focus()};
+ pick.id='qc-stonecutter-material';grid.append(pick);
+ if(pick.options.length<2){const note=document.createElement('p');note.textContent=qc13Text('Bring a stone building block.','Нужен каменный строительный блок.','Потрібен кам’яний будівельний блок.','Trae un bloque de construcción de piedra.');grid.append(note)}
+ const source=qcCutSelected;
+ for(const [out,n] of options.get(source)||[]){
+  const b=document.createElement('button');b.className='craft-btn';b.dataset.qcCutOutput=out;
+  const ic=qcCloneIcon(out);ic.style.cssText='display:inline-block;vertical-align:middle;width:28px;height:28px;margin-right:8px';
+  b.append(ic,document.createTextNode(name(out)+' ×'+n));
+  b.onclick=()=>{
+   if(!qcCutPos||get(...qcCutPos)!==QC_STONECUTTER||gameMode==='spectator'||surv&&!(P.inv[source]>0))return;
+   if(surv)qcTakeInvStack(source,0,1);
+   giveToHotbar(out,n);qcRememberInventoryItem(out);sfx('craft');dirty=true;renderBar();openInv(true);save();
+  };
+  grid.append(b);
+ }
+}
 let qcInvSelection=0,qcInvSelectionStack=0;
 const qcStackPages={inventory:0,chest:0};
 function qcRenderStackPage(grid,total,key,render){
@@ -13487,6 +13799,7 @@ function qcUseInventorySlot(slot){
  save();haptic();
 }
 function qcCloseInventory(){
+ if(qcCutPos){qcCutPos=null;qcCutSelected=0;atTable=false;}
  if(qcBrewPos){qcBrewPos=qcBrewLive=null;atTable=false;}
  qcClearTrashDrag();qcInvSelection=0;$('inv').classList.add('hide');document.activeElement?.blur?.();playing=true;lock();
 }
@@ -13511,7 +13824,7 @@ $('craft-search').addEventListener('keydown',e=>{
  if(e.currentTarget.value){e.currentTarget.value='';qcFilterCraft()}else qcCloseInventory();
 });
 function openInv(craftTab,table,pos){
- if(table!==undefined){qcInvSelection=0;atTable=!!table;atFurnace=table==='furnace';furnacePos=atFurnace?pos:null;qcBrewPos=table==='brewer'?pos:null;ownedOnly=false;$('inv-search').value='';$('craft-search').value=''}
+ if(table!==undefined){qcInvSelection=0;atTable=!!table;atFurnace=table==='furnace';furnacePos=atFurnace?pos:null;qcBrewPos=table==='brewer'?pos:null;qcCutPos=table==='stonecutter'?pos:null;qcCutSelected=0;ownedOnly=false;$('inv-search').value='';$('craft-search').value=''}
  if(!$('chat-box').classList.contains('hide'))toggleChat(false,false);
  resetControls();
  qc14ReleaseMouse();
@@ -13522,7 +13835,7 @@ function openInv(craftTab,table,pos){
  const names=tr().items,surv=gameMode==='survival',have=i=>P.inv[i]||0,search=$('inv-search');
  const spectate=gameMode==='spectator';
  const craftSearch=$('craft-search');
- craftSearch.classList.toggle('hide',!craftTab||!!qcBrewPos||spectate);
+ craftSearch.classList.toggle('hide',!craftTab||!!qcBrewPos||!!qcCutPos||spectate);
  craftSearch.placeholder=qc13Text('Search recipes…','Поиск рецептов…','Пошук рецептів…','Buscar recetas…');
  craftSearch.setAttribute('aria-label',craftSearch.placeholder);
  qcRefreshInventorySelection();
@@ -13537,15 +13850,15 @@ function openInv(craftTab,table,pos){
   ['Copper','Медь','Мідь',QC_COPPER_NAMES.map(x=>x[0])],
   ['Chests','Сундуки','Скрині',[450,451]],
   ['Books & frames','Книги и рамки','Книги й рамки',[QC_PAPER,QC_LEATHER,QC_PLAIN_BOOK,QC_WRITABLE_BOOK,QC_WRITTEN_BOOK,QC_ITEM_FRAME,QC_GLOW_FRAME]],
-  ['Music & lighting','Музыка и свет','Музика й освітлення',[QC_JACK_O_LANTERN,220,221,222,224,QC_SOUL_TORCH,QC_REDSTONE_TORCH,320,321,322,323]],
+  ['Music & lighting','Музыка и свет','Музика й освітлення',[QC_END_ROD,QC_JACK_O_LANTERN,220,221,222,224,QC_SOUL_TORCH,QC_REDSTONE_TORCH,320,321,322,323]],
   ['Tools & equipment','Инструменты и снаряжение','Інструменти й спорядження',[QC_CARVED_PUMPKIN,...QC_TOOL_BY_ID.keys(),QC_SPYGLASS,37,79,92,93,QC_FIREBALL,65,66,67,68,...QC_GOLD_ARMOR,...qcNewArmor.flatMap(([ids])=>ids),QC_BUCKET,QC_WATER_BUCKET,QC_PEARL_BUCKET,QC_LAVA_BUCKET]],
   ['Fishing','Рыбалка','Риболовля',[340,...QC_BOAT_TYPES.keys()]],
-  ['Food','Еда','Їжа',[QC_CAKE,QC_TABLE_EGG,QC_MILK_BUCKET,QC_DRIED_KELP,QC_DRIED_KELP_BLOCK,...QC_FARM14_EDIBLES.map(a=>a[0]),QC_GOLD_APPLE,QC_ENCHANTED_APPLE,15,16,17,18,105,QC_ROTTEN_FLESH,341,342,344,345,346,QC14_GOLD_CARROT]],
+  ['Food','Еда','Їжа',[QC_CHEESE,QC_CHEESE_BLOCK,QC_CAKE,QC_TABLE_EGG,QC_MILK_BUCKET,QC_DRIED_KELP,QC_DRIED_KELP_BLOCK,...QC_FARM14_EDIBLES.map(a=>a[0]),QC_GOLD_APPLE,QC_ENCHANTED_APPLE,15,16,17,18,105,QC_ROTTEN_FLESH,341,342,344,345,346,QC14_GOLD_CARROT]],
   ['Concrete','Бетон','Бетон',[...qcConcreteByPowder.keys(),...qcConcreteBlocks]],
-  ['Terrain & ores','Природа и руды','Природа й руди',[...qcRawMetals.map(row=>row[1]),QC_ROOTED_DIRT,QC_COARSE_DIRT,QC_DEEPSLATE,QC_COBBLED_DEEPSLATE,...qcDeepOreById.keys(),QC_POWDER_SNOW,QC14_NETHERITE_BLOCK,1,2,3,23,5,64,55,56,83,106,11,24,25,26,88,QC_EMERALD_ORE,QC_IRON_BLOCK,QC_DIAMOND_BLOCK,QC_EMERALD_BLOCK,9,87,52,...QC_CAVE_BLOCKS,229,235,...QC_DUNGEON_BRICKS,466,QC_REDSTONE_ORE,QC_REDSTONE_BLOCK,QC_MAGMA_BLOCK,QC_LAPIS_ORE,QC_LAPIS_BLOCK]],
+  ['Terrain & ores','Природа и руды','Природа й руди',[QC_END_SOIL,...qcRawMetals.map(row=>row[1]),QC_ROOTED_DIRT,QC_COARSE_DIRT,QC_DEEPSLATE,QC_COBBLED_DEEPSLATE,...qcDeepOreById.keys(),QC_POWDER_SNOW,QC14_NETHERITE_BLOCK,1,2,3,23,5,64,55,56,83,106,11,24,25,26,88,QC_EMERALD_ORE,QC_IRON_BLOCK,QC_DIAMOND_BLOCK,QC_EMERALD_BLOCK,9,87,52,...QC_CAVE_BLOCKS,229,235,...QC_DUNGEON_BRICKS,466,QC_REDSTONE_ORE,QC_REDSTONE_BLOCK,QC_MAGMA_BLOCK,QC_LAPIS_ORE,QC_LAPIS_BLOCK]],
   ['Dimensions','Измерения','Виміри',[QC_SOUL_SOIL,...QC_DIM_BLOCKS.map(b=>b[0]).filter(id=>id===236||!QC_PORTAL_BLOCKS.has(id)&&id!==234),...QC_DIM_ITEMS.map(i=>i[0]),239]],
-  ['Stonework','Каменные блоки','Кам’яні блоки',[...qcStoneCatalog,...qcFarmBuilds,...qcFoodBuildCatalog,...QC_FARM14_BLOCKS.slice(2).map(a=>a[0])]],
-  ['Building','Строительство','Будівництво',[QC_BAMBOO_BLOCK,QC_BAMBOO_PLANKS,QC_BAMBOO_SLAB,QC_BAMBOO_STAIRS,QC_BAMBOO_FENCE,QC_BAMBOO_GATE,QC_COMPOSTER,...QC_COMPOST_MORE_SLABS.map(a=>a[0]),...QC_HATCH_ITEMS,...QC_COPPER_PANEL_ITEMS,...QC_SIGN_IDS,8,19,21,100,4,20,22,101,58,59,60,113,53,54,111,112,6,27,28,29,30,35,48,49,...SLABS.filter(([lower])=>lower<700).map(([lower])=>lower),36,78,99]],
+  ['Stonework','Каменные блоки','Кам’яні блоки',[...qcStoneCatalog,...qcFarmBuilds,...qcFoodBuildCatalog,QC_CHEESE_BLOCK,qc141CheeseForms.lower,qc141CheeseForms.stairs,qc141CheeseForms.wall,...QC_FARM14_BLOCKS.slice(2).map(a=>a[0])]],
+  ['Building','Строительство','Будівництво',[QC_END_LOG,QC_END_PLANKS,QC_END_SLAB,QC_END_STAIRS,QC_END_FENCE,QC_END_GATE,QC_END_DOOR,...qcWood14All,QC_BAMBOO_BLOCK,QC_BAMBOO_PLANKS,QC_BAMBOO_SLAB,QC_BAMBOO_STAIRS,QC_BAMBOO_FENCE,QC_BAMBOO_GATE,QC_COMPOSTER,...QC_COMPOST_MORE_SLABS.map(a=>a[0]),...QC_HATCH_ITEMS,...QC_COPPER_PANEL_ITEMS,...QC_SIGN_IDS,8,19,21,100,4,20,22,101,58,59,60,113,53,54,111,112,6,27,28,29,30,35,48,49,QC_WET_SPONGE,...SLABS.filter(([lower])=>lower<700).map(([lower])=>lower),36,78,99]],
   ['Beds','Кровати','Ліжка',[...QC_BEDS.keys()]],
   ['Springy & sticky','Пружинящие и липкие','Пружні та липкі',[QC_SLIME_BLOCK,QC_HONEY_BLOCK]],
   ['Carpets','Ковры','Килими',[212,...QC_WOOL_CARPETS]],
@@ -13553,10 +13866,10 @@ function openInv(craftTab,table,pos){
   ...(gameMode==='creative'?[['Creative tools','Инструменты креатива','Інструменти креативу',[QC_BARRIER,...qcLightTools]]]:[]),
   ['Brewing','Зельеварение','Зіллєваріння',[QC_CAULDRON,QC_LAVA_FLASK,...QC_BREW_LABELS.map(a=>a[0]),...qcCauldronFlaskDyes.keys()]],
    ['Anvil & tags','Зачарования и бирки','Зачарування та бирки',[QC_ENCHANT_TABLE,QC_BOOKSHELF,453,481,...QC_ENCHANT_BOOKS.keys()]],
-  ['Plants','Растения','Рослини',[QC_SIFT_SAPLING,...qcHugeMushroomMaterial.keys(),QC_SUNFLOWER,QC_AZALEA_GREEN,QC_AZALEA_LEAVES,QC_FLOWERING_AZALEA_LEAVES,240,241,...qcRegionalPlantRows.map(a=>a[0]),QC_KELP,QC_TALL_GRASS,QC_FERN,QC_CACTUS_FLOWER,...QC_DYE_FLOWERS.map(v=>v[0]),...QC_FARM14_SEEDS.map(a=>a[0]),QC_WHEAT_SEEDS,QC_WHEAT,QC_LILY_PAD,567,43,44,45,91,...LEAF_IDS,61,62,75,76,QC_SPRUCE_SAPLING,77,81,102,103,117,237,255,158,556,QC_BERRY_VINE,QC_GLOW_BERRY]],
+  ['Plants','Растения','Рослини',[QC_END_SAPLING,QC_END_LEAVES,QC_END_GRASS,QC_END_MUSHROOM,QC_END_MUSHROOM_PALE,QC_SIFT_SAPLING,...qcHugeMushroomMaterial.keys(),QC_SUNFLOWER,QC_AZALEA_GREEN,QC_AZALEA_LEAVES,QC_FLOWERING_AZALEA_LEAVES,240,241,...qcRegionalPlantRows.map(a=>a[0]),QC_KELP,QC_TALL_GRASS,QC_FERN,QC_CACTUS_FLOWER,...QC_DYE_FLOWERS.map(v=>v[0]),...QC_FARM14_SEEDS.map(a=>a[0]),QC_WHEAT_SEEDS,QC_WHEAT,QC_LILY_PAD,567,43,44,45,91,...LEAF_IDS,61,62,75,76,QC_SPRUCE_SAPLING,77,81,102,103,117,237,255,158,556,QC_BERRY_VINE,QC_GLOW_BERRY]],
   ['Glass & panes','Стекло и панели','Скло й панелі',[7,QC_CLEAR_PANE,...QC_STAINED_BLOCKS,...QC_STAINED_PANES]],
   ['Wool & dyes','Шерсть и красители','Вовна й барвники',[38,40,41,42,46,47,405,406,...colorNames.map((_,i)=>120+i),...colorNames.map((_,i)=>140+i)]],
-  ['Materials','Материалы','Матеріали',[QC_GLISTERING_MELON,...qcRawMetalChunkColors.keys(),QC_INK_SAC,QC_GLOW_INK_SAC,323,QC14_GOLD_NUGGET,QC_REDSTONE_DUST,QC_LAPIS,570,571,572,57,31,32,33,39,82,84,85,86,89,QC_EMERALD,94,95,96,98,QC_NETHERITE_SCRAP,QC_NETHERITE_INGOT,349,QC_CHARCOAL,QC_PEARLESCENT,QC_GLOW_DUST]]];
+  ['Materials','Материалы','Матеріали',[QC_POPPED_CHORUS,QC_GLISTERING_MELON,...qcRawMetalChunkColors.keys(),QC_INK_SAC,QC_GLOW_INK_SAC,323,QC14_GOLD_NUGGET,QC_REDSTONE_DUST,QC_LAPIS,570,571,572,57,31,32,33,39,82,84,85,86,89,QC_EMERALD,94,95,96,98,QC_NETHERITE_SCRAP,QC_NETHERITE_INGOT,349,QC_CHARCOAL,QC_PEARLESCENT,QC_GLOW_DUST]]];
  const ORDER=[...new Set([...groups.flatMap(g=>g[3]),...Object.keys(P.inv).map(Number).filter(validItem)])];
  const item=(g,id,title,fn,index=null)=>{
   const b=document.createElement('button');b.type='button';b.dataset.qcInvItem=id;if(index!==null)b.dataset.qcStack=index;if(spectate)b.setAttribute('aria-disabled','true');else{b.setAttribute('aria-pressed',String(qcInvSelection===id));b.classList.toggle('qc-picked',qcInvSelection===id)}drawIcon(b,id,surv||ownedOnly,index===null?undefined:qcInvWear[id]?.[qcStackOffset(id,index)]??qcGearMax(id),index===null?undefined:qcStackList(id)[index]);b.title=(title||String(id))+(b.title?' • '+b.title:'');
@@ -13585,8 +13898,9 @@ function openInv(craftTab,table,pos){
  }else{
   const g=$('craft-grid');g.innerHTML='';
    if(qcBrewPos){qcRenderBrew();return}
+   if(qcCutPos){qcRenderStonecutter();return}
    g.classList.remove('qc-brew-grid');qcBrewLive=null;
-  const qcPlanks=[4,20,22,101,251,252,253,QC_BAMBOO_PLANKS];
+  const qcPlanks=[4,20,22,101,251,252,253,QC_BAMBOO_PLANKS,QC_END_PLANKS];
   const qcAnyPlanks=new Set([QC_BOOKSHELF,29,57,...QC_WOOD_ARMOR,220,221,QC_CHARCOAL,...Object.values(QC_TOOL_IDS).map(ids=>ids[0])]);
   const substitute=(r,i)=>r.out===QC_COMPOSTER&&i===175?QC_COMPOST_SLABS:r.out===QC_STRING&&i===38?QC_BED_WOOL:r.furnace&&i===33?[33,QC_CHARCOAL]:i===4&&qcAnyPlanks.has(r.out)?qcPlanks:[i];
   const amount=(r,i)=>substitute(r,i).reduce((n,j)=>n+have(j),0);
@@ -13620,9 +13934,209 @@ $('inv-search').onkeydown=e=>{if(e.code==='Escape'){
  else qcCloseInventory()
 }};
 
+// End Layout 2 is selected only on the first visit of a world.
+const QC_END_SOIL=8800,QC_END_LEAVES=8801,QC_END_SAPLING=8802,QC_END_GRASS=8803,QC_END_MUSHROOM=8804,QC_END_MUSHROOM_PALE=8805,QC_END_TREE_TRUNK=8850;
+const qcEndProps=[
+ [QC_END_SOIL,[394,395,106],['End Soil','Почва Края','Ґрунт Енду','Suelo del End']],
+ [QC_END_LEAVES,[396,396,396],['Violet End Leaves','Фиолетовая листва Края','Фіолетове листя Енду','Hojas violetas del End']],
+ [QC_END_SAPLING,[400,400,400],['Violet End Sapling','Саженец фиолетового дерева Края','Саджанець фіолетового дерева Енду','Brote violeta del End']],
+ [QC_END_GRASS,[397,397,397],['End Grass Tuft','Трава Края','Трава Енду','Mata de hierba del End']],
+ [QC_END_MUSHROOM,[398,398,398],['Amaranth End Mushroom','Амарантовый гриб Края','Амарантовий гриб Енду','Seta amaranto del End']],
+ [QC_END_MUSHROOM_PALE,[399,399,399],['Mooncap End Mushroom','Лунный гриб Края','Місячний гриб Енду','Seta lunar del End']]
+];
+for(const [id,tiles,names] of qcEndProps){T[id]=tiles;qcNameItem(id,names)}
+QC_SHOVEL_BLOCKS.add(QC_END_SOIL);LEAF_SET.add(QC_END_LEAVES);SHAPED.add(208);
+for(const id of [QC_END_SAPLING,QC_END_GRASS,QC_END_MUSHROOM,QC_END_MUSHROOM_PALE])PLANT.add(id);
+qcLeafSpecies.set(QC_END_LEAVES,[QC_END_SAPLING,QC_END_TREE_TRUNK]);for(const id of [QC_END_TREE_TRUNK,8931,8932,8933])qcLeafTreeTrunks.add(id);
+Object.assign(COL,{394:'#816880',395:'#77616e',396:'#9744b3',397:'#b57ad8',398:'#ad46ae',399:'#a4b5de',400:'#a864b5'});
+for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+ const n=(x*17+y*29+x*y*7)%43;
+ cx.fillStyle=x%7===0||n<4?'#51335d':n>31?'#b176be':'#855295';cx.fillRect(107*16+x,y,1,1);
+ cx.fillStyle=['#504455','#6d5471','#816382','#96739a'][n%4];cx.fillRect(394*16+x,y,1,1);
+ cx.fillStyle=y<4?['#543d62','#81618d','#926e99'][n%3]:['#7a7065','#8a7d6a','#9b896f','#716963'][n%4];cx.fillRect(395*16+x,y,1,1);
+ if(n>4){cx.fillStyle=['#58276b','#7a368b','#9c4db4','#c66ed5'][n%4];cx.fillRect(396*16+x,y,1,1)}
+}
+for(const [tile,stem,cap,spot] of [[398,'#7e465e','#a540a1','#ec83c7'],[399,'#627893','#b1b6e1','#e8e4f9']])
+ qcPaintPlantTile(tile,(x,y)=>{
+  const r=tile===398?(y===7?2:y<9?4:5):(y===4?0:y<7?2:y<9?3:4);
+  if(y>=(tile===398?7:4)&&y<=11&&Math.abs(x-8)<=r)return (x*5+y*7)%11<3?spot:cap;
+  if(y>=11&&Math.abs(x-8)<2)return stem;
+ });
+qcPaintPlantTile(397,(x,y)=>{
+ const rise=15-y;
+ for(const [b,d,h] of [[3,-1,5],[6,-2,8],[8,0,10],[10,2,7],[13,2,5]])
+  if(rise<h&&Math.abs(x-b-Math.round(d*rise/h))<=+(rise<3))return rise>h*.55?'#e5b4ff':rise>2?'#ba79d9':'#6a4678';
+});
+qcPaintPlantTile(400,(x,y)=>{
+ if(y>9&&Math.abs(x-7-(y<12?1:0))<=1)return x===7?'#665268':'#a485a2';
+ if((x-5)**2+(y-7)**2<14||(x-10)**2+(y-6)**2<23)return ['#723e94','#a854bf','#e598dd'][(x*7+y*5+x*y)%3];
+});
+tex.needsUpdate=true;
+const qcEndSoil=id=>id===207||id===QC_END_SOIL;
+const qcIsChorus=id=>id===208||id===QC_CHORUS_FLOWER;
+const qcChorusDirs=[[0,1,0],[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]];
+const qcChorusfruitCount=()=>2+(Math.random()*3|0);
+const qcEndSeedPhase=k=>qcDimNumber(k,117,k/2)*Math.PI*2;
+function qcEndBiomeAt(x,z){
+ const c=N/2;
+ if(qcEndLayout<2||Math.hypot(x-c,z-c)<15)return 'End Barrens';
+ const q=Math.sin((x-c)*.116+qcEndSeedPhase(13))*.56+Math.cos((z-c)*.12+qcEndSeedPhase(31))*.52+Math.sin((x+z)*.093+qcEndSeedPhase(59))*.29;
+ return q>.12?'Violet Groves':'End Barrens';
+}
+function qcGrowEndTree(x,y,z,native=false){
+ if(get(x,y-1,z)!==QC_END_SOIL||(native?get(x,y,z)!==0:get(x,y,z)!==QC_END_SAPLING)||!T[QC_END_TREE_TRUNK])return false;
+ const h=4+Math.floor(qcDimNumber(x,y+8791,z)*3),core=[],skirt=[];
+ for(let d=0;d<h;d++)core.push([x,y+d,z,QC_END_TREE_TRUNK]);
+ for(let d=h-2;d<=h+1;d++)for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
+  if(d<h&&!a&&!b||Math.abs(a)+Math.abs(b)>(d===h+1?1:d===h-2?2:3))continue;
+  skirt.push([x+a,y+d,z+b,QC_END_LEAVES]);
+ }
+ const plan=native?[...core,...skirt]:qcPlanRoomyGrowth(core,skirt);
+ if(!plan||native&&plan.some(([a,b,c])=>!inside(a,b,c)||get(a,b,c)))return false;
+ for(const [a,b,c,id] of plan)(native?qcBuild:setBlock)(a,b,c,id,true);
+ return true;
+}
+function qcEndChorusNative(x,y,z,h){
+ if(!qcEndSoil(get(x,y-1,z)))return;
+ const free=([a,b,c])=>inside(a,b,c)&&get(a,b,c)===0;
+ let core=[];
+ for(let i=0;i<=h;i++){const p=[x,y+i,z];if(!free(p))break;core.push(p)}
+ if(core.length<3)return;
+ for(const [i,p] of core.entries())qcBuild(...p,i===core.length-1?QC_CHORUS_FLOWER:208);
+ for(let layer=2;layer<core.length-1;layer++){
+  const q=qcDimNumber(x,y+8864+layer,z);
+  if(q>.58)continue;
+  const [a,b]=horizontal[(q*12|0)%horizontal.length],length=q<.22?2:1,rise=q<.35?2:1,branch=[];
+  for(let i=1;i<=length;i++)branch.push([x+a*i,y+layer,z+b*i]);
+  for(let i=1;i<=rise;i++)branch.push([x+a*length,y+layer+i,z+b*length]);
+  if(!branch.every(free))continue;
+  for(const [i,p] of branch.entries())qcBuild(...p,i===branch.length-1?QC_CHORUS_FLOWER:208);
+ }
+}
+function* qcGenerateNewEnd(){
+ const c=N/2,centerRad=N*.295,surface=[];
+ const phase=qcEndSeedPhase(7),islands=[];
+ for(let i=0;i<6;i++){
+  const a=phase+i*Math.PI/3+(qcDimNumber(i,812,8)-.5)*.36,r=N*(.405+qcDimNumber(i,813,7)*.042);
+  islands.push([c+Math.cos(a)*r,c+Math.sin(a)*r,N*(.058+qcDimNumber(i,814,6)*.046),N*(.052+qcDimNumber(i,815,5)*.050),20+Math.floor(qcDimNumber(i,816,4)*13)-6]);
+ }
+ for(let x=0;x<N;x++)for(let z=0;z<N;z++){
+  if(z===0&&x%8===0)yield;
+  const a=x-c,b=z-c,r=Math.hypot(a,b),angle=Math.atan2(b,a),arrival=Math.max(Math.abs(x-(c+12)),Math.abs(z-c));
+  const spread=1-r/(centerRad+Math.sin(angle*3+phase)*4.7+Math.cos(angle*5-phase)*2.8);
+  let mass=spread,h0=20;
+  if(!qcFlatTerrain&&x>1&&x<N-2&&z>1&&z<N-2)for(const [ix,iz,rx,rz,h] of islands){
+   const edge=1-Math.hypot((x-ix)/rx,(z-iz)/rz)+Math.sin(x*.43+z*.29+phase)*.068;
+   if(edge>mass){mass=edge;h0=h}
+  }
+  if(!qcFlatTerrain&&(mass<=0||x<=1||x>=N-2||z<=1||z>=N-2))continue;
+  const wiggle=Math.sin(x*.19+phase)*Math.cos(z*.16-phase)*4.8+Math.cos((x-z)*.29+phase)*2.2+Math.sin((x+z)*.11-phase)*2.7;
+  const flatten=smooth(6,16,r),arrivalBlend=smooth(5,10,arrival);
+  let h=qcFlatTerrain?20:Math.floor(mix(20,mix(17,h0+wiggle,flatten),arrivalBlend));
+  h=Math.max(10,Math.min(H-12,h));
+  const low=qcFlatTerrain?1:Math.max(2,h-(3+Math.floor(Math.min(1,mass)*13+Math.max(0,Math.sin(x*.26-phase)*Math.sin(z*.27+phase))*4)));
+  if(qcFlatTerrain)qcBuild(x,0,z,11);
+  const grove=qcEndBiomeAt(x,z)==='Violet Groves';
+  for(let y=low;y<=h;y++)qcBuild(x,y,z,y===h&&grove?QC_END_SOIL:207);
+  if(r>9&&arrival>6&&x>2&&x<N-3&&z>2&&z<N-3)surface.push([x,h+1,z,grove]);
+ }
+ if(qcStructuresEnabled())for(let i=0;i<7;i++){
+  const a=i*Math.PI*2/7,x=Math.floor(c+Math.cos(a)*21),z=Math.floor(c+Math.sin(a)*21);
+  for(let y=13;y<28+(i*5)%14;y++)for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)qcBuild(x+dx,y,z+dz,197);
+ }
+ qcPlatform(...qcEndExitCenter(),3,207);qcSetEndExit();qcPlatform(c+12,21,c,4,207);
+ const forest=[];
+ for(const [i,[x,y,z,grove]] of surface.entries()){
+  if(i%650===0)yield;
+  if(!grove||get(x,y,z)||qcDimNumber(x,8888,z)<.956||forest.some(p=>Math.hypot(x-p[0],z-p[1])<5))continue;
+  if(qcGrowEndTree(x,y,z,true))forest.push([x,z]);
+ }
+ for(const [i,[x,y,z,grove]] of surface.entries()){
+  if(i%620===0)yield;
+  if(get(x,y,z))continue;
+  const roll=qcDimNumber(x,8910,z);
+  if(roll>(grove?.982:.957))qcEndChorusNative(x,y,z,4+(qcDimNumber(x,8912,z)*4|0));
+  else if(grove&&roll<.29&&get(x,y-1,z)===QC_END_SOIL)
+   qcBuild(x,y,z,roll<.024?QC_END_SAPLING:roll<.065?QC_END_MUSHROOM:roll<.103?QC_END_MUSHROOM_PALE:QC_END_GRASS);
+ }
+}
+function qcChorusBoxes(x,y,z){
+ const boxes=[[5,5,5,11,11,11]];
+ if(qcIsChorus(get(x,y+1,z)))boxes.push([5,11,5,11,16,11]);
+ if(qcIsChorus(get(x,y-1,z))||qcEndSoil(get(x,y-1,z)))boxes.push([5,0,5,11,5,11]);
+ if(qcIsChorus(get(x+1,y,z)))boxes.push([11,5,5,16,11,11]);
+ if(qcIsChorus(get(x-1,y,z)))boxes.push([0,5,5,5,11,11]);
+ if(qcIsChorus(get(x,y,z+1)))boxes.push([5,5,11,11,11,16]);
+ if(qcIsChorus(get(x,y,z-1)))boxes.push([5,5,0,11,11,5]);
+ return boxes;
+}
+const qcChorusTips=new Set(),qcChorusCheck=new Set();
+let qcChorusClock=0,qcChorusCursor=0,qcChorusPruning=false;
+function qcChorusNetwork(x,y,z){
+ const points=[[x,y,z]],seen=new Set([idx(x,y,z)]);let root=null;
+ for(let i=0;i<points.length&&i<160;i++){
+  const [a,b,c]=points[i];
+  if(qcEndSoil(get(a,b-1,c)))root=root===null?b:Math.min(b,root);
+  for(const [u,v,w] of qcChorusDirs)if(qcIsChorus(get(a+u,b+v,c+w))){
+   const k=idx(a+u,b+v,c+w);
+   if(!seen.has(k)){seen.add(k);points.push([a+u,b+v,c+w])}
+  }
+ }
+ return {points,root,large:points.length>=160};
+}
+function qcChorusChanged(x,y,z,k,was,id){
+ if(was===QC_CHORUS_FLOWER)qcChorusTips.delete(k);
+ if(id===QC_CHORUS_FLOWER)qcChorusTips.add(k);
+ if(qcChorusPruning||qcIsChorus(id)||qcEndSoil(id)||!(qcIsChorus(was)||qcEndSoil(was)))return;
+ for(const [a,b,c] of qcChorusDirs)if(qcIsChorus(get(x+a,y+b,z+c)))qcChorusCheck.add(idx(x+a,y+b,z+c));
+}
+function qcStepChorusSupport(){
+ let budget=3,scans=24;
+ for(const k of qcChorusCheck){
+  if(!budget||!scans--)break;qcChorusCheck.delete(k);
+  const x=k%N,y=qcIndexY(k),z=Math.floor(k/N)%N;
+  if(!qcIsChorus(get(x,y,z)))continue;budget--;
+  const {points,root,large}=qcChorusNetwork(x,y,z);
+  if(root!==null||large)continue;
+  qcChorusPruning=true;
+  try{for(const [a,b,c] of points){
+   if(gameMode==='survival'&&get(a,b,c)===QC_CHORUS_FLOWER)spawnDrop(a+.5,b+.35,c+.5,QC_CHORUS_FRUIT,0,1.6,0,.2,qcChorusfruitCount());
+   setBlock(a,b,c,0,true);
+  }}finally{qcChorusPruning=false}
+ }
+}
+function qcGrowChorus(x,y,z){
+ if(get(x,y,z)!==QC_CHORUS_FLOWER)return false;
+ const net=qcChorusNetwork(x,y,z);
+ if(net.large||net.root===null||net.points.length>=46||y-net.root>=8)return false;
+ const free=(a,b,c)=>inside(a,b,c)&&!get(a,b,c)&&!qcGrowthTouchesPlayer(a,b,c);
+ const up=free(x,y+1,z),branches=[];
+ if(y-net.root>=1)for(const [a,b] of horizontal)
+  if(free(x+a,y,z+b)&&free(x+a,y+1,z+b))branches.push([x+a,z+b]);
+ if(!up&&!branches.length)return false;
+ const branch=branches.length&&(!up||y-net.root>=2&&Math.random()<.48)?branches[Math.random()*branches.length|0]:null;
+ setBlock(x,y,z,208,true);
+ if(up)setBlock(x,y+1,z,QC_CHORUS_FLOWER,true);
+ if(branch){setBlock(branch[0],y,branch[1],208,true);setBlock(branch[0],y+1,branch[1],QC_CHORUS_FLOWER,true)}
+ return true;
+}
+function qcTickChorus(dt){
+ if(!dt||!qcChorusTips.size)return;
+ qcChorusClock+=dt;if(qcChorusClock<10)return;qcChorusClock%=10;
+ const near=[];
+ for(const k of qcChorusTips){
+  const x=k%N,y=qcIndexY(k),z=Math.floor(k/N)%N;
+  if(Math.hypot(P.x-x,P.y-y,P.z-z)<22)near.push([x,y,z]);
+ }
+ const count=Math.min(12,near.length);
+ for(let i=0;i<count;i++)if(Math.random()<.22)qcGrowChorus(...near[(qcChorusCursor+i)%near.length]);
+ qcChorusCursor=near.length?(qcChorusCursor+count)%near.length:0;
+}
+
 const QC_NATIVE_PLANT_SOILS=new Map([[QC_WART,[198]],
- [208,[207,208]],                  // Chorus on end stone or an existing stem.
- [QC_CHORUS_FLOWER,[207,208]],
+ [208,[207,208,QC_END_SOIL]],[QC_CHORUS_FLOWER,[207,208,QC_END_SOIL]],
+ [QC_END_SAPLING,[QC_END_SOIL]],[QC_END_GRASS,[207,QC_END_SOIL]],
+ [QC_END_MUSHROOM,[207,QC_END_SOIL]],[QC_END_MUSHROOM_PALE,[207,QC_END_SOIL]],
  [240,[201,199,198]], [241,[202,199,198]],
  [242,[209,230,250]], [455,[209,230,250]], [456,[209,230,250]], [457,[209,230,250]],
  [556,[...qcAzaleaGround]],[QC_AZALEA_GREEN,[...qcAzaleaGround]],
@@ -13657,6 +14171,8 @@ for(const [id,tile,names,c,soils,shape] of qcRegionalPlantRows){
 tex.needsUpdate=true;
 const qcFungusWood=new Map([[240,[201,203,205]],[241,[202,204,206]]]);
 const qcBoneMealRegional=new Map([
+ [207,[QC_CHORUS_FLOWER]],
+ [QC_END_SOIL,[QC_END_GRASS,QC_END_GRASS,QC_END_MUSHROOM,QC_END_MUSHROOM_PALE,QC_END_SAPLING]],
  [199,[QC_CRIMSON_MUSHROOM,QC_WARPED_MUSHROOM]],
  [198,[QC_WART,QC_CRIMSON_MUSHROOM,QC_WARPED_MUSHROOM]],
  [201,[QC_CRIMSON_GRASS,QC_CRIMSON_GRASS,240,QC_CRIMSON_MUSHROOM]],
@@ -13915,6 +14431,19 @@ function qcRepeatPlacement(dt){
  if(qcCompostBlock(target)&&!sneakDown())return;
  handSwing=.24;qcPlaceBlock(id,h,target);
 }
+function qcSpongeAbsorb(p,displaced){
+ const [x,y,z]=p;
+ let n=Number(isWater(displaced));
+ for(let dx=-4;dx<=4;dx++)for(let dy=-4;dy<=4;dy++)for(let dz=-4;dz<=4;dz++){
+  const a=x+dx,b=y+dy,c=z+dz;if(!isWater(get(a,b,c)))continue;
+  setBlock(a,b,c,0,true);n++;
+ }
+ if(n){
+  waterDirty=true;
+  qcFluidSound(displaced===210||qcDimName==='sift'?210:9,{x:x+.5,y:y+.5,z:z+.5},true,.2);
+ }
+ return n;
+}
 function qcPlaceBlock(id,h,target){
  if(id===QC_KELP)return;
  if(id===QC_LILY_PAD){
@@ -13977,7 +14506,8 @@ function qcPlaceBlock(id,h,target){
    }
    const topHalf=replaceHere?Math.abs(h.dy)<.5&&h.hitY-p[1]>=.5:p[1]<h.c[1]||p[1]===h.c[1]&&h.hitY-h.c[1]>=.5;
    let placing=slab?(topHalf?slab.upper:slab.lower):qcBed?48:id;
-   if(id===QC_BAMBOO_GATE)placing=id+((Math.round(P.yaw/(Math.PI/2))%2+2)%2);
+   if(qcEndRod(id))placing=qcEndRodBlock(p,h.c);
+   if(id===QC_BAMBOO_GATE||id===QC_END_GATE)placing=id+((Math.round(P.yaw/(Math.PI/2))%2+2)%2);
    const panel=QC_PANEL_FORMS.get(id);
    if(panel){
     if(panel.door){const floor=get(p[0],p[1]-1,p[2]);if(soft(floor)||SHAPED.has(floor))return}
@@ -14023,6 +14553,7 @@ function qcPlaceBlock(id,h,target){
   if(PLANT.has(id)){
    const [x,y,z]=p,u=get(x,y-1,z);
    if(qcIsBerryVine(id)){if(old&&!overgrowth||!qcBerryVineAttached(x,y,z))return}
+   else if(qcIsChorus(id)){if(old&&!overgrowth||!qcEndSoil(u)&&u!==208&&!horizontal.some(([a,b])=>get(x+a,y,z+b)===208))return}
    else if(QC_NATIVE_PLANT_SOILS.has(id)){if(old&&!overgrowth||!QC_NATIVE_PLANT_SOILS.get(id).includes(u))return}
    else if(id===103){if(old&&!overgrowth||!vineAnchored(x,y,z))return}
     else if(id===102){if(old&&!overgrowth||!bambooSupport(u))return}
@@ -14039,12 +14570,13 @@ function qcPlaceBlock(id,h,target){
    setBlock(...bedHead,116);
    if(QC_BEDS.has(id)){qcBedColors.set(idx(...p),id);qcBedColors.set(idx(...bedHead),id)}
   }
-  if(id===36){
-   for(let dx=-4;dx<=4;dx++)for(let dy=-4;dy<=4;dy++)for(let dz=-4;dz<=4;dz++)
-    if(inside(p[0]+dx,p[1]+dy,p[2]+dz)&&get(p[0]+dx,p[1]+dy,p[2]+dz)===9)setBlock(p[0]+dx,p[1]+dy,p[2]+dz,0,true);
-  }
   if(collides(P.x,P.y,P.z)){setBlock(...p,old===LAVA_FLOW?0:old);if(oldGrassMateId&&qcTallGrass(oldGrassMateId))setBlock(...oldGrassMate,oldGrassMateId,true);if(level!==undefined)wl.set(idx(...p),level);if(pairedDoor)setBlock(...up,0);if(qcBed)setBlock(...bedHead,0);return}
   if(gameMode==='survival'){qcTakeInvStack(id,qcHeldStack(id),1);renderBar()}
+  if(id===36&&qcSpongeAbsorb(p,old)){
+   setBlock(...p,QC_WET_SPONGE,true);
+  }else if(id===QC_WET_SPONGE&&qcDimName==='nether'){
+   setBlock(...p,36,true);sfx('hiss');spawnParticles(p[0]+.5,p[1]+.9,p[2]+.5,'#cfd4d9',6);
+  }
   if(placing===234&&qcDimName==='overworld')qcTryEndFrame(...p);
   sfx('plc');
 }
@@ -14096,7 +14628,7 @@ function qcStepPearls(dt){
    }
   }
   if(hit||q.t<=0){
-   if(hit&&qcPearlTeleport(p))sfx('click');
+   if(hit&&qcPearlTeleport(p)){sfx('click');qcPearlArrivalMite();}
    disposeMesh(q.mesh,true);qcPearls.splice(i,1);
   }
  }
@@ -14130,7 +14662,7 @@ function act(put,done){
  }
  if(put&&qcSpawnerInteract(id))return;
  if(put){
-  const h=ray();if(h&&(qcSignInteract(h,id)||qcCopperInteract(id,h.c)||(!sneakDown()&&qcOpenChest(h.c))))return;
+  const h=ray();if(h&&(qcSignInteract(h,id)||qcStripWood(id,h.c)||qcCopperInteract(id,h.c)||(!sneakDown()&&qcOpenChest(h.c))))return;
  }
  if(put&&id===300){qcThrowPearl();return}
  if(put&&id===QC_CHORUS_FRUIT){qcEatChorus();return}
@@ -14205,6 +14737,8 @@ function act(put,done){
    const [x,y,z]=h.c,t=get(x,y,z);
    if(qcHugeMushroomTypes.has(t)){if(!qcGrowHugeMushroom(x,y,z))return}
    else if(qcAzaleaPlants.has(t)){if(!qcAzaleaTree(x,y,z))return}
+   else if(t===QC_END_SAPLING){if(!qcGrowEndTree(x,y,z))return}
+   else if(t===QC_CHORUS_FLOWER){if(!qcGrowChorus(x,y,z))return}
    else if(qcFungusWood.has(t)){if(!qcGrowNetherFungus(x,y,z))return}
    else if(qcBoneMealRegional.has(t)||t===1||t===106||t===211){if(!qcPaintRegionalGround(x,y,z,t))return}
    else if(t===QC_BARE_VINE){setBlock(x,y,z,QC_BERRY_VINE,true);qcBerryTimers.delete(idx(x,y,z))}
@@ -14214,6 +14748,7 @@ function act(put,done){
   }
   const target=get(...h.c);
   if(qcUseMusicBlock(h.c,target,id)){haptic();return}
+  if(target===QC_STONECUTTER&&!sneakDown()){openInv(true,'stonecutter',h.c);return}
   if(target===29||target===30){openInv(true,target===30?'furnace':true,h.c);return}
   if(target===48||target===116){
    P.spawn=[h.c[0]+.5,h.c[1]+1,h.c[2]+.5];
@@ -14264,9 +14799,8 @@ function act(put,done){
   if(DOOR.has(target))for(const d of [-1,1])if(get(h.c[0],h.c[1]+d,h.c[2])===target)setBlock(h.c[0],h.c[1]+d,h.c[2],0);
   setBlock(...h.c,target===81?9:0);
   for(let y=h.c[1]+1;;y++){
-   const up=get(h.c[0],y,h.c[2]);if(qcAquaticPlant(up)||qcIsBerryVine(up)||!PLANT.has(up)&&up!==61&&!isSnowLayer(up))break;
+   const up=get(h.c[0],y,h.c[2]);if(qcAquaticPlant(up)||qcIsBerryVine(up)||qcIsChorus(up)||!PLANT.has(up)&&up!==61&&!isSnowLayer(up))break;
    setBlock(h.c[0],y,h.c[2],0);
-   if(gameMode==='survival'&&up===QC_CHORUS_FLOWER)spawnDrop(h.c[0]+.5,y,h.c[2]+.5,QC_CHORUS_FRUIT);
    if(gameMode==='survival'&&(up===61||up===77||up===102||up===103||up===556))spawnDrop(h.c[0]+.5,y,h.c[2]+.5,up);
   }
   spawnParticles(...h.c,COL[T[target]?.[1]||0]||'#aaa',8);
@@ -14287,7 +14821,7 @@ function act(put,done){
    else if(target===52||target===QC_FARM_RECOVERY)drop=2;
    if(silk&&(placeable(canonical(target))||placeable(target)))drop=target===81?0:PLANT.has(target)?target:canonical(target);
    if(qcBedDrop)drop=qcBedDrop;
-   if(drop)spawnDrop(h.c[0]+.5,h.c[1]+.35,h.c[2]+.5,drop,0,1.8,0,.15,target===QC_MELON&&!silk?3+Math.floor(Math.random()*5):silk?1:(target===QC_LAPIS_ORE||target===7907)?3+Math.floor(Math.random()*3):target===QC_BOOKSHELF?3:(target===467||qcDeepRedOre(target))?2+Math.floor(Math.random()*3):1);
+   if(drop)spawnDrop(h.c[0]+.5,h.c[1]+.35,h.c[2]+.5,drop,0,1.8,0,.15,target===QC_CHORUS_FLOWER&&drop===QC_CHORUS_FRUIT?qcChorusfruitCount():target===QC_MELON&&!silk?3+Math.floor(Math.random()*5):silk?1:(target===QC_LAPIS_ORE||target===7907)?3+Math.floor(Math.random()*3):target===QC_BOOKSHELF?3:(target===467||qcDeepRedOre(target))?2+Math.floor(Math.random()*3):1);
   }
   breakSound(target);
  }
@@ -16464,7 +16998,7 @@ function qcStepNaturalGrowth(dt){
  dt*=gamerules.randomTickSpeed;
  if(!dt)return;
  growSaplings(dt);qcStepCane(dt);qc14StepBamboo(dt);qcStepKelp(dt);updateVines(dt);
- qcStepGrass(dt);qcStepFarm(dt);qcStepSpikeGrowth(dt);qcStepWart(dt);qcStepBerryGrowth(dt);
+ qcStepGrass(dt);qcStepFarm(dt);qcStepSpikeGrowth(dt);qcStepWart(dt);qcStepBerryGrowth(dt);qcTickChorus(dt);
 }
 qcPackInit();
 let prevT=0;
@@ -16479,7 +17013,7 @@ renderer.setAnimationLoop(t=>{
  qcTickCaptions(inMenu);qcTickAudio(dt,inMenu);
  if(!worldLoaded||inMenu&&panoramaMenu){qcHeatVisual(true);renderPanorama(t);return}
  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('item-toast').classList.remove('show')}
-  if(playing){if(qcStepDimension(dt))return;physics(dt);if(playing)updateMobs(dt);updateDrops(dt);qcStepFishing(dt);stepWater(dt);qcStepLavaDrips(dt);stepIceHeat(dt);stepLava(dt);stepFall(dt);updateFalling(dt);decayLeaves(dt*gamerules.randomTickSpeed);qcStepGroundFire(dt);qcStepNaturalGrowth(dt);updateFuses(dt);updateShots(dt);updateMining(dt);qcRepeatPlacement(dt);updateSurvival(dt);updateEnvironment(dt)}
+  if(playing){if(qcStepDimension(dt))return;physics(dt);if(playing)updateMobs(dt);updateDrops(dt);qcStepFishing(dt);stepWater(dt);qcStepLavaDrips(dt);stepIceHeat(dt);stepLava(dt);stepFall(dt);updateFalling(dt);decayLeaves(dt*gamerules.randomTickSpeed);qcStepGroundFire(dt);qcStepChorusSupport();qcStepNaturalGrowth(dt);updateFuses(dt);updateShots(dt);updateMining(dt);qcRepeatPlacement(dt);updateSurvival(dt);updateEnvironment(dt)}
  if(inMenu)updateEnvironment(reducedMotion.matches?0:dt,true);
  for(const m of mobs)qcRenderMobTint(m);
  for(const b of qcBoats)qcShadeBoat(b);
@@ -16504,7 +17038,7 @@ renderer.setAnimationLoop(t=>{
   const nowWeather=!isRaining?'Clear':bm==='Winter'||bm==='Mountains'&&P.y>=39?(isThunder?'Thunder snow':'Snow'):bm==='Desert'?(isThunder?'Thunder sandstorm':'Sandstorm'):isThunder?'Thunderstorm':'Rain';
   const changed=Object.entries(gamerules).filter(([k,v])=>DEFAULT_RULES[k]!==v).map(([k,v])=>k+'='+v);
   const layer=MIN_Y<0&&P.y<0?qc13Text('Deepslate','Глубинный сланец','Глибинний сланець','Pizarra profunda')+' · ':'';
-  $('f3').textContent=`Qubecraft v1.4 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nLayer: ${layer}Y ${MIN_Y}…${H-1}\nSeed: ${seed}\nWeather: ${nowWeather}\nGamerules changed: ${changed.join(', ')||'None'}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
+  $('f3').textContent=`Qubecraft v1.4.1 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nLayer: ${layer}Y ${MIN_Y}…${H-1}\nSeed: ${seed}\nWeather: ${nowWeather}\nGamerules changed: ${changed.join(', ')||'None'}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
  }
  const renderWorld=()=>{
   if(qcShotQueued&&playing&&!inMenu)qcShotCaptureFrame();else{if(qcShotQueued){qcShotQueued=false;qcShotBusy=false;}const lightningFrame=qc14Flash>0&&!inMenu&&qcDimension()==='overworld'&&!isLava(get(Math.floor(camera.position.x),Math.floor(camera.position.y),Math.floor(camera.position.z)))&&scene.background?.isColor;

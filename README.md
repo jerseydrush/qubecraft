@@ -1,11 +1,11 @@
-[![Version](https://img.shields.io/badge/version-1.4-green.svg)](https://github.com/jerseydrush/qubecraft)
+[![Version](https://img.shields.io/badge/version-1.4.1-green.svg)](https://github.com/jerseydrush/qubecraft)
 [![License](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
 
 # Qubecraft
 
 Qubecraft is an independent fan project for web browsers and Telegram Mini Apps. It is not owned by, affiliated with, or endorsed by Mojang or Microsoft. Minecraft and associated marks belong to their respective owners.
 
-[English](#english) · [Українська](#українська) · [Русский](#русский) · [Español](#español) · [Changelog 1.4](#14)
+[English](#english) · [Українська](#українська) · [Русский](#русский) · [Español](#español) · [Changelog 1.4.1](#141)
 
 ## English
 
@@ -13,7 +13,7 @@ Qubecraft is an independent fan project for web browsers and Telegram Mini Apps.
 
 - **Overworld** — Explore caves and swamps, or mine emeralds in the mountains.
 - **Nether** — Light an obsidian portal to reach fortresses and bastions.
-- **End** — Find the stronghold with `/locate end`, fill the portal frame with Eyes of Ender and face the dragon.
+- **End** — Find the stronghold with `/locate end`, fill the portal frame with Eyes of Ender and face the dragon. Newly explored End worlds feature seed-dependent landscapes and purple woodland.
 - **Sift** — Play the three note blocks from left to right in the Deep Dark vault to reach islands with healing water.
 
 ### Features
@@ -76,6 +76,16 @@ To play locally, open `index.html` in a browser. The page loads Three.js from a 
 Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres dobles, cofres de Ender compartidos y generadores configurables. Puedes personalizar las teclas, el FOV y los controles táctiles. Hay subtítulos de sonido, aspectos PNG, paquetes de recursos y exportación de mundos en JSON. Descarga el ejemplo en **Ajustes → Paquete de recursos**.
 
 ## Changelog
+
+### 1.4.1
+
+- **The End:** Newly visited End worlds have seed-dependent islands, hills and violet groves. Their new soil supports End trees, saplings, grass and decorative mushrooms. Bone meal works on the soil and saplings. Previously visited End worlds retain their terrain and builds.
+- **Chorus and purpur:** Chorus grows taller and branches. Flowers yield multiple fruits; plant chorus on End stone and use bone meal to grow it faster. Smelt the fruit into non-edible popped chorus fruit to craft purpur building blocks and placeable, glowing End rods.
+- **Wood:** End wood has purple planks, matching building pieces, doors, trapdoors, signs and a boat. Right-click logs with an axe to strip them, including Nether logs. Three logs also craft three all-bark blocks without exposed end grain.
+- **Stonecutting:** Craft a stonecutter from three stone blocks and one iron ingot. One building block makes one stair or wall, or two slabs. Smelt cobblestone into stone and stone into smooth stone. Silk Touch collects stone intact; smooth stone has slabs, stairs and walls.
+- **Sponges:** Dry sponges absorb ordinary and pearlescent water, then turn wet and stop absorbing. Dry them in a furnace or by placing them in the Nether. A hoe is the fastest tool for both. Dry sponges are no longer craftable from hay and wool.
+- **Cheese:** Turn a milk bucket into cheese and keep the empty bucket. Cheese is edible; nine pieces compact into a cheese block with matching slabs, stairs and connecting walls.
+- **New mobs:** The Overworld stronghold has a silverfish spawner near the End portal. A successful Ender Pearl teleport has a small chance to spawn an Endermite at the destination. Silverfish usually drop one iron ingot, sometimes none, and rarely two; Endermites have a 25% chance to drop one chorus fruit.
 
 ### 1.4
 
