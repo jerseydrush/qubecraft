@@ -7493,7 +7493,39 @@ function makeMobMesh(tp){
  const legPos=tp.hostile?[[-.15,0],[.15,0]]:[[-.2,-.3],[.2,-.3],[-.2,.3],[.2,.3]];
  for(const [lx,lz] of legPos)add(new THREE.BoxGeometry(.18,tp.hostile?.45:.32,.18),tp.leg,lx,tp.hostile?.22:.16,lz);
  if(tp.kind==='panda'){for(const x of [-.17,.17]){add(new THREE.BoxGeometry(.14,.14,.12),0x212121,x,.78,.79);add(new THREE.BoxGeometry(.18,.16,.16),0x212121,x,.99,.58)}}
+ if(tp.kind==='zombie'||tp.kind==='skeleton'){
+  const bones=tp.kind==='skeleton';
+  g.userData.qcHumanoidArms=[-1,1].map(side=>{
+   const arm=new THREE.Group();arm.position.set(side*(bones?.34:.35),1.23,.01);
+   arm.rotation.set(bones?-.15:-1.14,side*.04,side*(bones?.09:.11));g.add(arm);
+   if(bones){
+    qcPiece(arm,[.145,.125,.145],[0,-.055,0],tp.head);
+    qcPiece(arm,[.105,.265,.11],[0,-.223,0],tp.body);
+    qcPiece(arm,[.095,.22,.10],[0,-.443,.032],tp.head);
+    qcPiece(arm,[.132,.104,.143],[0,-.585,.041],tp.leg);
+   }else{
+    qcPiece(arm,[.196,.32,.21],[0,-.16,0],new THREE.Color(tp.body).lerp(new THREE.Color(tp.leg),.36));
+    qcPiece(arm,[.17,.24,.178],[0,-.414,.011],tp.head);
+    qcPiece(arm,[.186,.122,.184],[0,-.567,.025],tp.head);
+   }
+   return arm;
+  });
+ }
  return g;
+}
+function qcUpdateHumanoidArms(m,dt,close){
+ const arms=m.mesh.userData.qcHumanoidArms;if(!arms)return;
+ const bones=m.kind==='skeleton',motion=!reducedMotion.matches;
+ const speed=Math.min(1,Math.hypot(m.vx,m.vz)/2);
+ m.qcArmPhase=(m.qcArmPhase||0)+dt*(2.5+5.5*speed);
+ const wave=motion?Math.sin(m.qcArmPhase)*speed*(bones?.32:.093):0;
+ m.qcIceGesture=Math.max(0,(m.qcIceGesture||0)-dt);
+ const throwPose=motion?Math.sin(Math.PI*m.qcIceGesture/.34)*.92:0;
+ const striking=close&&m.cd>.80;
+ for(let i=0;i<arms.length;i++){
+  const arm=arms[i],target=(bones?(striking?-.85:-.15):close?-1.46:-1.14)+(i===0?wave:-wave)-(i===1?throwPose:0);
+  arm.rotation.x+=(target-arm.rotation.x)*Math.min(1,dt*13);
+ }
 }
 function styleSheep(m){
  const fleece=m.mesh.children[0];if(!fleece)return;
@@ -8285,6 +8317,7 @@ function updateMobs(dt){
    }
    m.vy=0;m.fallPeak=null;
   }else m.y=ny;
+  qcUpdateHumanoidArms(m,dt,gameMode==='survival'&&dist<10);
   m.mesh.position.set(m.x,m.y,m.z);m.mesh.rotation.y=m.yaw;
   // Sparse, frame-rate-independent ambient voices are scheduled centrally.
   }finally{if(mobs[i]===m)qcFluidContact(m)}
@@ -8344,10 +8377,12 @@ function qcHostileVariant(egg){
 function qcFrostEquip(m,carrier){
  if(m.kind!=='zombie'||m.biomeVariant!=='Winter'||!carrier)return;
  m.qcIceCarrier=true;m.qcIceClock=.65+Math.random()*.9;
- qcPiece(m.mesh,[.145,.46,.14],[.34,.84,.20],0x8daac5);
- const shard=qcPiece(m.mesh,[.135,.28,.12],[.36,.73,.345],0x82d6ff);
- shard.rotation.z=-.33;
- qcPiece(m.mesh,[.063,.20,.05],[.387,.766,.412],0xc8f3ff).rotation.z=-.33;
+ const hand=m.mesh.userData.qcHumanoidArms?.[1];
+ if(hand){
+  const shard=qcPiece(hand,[.13,.29,.125],[.006,-.588,.144],0x82d6ff);
+  shard.rotation.z=-.33;
+  qcPiece(hand,[.058,.19,.042],[.023,-.568,.211],0xc8f3ff).rotation.z=-.33;
+ }
 }
 function qcFrostThrow(m,dt,dist){
  if(!m.qcIceCarrier||gameMode!=='survival')return false;
@@ -8359,7 +8394,7 @@ function qcFrostThrow(m,dt,dist){
   const v=new THREE.Vector3(P.x,P.y+playerHeight()*.55,P.z).sub(mesh.position).normalize().multiplyScalar(11.5);
   mesh.position.addScaledVector(v,.038);scene.add(mesh);
   qcMobShots.push({mesh,v,t:1.5,iceShard:true,dmg:3});
-  m.qcIceClock=2.6+Math.random()*1.2;sfx('throw',m);
+  m.qcIceClock=2.6+Math.random()*1.2;m.qcIceGesture=.34;sfx('throw',m);
  }
  return true;
 }
