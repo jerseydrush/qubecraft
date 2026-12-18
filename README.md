@@ -1,11 +1,11 @@
-[![Version](https://img.shields.io/badge/version-1.4.1-green.svg)](https://github.com/jerseydrush/qubecraft)
+[![Version](https://img.shields.io/badge/version-1.4.2-green.svg)](https://github.com/jerseydrush/qubecraft)
 [![License](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
 
 # Qubecraft
 
 Qubecraft is an independent fan project for web browsers and Telegram Mini Apps. It is not owned by, affiliated with, or endorsed by Mojang or Microsoft. Minecraft and associated marks belong to their respective owners.
 
-[English](#english) · [Українська](#українська) · [Русский](#русский) · [Español](#español) · [Changelog 1.4.1](#141)
+[English](#english) · [Українська](#українська) · [Русский](#русский) · [Español](#español) · [Changelog 1.4.2](#142)
 
 ## English
 
@@ -76,6 +76,26 @@ To play locally, open `index.html` in a browser. The page loads Three.js from a 
 Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres dobles, cofres de Ender compartidos y generadores configurables. Puedes personalizar las teclas, el FOV y los controles táctiles. Hay subtítulos de sonido, aspectos PNG, paquetes de recursos y exportación de mundos en JSON. Descarga el ejemplo en **Ajustes → Paquete de recursos**.
 
 ## Changelog
+
+### 1.4.2
+
+- Inventory, crafting, and chests have a fixed close button and scrollable content. Search stays accessible, and inventory shortcuts remain visible on short screens.
+- Moving a mobile control slider or resetting the controls previews the actual placement for a few seconds.
+- On phones, the hotbar shows nine slots in landscape and five in portrait. Rotating back restores access to the hidden slots without removing their items.
+- Bees fly around obstacles to visit flowers and bring nectar back to their nest. Use an empty glass bottle on a full nest to collect honey. Four honey bottles craft a honey block and return the empty bottles.
+- Inventory holds 36 stacks, including the hotbar. Overflow stays on the ground in Survival, but excess picked-up items disappear in Creative. Dropped items expire after 10 minutes of play and keep their age across saves.
+- The fatal damage source appears on the death screen and in chat. It is preserved when reloading a world from its death screen.
+- Fishing rods support Lure I–III to shorten bite times, as well as Unbreaking and Mending. Fortune I–III boosts ore drops on pickaxes, flint odds on shovels, melon slices and glowstone dust on axes, and mature crops on hoes. Find Lure and Fortune books in fishing loot and treasure-room chests.
+- Soul sand slows movement. Soul Speed I–II boots make it faster instead. Frost Walker boots freeze nearby still surface water when walking at shore level; the ice cracks and melts in bright conditions, and persists through the night until daylight. Respiration I–III helmets slow underwater air loss.
+- Oceans in newly created worlds can contain ruins with magma and chests buried in sand or gravel. Look for coal, bones or rotten flesh, plus occasional enchanted books, fishing rods, seagrass or a golden apple. Sea pickles grow near ruins in groups of one to four; harvest them by hand. Warm oceans have turquoise water and sandstone ruins; ordinary ocean ruins retain their normal, mossy and cracked stone brick. Warm oceans grow living coral in four colors, with fans and branch shapes that preserve water and can attach to the sides or underside. Coral grays out when dry and is harvested with Silk Touch. Underwater visibility is limited by colored haze. Warmer waters have a lighter green tint and more transparency, with a gentler effect in jungles and deserts.
+- Turtles spawn in oceans and breed when fed seagrass. Their nests can hold four eggs per block, hatch into baby turtles and can be trampled by zombies. Breed turtles or search ocean ruins for scutes. Five scutes craft a turtle shell helmet, which extends breathing time underwater and can use Respiration.
+- Different kinds of mobs can spawn as juveniles via natural spawns or summon eggs. Young mobs, including turtles hatched from nests and young zombies, mature after ten real minutes. Scripted boss encounters remain adult.
+- Moving too far from a cast pulls the bobber back and ends fishing. The bobber also lands on dry ground and can hook nearby mobs on impact; reel to pull a hooked mob toward you. Fish bite only in water, and a catch gives an item, not a live fish.
+- Adult sulfur cubes are larger and can spring out of water more easily. Deep lava lakes are slightly rarer in new worlds. They are rarer still near ice caves, where chalk-white calcite now forms veins through exposed deepslate. Dark caves spawn hostile mobs a little more often.
+- Block placement and breaking have separate sounds across eleven material families, including wood, stone, dirt, sand, gravel, glass, ice, plants, cloth, snow and metal.
+- Anvils restore the durability of tools and armor with their repair materials, or combine two identical pieces into one. Material repair costs more for armor and preserves enchantments and dyes.
+- New worlds have occasional small pockets of plain dirt inside underground stone and deepslate.
+- Golden apples grant 4 absorption HP and brief regeneration. Enchanted golden apples grant 16 absorption HP, longer regeneration, and two minutes of fire resistance and damage resistance. Brew regeneration with a ghast tear, absorption with a golden apple, resistance with an iron ingot, and fire resistance with magma cream. All use Awkward Potions; add gunpowder for splash versions.
 
 ### 1.4.1
 
