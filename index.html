@@ -29,8 +29,10 @@ h1{font:900 34px ui-monospace,monospace;letter-spacing:1.5px;color:#fff;text-sha
 button,select,input[type=text]{font:600 15px system-ui,sans-serif;color:#fff;background:#2c3647;border:0;border-radius:12px;padding:12px;cursor:pointer;touch-action:none}
 select,input[type=text]{padding:10px 12px;width:100%}
 .main{background:var(--acc);color:#08210a}
-.tg-btn{position:absolute;top:14px;right:14px;width:38px;height:38px;padding:0;display:grid;place-items:center;border-radius:50%;background:#229ED9;color:#fff}
-.tg-btn svg{width:20px;height:20px;fill:currentColor}
+:is(.tg-btn,.github-btn){position:absolute;top:14px;width:38px;height:38px;padding:0;display:grid;place-items:center;border-radius:50%;color:#fff;text-decoration:none}
+.tg-btn{right:14px;background:#229ED9}.github-btn{left:14px;background:#292f3a}
+:is(.tg-btn,.github-btn) svg{width:20px;height:20px;fill:currentColor}
+.github-btn:hover{background:#414a58}.github-btn:focus-visible{outline:2px solid #fff;outline-offset:3px}
 label{display:grid;gap:4px;text-align:left;font-size:14px}
 input[type=range]{width:100%;touch-action:pan-x}
 .hide{display:none!important}
@@ -91,7 +93,8 @@ input[type=range]{width:100%;touch-action:pan-x}
   .screen>.panel .logo{margin-top:0;gap:2px}
   .screen>.panel .logo svg{width:30px;height:30px}
   .screen>.panel button,.screen>.panel select,.screen>.panel input[type=text]{padding:6px 10px;font-size:13px;touch-action:pan-y}
-  .screen>.panel .tg-btn{padding:0;top:8px;right:8px;width:32px;height:32px}
+  .screen>.panel :is(.tg-btn,.github-btn){padding:0;top:8px;width:32px;height:32px}
+  .screen>.panel .tg-btn{right:8px}.screen>.panel .github-btn{left:8px}
   #inv-grid,.craft-list{max-height:41dvh}
  }
  /* Separate safe-area lanes for the touch HUD. */
@@ -363,6 +366,9 @@ canvas[data-qc-lamp-tint="blue"]{--qc-glow:#82dfff}canvas[data-qc-lamp-tint="pur
 </div>
 
 <div id="menu" class="screen menu-bg"><div class="panel">
+ <a id="github-link" class="github-btn" href="https://github.com/jerseydrush/qubecraft" target="_blank" rel="noopener noreferrer" aria-label="GitHub: Qubecraft" title="GitHub: Qubecraft">
+  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38l-.01-1.49c-2.23.49-2.7-.95-2.7-.95-.36-.93-.89-1.18-.89-1.18-.73-.5.05-.49.05-.49.81.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.67.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.63 7.63 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.87 3.76-3.65 3.96.29.25.54.74.54 1.49l-.01 2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>
+ </a>
  <button id="channel" class="tg-btn" aria-label="Telegram @qubecraft" title="@qubecraft">
   <svg viewBox="0 0 24 24"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg>
  </button>
@@ -599,6 +605,12 @@ I18N.es={
  worlds:'Mundos / Nuevo',exp:'Descargar mundo',imp:'Cargar archivo',impOk:'¡Mundo cargado!',impFail:'Archivo de mundo no válido',
  opts:'Ajustes',openWeb:'Abrir en el navegador',done:'Listo',dist:'Distancia de renderizado',sens:'Sensibilidad de la cámara',hbar:'Espacios de la barra rápida',snd:'Sonido',fog:'Niebla',lang:'Idioma',jump:'Saltar',drop:'Soltar',brk:'Romper',plc:'Colocar / Usar',pause:'Pausa',inv:'Inventario',craft:'Fabricar / Fundir',mode:'Modo de juego',surv:'Supervivencia',crea:'Creativo',spec:'Espectador',seed:'Semilla (vacío = aleatoria)',seedPh:'Semilla aleatoria',create:'Crear',cancel:'Atrás',dead:'¡Has muerto!',respawn:'Reaparecer',warn:'Telegram puede borrar la caché local. Descarga una copia de seguridad de tu mundo.',
  items:Object.assign(Object.create(I18N.en.items),['Mano','Hierba','Tierra','Piedra','Tablones','Arena','Ladrillo','Cristal','Tronco de roble','Agua','Hojas de roble','Roca madre','Pico','Hacha','Espada','Manzana','Pan','Carne cruda','Baya','Tronco de abedul','Tablones de abedul','Tronco de abeto','Tablones de abeto','Roca','Mena de carbón','Mena de hierro','Mena de oro','Estantería','Bloque rojo','Mesa de trabajo','Horno','Lingote de hierro','Lingote de oro','Carbón','Algas','Antorcha','Esponja','Tijeras','Lana blanca','Heno','Lana roja','Lana amarilla','Lana azul','Hierba alta','Amapola','Diente de león','Tinte rojo','Tinte amarillo','Cama','Escaleras','Losa de piedra','Azada','Tierra de cultivo','Valla','Puerta de valla','Nieve','Hielo','Palo','Puerta de roble','Puerta de abedul','Puerta de abeto','Cactus','Arbusto seco'])
+};
+const QC_BROWSER_SAVE_WARN={
+ en:'Your browser may clear local data. Download your world to keep a backup.',
+ ru:'Браузер может очистить локальные данные. Скачай мир, чтобы сохранить резервную копию.',
+ uk:'Браузер може очистити локальні дані. Завантаж світ, щоб зробити резервну копію.',
+ es:'Tu navegador puede borrar los datos locales. Descarga tu mundo para guardar una copia de seguridad.'
 };
 const sysLang=(safe(()=>tg.initDataUnsafe.user.language_code)||navigator.language||'en').slice(0,2);
 const defLang=I18N[sysLang]?sysLang:'en';
@@ -20501,7 +20513,7 @@ function applyLang(){
  $('save').textContent=t.save;
  const [m,v,am]={es:['Menú principal','Volumen de efectos','Ambiente y clima'],en:['Main menu','Effects volume','Ambient & weather'],uk:['Головне меню','Гучність ефектів','Фон і погода'],ru:['Главное меню','Громкость эффектов','Фон и погода']}[cfg.lang];
  $('to-main').textContent=m;$('lbl-vol').textContent=v;$('lbl-amb').textContent=am;$('pause-export').textContent=t.exp;$('worlds-btn').textContent=t.worlds;$('export').textContent=t.exp;$('import').textContent=t.imp;
- $('opts').textContent=t.opts;$('open-web').textContent=t.openWeb;$('warn').textContent=t.warn;
+ $('opts').textContent=t.opts;$('open-web').textContent=t.openWeb;$('warn').textContent=qcInTelegram?t.warn:QC_BROWSER_SAVE_WARN[cfg.lang]||QC_BROWSER_SAVE_WARN.en;
  $('lbl-dist').textContent=t.dist;$('lbl-sens').textContent=t.sens;$('lbl-hbar').textContent=t.hbar;$('lbl-snd').textContent=t.snd;$('lbl-fog').textContent=t.fog;$('lbl-lang').textContent=t.lang;
  $('back').textContent=t.done;$('jump').textContent=t.jump;$('drop-btn').textContent=t.drop;$('break').textContent=t.brk;$('place').textContent=t.plc;
  $('pause').setAttribute('aria-label',t.pause);$('tab-inv').textContent=t.inv;$('tab-owned').textContent={en:'My items',es:'Mis objetos',ru:'Мои вещи',uk:'Мої речі'}[cfg.lang];$('tab-craft').textContent=t.craft;qcCloseLabel($('inv-close'));
@@ -20715,6 +20727,11 @@ qcHotbarPortrait.addEventListener?.('change',qcRefreshHotbarLayout);
 if(!qcHotbarPortrait.addEventListener)qcHotbarPortrait.addListener(qcRefreshHotbarLayout);
 $('qc142-hbar-setting').classList.toggle('hide',touch);
 qcSetupControls();view();applyLang();
+$('github-link').addEventListener('click',e=>{
+ if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey&&qcInTelegram&&typeof tg?.openLink==='function'){
+  const opened=safe(()=>{tg.openLink(e.currentTarget.href);return true});if(opened)e.preventDefault();
+ }
+});
 click('channel',()=>{const u='https://t.me/qubecraft';if(tg&&tg.initData)tg.openTelegramLink(u);else open(u,'_blank')});
 click('open-web',()=>{if(!qcInTelegram)return;const u='https://qubecraft.pages.dev/';if(tg?.openLink)tg.openLink(u);else open(u,'_blank')});
 $('pause').onclick=()=>{haptic();pause()};
