@@ -8356,26 +8356,27 @@ function qcChargeCreepersAtStrike(x,y,z,direct=false){
 const QC_MANUAL_EGG_LIMIT=80,QC_SPECIAL_TOTAL_LIMIT=128;
 const qcEggSpawnCount=()=>mobs.filter(m=>m.placedEgg&&!m.dead&&m.hp>0).length;
 const qcIsAquaticEgg=kind=>kind==='fish'||kind==='axolotl'||qcIsSquid(kind);
-function spawnEggMob(id,x,y,z,saved=null,naturalSpawn=false){
+function spawnEggMob(id,x,y,z,saved=null,naturalSpawn=false,variant=null){
  const egg=EGGS.get(id);
  if(!egg||!inside(Math.floor(x),Math.floor(y),Math.floor(z))||!naturalSpawn&&qcEggSpawnCount()>=QC_MANUAL_EGG_LIMIT)return false;
  if(egg[0]==='turtle'){
   const idAt=get(Math.floor(x),Math.floor(y),Math.floor(z));
   if(!saved&&(qcSolid(idAt)||isLava(idAt)))return false;
-  return !!qcAddMob('turtle',[x,y,z],{...saved,egg:id,naturalSpawn});
+  return !!qcAddMob('turtle',[x,y,z],{...variant,...saved,egg:id,naturalSpawn});
  }
- if(egg[0]==='bat')return !saved&&qcBatSpace(x,y,z)&&!!qcAddMob('bat',[x,y,z],{egg:id,naturalSpawn});
+ if(egg[0]==='bat')return !saved&&qcBatSpace(x,y,z)&&!!qcAddMob('bat',[x,y,z],{...variant,egg:id,naturalSpawn});
  if(QC_TYPES[egg[0]]){
   const b=get(x|0,Math.floor(y),z|0),aquatic=egg[0]==='axolotl'||qcIsSquid(egg[0]);
   if(saved||isLava(b)||(aquatic?!isWater(b):qcSolid(b)||qcSolid(get(x|0,Math.floor(y+1),z|0))||isWater(b)))return false;
-  return !!qcAddMob(egg[0],[x,y,z],{egg:id,naturalSpawn});
+  return !!qcAddMob(egg[0],[x,y,z],{...variant,egg:id,naturalSpawn});
  }
  const [key,,,,body,spot,drop]=egg,kind=key.split(':').at(-1),hostile=['zombie','skeleton','creeper'].includes(kind),fish=kind==='fish';
  const feet=get(Math.floor(x),Math.floor(y),Math.floor(z)),head=get(Math.floor(x),Math.floor(y+1),Math.floor(z));
  if(!saved&&(fish?!isWater(feet):!soft(feet)||!soft(head)||isWater(feet)||isLava(feet)))return false;
- const wool=kind==='sheep'?(saved?(QC_BED_WOOL.includes(saved.wool)?saved.wool:38):QC_BED_WOOL[Math.floor(Math.random()*QC_BED_WOOL.length)]):null;
+ const wool=kind==='sheep'?(QC_BED_WOOL.includes(variant?.wool)?variant.wool:saved?(QC_BED_WOOL.includes(saved.wool)?saved.wool:38):QC_BED_WOOL[Math.floor(Math.random()*QC_BED_WOOL.length)]):null;
  const tp={kind,body:wool?COL[T[wool][1]]:body,head:wool?0xd8c3b0:kind==='panda'?0xffffff:body,leg:spot,hostile,drop:wool||drop};
- const coat=fish?(Number.isInteger(saved?.coat)&&QC_FISH_COATS[saved.coat]?saved.coat:Math.floor(Math.random()*QC_FISH_COATS.length)):undefined;
+ const requestedCoat=saved?.coat??variant?.coat;
+ const coat=fish?(Number.isInteger(requestedCoat)&&QC_FISH_COATS[requestedCoat]?requestedCoat:Math.floor(Math.random()*QC_FISH_COATS.length)):undefined;
  const mesh=fish?qcFishModel(coat):makeMobMesh(tp);
  if(kind==='chicken')mesh.scale.set(.65,.65,.65);
  mesh.position.set(x,y,z);scene.add(mesh);
@@ -8384,8 +8385,8 @@ function spawnEggMob(id,x,y,z,saved=null,naturalSpawn=false){
  const mob=mobs.at(-1);
  if(id===QC_CHARGED_CREEPER_EGG||saved?.qcCharged===true)qcCreeperCharge(mob);
  mob.biomeVariant=qcHostileVariant(key);
- qcFrostEquip(mob,saved?.qcIceCarrier??(mob.biomeVariant==='Winter'&&kind==='zombie'&&Math.random()<.25));
- qcRestoreBreedState(mob,saved,!saved);if(saved?.qcNaturalHostile===1||saved?.qcNaturalHostile===2)mob.qcNaturalHostile=saved.qcNaturalHostile;
+ qcFrostEquip(mob,saved?.qcIceCarrier??variant?.qcIceCarrier??(mob.biomeVariant==='Winter'&&kind==='zombie'&&Math.random()<.25));
+ qcRestoreBreedState(mob,saved||variant,!saved);if(saved?.qcNaturalHostile===1||saved?.qcNaturalHostile===2)mob.qcNaturalHostile=saved.qcNaturalHostile;
  mob.qcPortalSaved=saved?.portal===true;
  qcLoadElixirState(mobs.at(-1),saved?.elixirs,QC_MOB_ELIXIRS);
  if(kind==='sheep'&&saved?.sheared===true)styleSheep(mobs.at(-1));
@@ -9430,6 +9431,17 @@ function qcSingerSong(m,force=false){
  return true;
 }
 
+// Existing coat indices are retained so old axolotl saves still look the same.
+const QC_AXOLOTL_COATS=[
+ [0xeeb6bc,0xe58eae],[0xf1e6d4,0xfbac8c],[0xad7763,0xb56b77],[0xeccb71,0xef9e70],[0x9db3ef,0xeea5ca],
+ [0x44364e,0xfbaf65,0xb46b85],[0xc8eafa,0x9e7fdf,0xefacd0]
+];
+function qcRollAxolotlCoat(roll=Math.random()){
+ if(roll<.005)return 6; // opal, 0.5%
+ if(roll<.020)return 5; // twilight, 1.5%
+ if(roll<.060)return 4; // blue
+ return Math.min(3,Math.floor((roll-.060)*4/.940));
+}
 function qcSpawnPoolAxolotls(){
  if(qcMobDim()!=='overworld'||typeof qcAxolotlPools==='undefined'||!Array.isArray(qcAxolotlPools))return;
  let n=0;
@@ -9439,7 +9451,7 @@ function qcSpawnPoolAxolotls(){
   const [x,y,z]=p,ix=Math.floor(x),iy=Math.floor(y),iz=Math.floor(z);
   if(!inside(ix,iy,iz)||!isWater(get(ix,iy,iz))||get(ix,iy-1,iz)!==466||typeof qcCaveAt!=='function'||qcCaveAt(ix,iy,iz)!=='Moss')continue;
   if(mobs.some(m=>m.qcType==='axolotl'&&Math.hypot(m.x-x,m.y-y,m.z-z)<6))continue;
-  if(qcAddMob('axolotl',[x,y,z],{coat:(n===6?4:(n%4))}))n++;
+  if(qcAddMob('axolotl',[x,y,z],{coat:qcRollAxolotlCoat(qcCaveRandom(ix,iy+4631,iz))}))n++;
  }
 }
 function qcSquidWet(x,y,z){return isWater(get(Math.floor(x),Math.floor(y),Math.floor(z)))}
@@ -9642,14 +9654,14 @@ function qcMakeMob(type,coat=0){
   return g;
  }
  if(type==='axolotl'){
-  const colors=[[0xeeb6bc,0xe58eae],[0xf1e6d4,0xfbac8c],[0xad7763,0xb56b77],[0xeccb71,0xef9e70],[0x9db3ef,0xeea5ca]];
-  const [body,gill]=colors[coat%colors.length];
+  const [body,gill,spot]=QC_AXOLOTL_COATS[coat]||QC_AXOLOTL_COATS[0];
   a([.35,.20,.59],[0,.22,-.05],body);a([.42,.24,.32],[0,.26,.31],body);
   a([.18,.18,.44],[0,.24,-.48],body).userData.qcFin=1;
   a([.05,.28,.40],[0,.31,-.57],gill).userData.qcFin=1;
   for(const d of [-1,1]){
    a([.09,.09,.18],[d*.21,.15,.05],body);a([.09,.09,.18],[d*.21,.15,-.22],body);
    a([.05,.047,.026],[d*.127,.295,.481],0x302731);
+   if(spot){a([.055,.012,.045],[d*.098,.325,.07],spot);a([.035,.012,.035],[d*.059,.325,-.16],spot)}
    for(const [i,angle] of [[0,-.29],[1,.38],[2,.88]])a([.18,.071,.069],[d*.294,.265+i*.063,.22-i*.053],gill).rotation.z=d*angle;
   }
  }else if(type==='singer'){
@@ -9870,7 +9882,8 @@ function qcAddMob(type,p,s={}){
  if(x<.35||x>N-.35||z<.35||z>N-.35||y<MIN_Y||y>H+30)return null;
  const live=mobs.filter(m=>m.qcType&&!m.dead&&m.hp>0),manual=!s.naturalSpawn&&(s.egg||s.placedEgg||s.portal||s.hp!==undefined);
  if(live.length>=QC_SPECIAL_TOTAL_LIMIT||!manual&&live.filter(m=>!m.placedEgg&&!m.qcName&&!m.qcPortalSaved).length>=48)return null;
- const coat=Number.isInteger(s.coat)?Math.max(0,Math.min(4,s.coat)):Math.random()*5|0;
+ const coat=Number.isInteger(s.coat)?Math.max(0,Math.min(type==='axolotl'?QC_AXOLOTL_COATS.length-1:4,s.coat)):
+  type==='axolotl'?qcRollAxolotlCoat():Math.random()*5|0;
  const mesh=qcMakeMob(type,coat);mesh.position.set(x,y,z);scene.add(mesh);
  const m={mesh,kind:type,qcType:type,x,y,z,vx:0,vy:0,vz:0,yaw:clamp(s.yaw,-1e9,1e9,Math.random()*6.28),hp:clamp(s.hp,1,def.hp,def.hp),coat,qcSword:mesh.userData.qcSword||null,hostile:!!def.hostile,drop:def.drop,cd:0,phase:0,wander:0,anger:0,home:[x,y,z],tame:s.tame===true,placedEgg:s.egg||0,qcPortalSaved:s.portal===true,qcBastionGuard:type==='piglin'&&s.bastionGuard===true,pet:0};
  if(type==='sulfur_cube')qcInitSulfurCube(m,s);
@@ -9918,7 +9931,29 @@ function qcStepXp(dt){
   o.mesh.rotation.y+=dt*3;
  }
 }
-function qcMobSave(){return {qcBastionGarrison:qcMobDim()==='nether'&&qcBastionMazeEnabled()?true:undefined,qcXp:qcMobXp,qcBossFlags:{...qcBossFlag},qcSpecialMobs:mobs.filter(m=>m.qcType&&!m.dead&&m.hp>0&&!qcBreedFood(m.kind)&&(m.qcBaby>0||m.tame||m.placedEgg||m.qcPortalSaved||m.qcBastionGuard||m.qcType==='wither'||m.qcType==='dragon'||m.qcType==='sulfur_cube'&&m.qcCargo)).map(m=>({type:m.qcType,p:[m.x,m.y,m.z],hp:m.hp,yaw:m.yaw,tame:m.tame,coat:m.coat,egg:m.placedEgg,portal:m.qcPortalSaved===true,bastionGuard:m.qcBastionGuard===true,qcBaby:m.qcBaby,qcBabyUntil:m.qcBabyUntil,cargo:m.qcCargo||undefined,cargoCopy:m.qcCargoCopy||undefined,elixirs:qcElixirState(m,QC_MOB_ELIXIRS)})),qcPendingSkulls:qcSkulls.map(x=>x.p),qcCrystalsVersion:1,qcPendingCrystals:qcCrystals.map(x=>x.p),qcTurtleEggs:[...qcTurtleEggs]}}
+function qcMobSave(){return {qcBastionGarrison:qcMobDim()==='nether'&&qcBastionMazeEnabled()?true:undefined,qcXp:qcMobXp,qcBossFlags:{...qcBossFlag},qcSpecialMobs:mobs.filter(m=>m.qcType&&!m.dead&&m.hp>0&&!qcBreedFood(m.kind)&&(m.qcBaby>0||m.tame||m.placedEgg||m.qcPortalSaved||m.qcBastionGuard||m.qcType==='wither'||m.qcType==='dragon'||m.qcType==='axolotl'||m.qcType==='sulfur_cube'&&m.qcCargo)).map(m=>({type:m.qcType,p:[m.x,m.y,m.z],hp:m.hp,yaw:m.yaw,tame:m.tame,coat:m.coat,egg:m.placedEgg,portal:m.qcPortalSaved===true,bastionGuard:m.qcBastionGuard===true,qcBaby:m.qcBaby,qcBabyUntil:m.qcBabyUntil,cargo:m.qcCargo||undefined,cargoCopy:m.qcCargoCopy||undefined,elixirs:qcElixirState(m,QC_MOB_ELIXIRS)})),qcPendingSkulls:qcSkulls.map(x=>x.p),qcCrystalsVersion:1,qcPendingCrystals:qcCrystals.map(x=>x.p),qcTurtleEggs:[...qcTurtleEggs]}}
+function qcSpawnSiftAxolotls(count=1){
+ if(qcDimName!=='sift')return 0;
+ const wild=mobs.filter(m=>m.qcType==='axolotl'&&!m.placedEgg&&!m.dead&&m.hp>0);
+ const px=Math.floor(P.x),py=Math.floor(P.y),pz=Math.floor(P.z);
+ const near=wild.filter(m=>Math.hypot(m.x-px,m.z-pz)<25);
+ if(wild.length>=8||near.length>=2)return 0;
+ const phase=Math.random()*Math.PI*2,ys=[py];
+ for(let j=1;j<=8;j++)ys.push(py-j,py+j);
+ for(let y=5;y>=2;y--)if(!ys.includes(y))ys.push(y);
+ let made=0;
+ for(let i=0;i<78&&made<count&&near.length<2&&wild.length<8;i++){
+  const a=phase+i*2.399963,r=5+i%19,x=Math.round(px+Math.cos(a)*r),z=Math.round(pz+Math.sin(a)*r);
+  if(x<2||z<2||x>=N-2||z>=N-2||near.some(m=>Math.hypot(m.x-x,m.z-z)<4.5))continue;
+  for(const y of ys){
+   if(!inside(x,y,z)||qcSiftWaterProtected(x,y,z)||qcAquaticFluid(get(x,y,z))!==210||waterHeight(x,y,z)<13)continue;
+   if(horizontal.filter(([a,b])=>qcAquaticFluid(get(x+a,y,z+b))===210).length<2)continue;
+   const m=qcAddMob('axolotl',[x+.5,y+.26,z+.5],{naturalSpawn:true});
+   if(m){near.push(m);wild.push(m);made++}break;
+  }
+ }
+ return made;
+}
 function qcSpawnSiftFish(count=1){
  if(qcDimName!=='sift')return 0;
  const wild=mobs.filter(m=>m.fish&&!m.placedEgg&&!m.dead&&m.hp>0);
@@ -10000,7 +10035,7 @@ function qcSpawnDimensionMobs(s){
  }else if(dim==='sift'){
   for(let i=0;i<6;i++){const t=i*2.39;qcRegional('blab',N/2+Math.cos(t)*8,N/2+Math.sin(t)*8,12)}
   for(let i=0;i<3;i++){const t=.38+i*2.38;const m=qcRegional('singer',N/2+Math.cos(t)*12,N/2+Math.sin(t)*12,14);if(m)m.qcSongAt=3+i*2.4}
-  qcSpawnSiftFish(4);
+  qcSpawnSiftFish(4);qcSpawnSiftAxolotls(2);
  }
  for(const p of (Array.isArray(s?.qcPendingSkulls)?s.qcPendingSkulls.slice(0,18):[]))if(Array.isArray(p)&&inside(...p))qcMarker(p,false);
  for(const p of (Array.isArray(s?.qcPendingCrystals)?s.qcPendingCrystals.slice(0,128):[])){
@@ -10672,7 +10707,7 @@ function qcStepMobs(dt){
  qcMobTimer+=dt;if(qcMobTimer<4)return;qcMobTimer=0;
  const dim=qcMobDim(),has=k=>mobs.some(m=>m.qcType===k&&!m.dead);
  if(dim==='overworld'){qcStepCaveBats();qcStepOceanSquids();qcStepNativeTurtles();qcStepLushSquids();qcStepSulfurCubes()}
- if(dim==='sift')qcSpawnSiftFish();
+ if(dim==='sift'){qcSpawnSiftFish();if(Math.random()<.45)qcSpawnSiftAxolotls();}
  if(dim==='nether'){
   const nearFort=qcDimensionSpawn('blaze');
   if(mobs.filter(m=>m.qcType==='zombified_piglin'&&m.hp>0).length<8&&Math.random()<.72)qcNativeNether('zombified_piglin',nearFort,13);
@@ -17749,9 +17784,80 @@ function qcSummonLookup(raw){
  const alias=new Map([['ender dragon','dragon'],['zombie pigman','zombified_piglin'],['zombified hoglin','zoglin'],['husk','desert:zombie'],['stray','snow:skeleton'],['drowned','swamp:zombie']]);
  if(alias.has(key))return EGG_ID.get(alias.get(key));
  if(EGG_ID.has(s))return EGG_ID.get(s);
+ if(/^\d+$/u.test(s)&&EGGS.has(Number(s)))return Number(s);
  const match=[...EGGS].find(([id,[name,en,ru,uk]])=>
   [name,en,ru,uk,QC_TYPES[name]?.es,I18N.es.items[id]?.split(': ').at(-1)?.replace(/^Huevo de /i,'')].some(n=>n&&foldItemName(n)===key));
  return match?.[0];
+}
+const QC_SUMMON_WOOL=['white','red','yellow','blue','black','gray','orange','green','purple','pink','brown','indigo','light_blue','dark_gray','lime'];
+const QC_SUMMON_COATS={
+ fish:['orange','teal','purple','blue'],
+ axolotl:['pink','albino','brown','gold','blue','twilight','opal'],
+ rabbit:['brown','tan','white','black','silver'],
+ fox:['red',null,null,null,'snow'],
+ turtle:['green','olive','moss','jade','dark_green'],
+ slime:['green',null,null,null,'lime']
+};
+function qcSummonVariants(id){
+ const type=EGGS.get(id)?.[0];if(!type)return [];
+ const [group,kind]=type.includes(':')?type.split(':'):[null,type];
+ const rows=[];
+ if(QC_SUMMON_COATS[type]){
+  for(const [coat,name] of QC_SUMMON_COATS[type].entries())if(name)rows.push({name,index:coat,options:{coat},aliases:type==='fox'&&coat===4?['snowy','white','arctic']:type==='axolotl'&&coat===1?['white']:[]});
+ }
+ if(type==='sheep')for(const [index,name] of QC_SUMMON_WOOL.entries()){
+  const wool=QC_BED_WOOL[index],aliases=[wool,...Object.values(I18N).map(l=>l.items[wool])];
+  rows.push({name,index,options:{wool},aliases});
+ }
+ if(kind==='zombie'||kind==='skeleton'){
+  for(const [index,name] of ['normal','swamp','snow','desert'].entries()){
+   if(group&&group!==name)continue;
+   const egg=EGG_ID.get(index?name+':'+kind:kind);
+   const aliases=index===0?['regular','default']:index===1?['bog','drowned']:index===2?['snowy','winter','frost',...(kind==='skeleton'?['stray']:[])]:kind==='zombie'?['husk']:[];
+   rows.push({name,index,egg,aliases});
+  }
+  if(kind==='zombie'&&(!group||group==='snow')){
+   const egg=EGG_ID.get('snow:zombie');
+   rows.push({name:'ice_carrier',index:4,egg,options:{qcIceCarrier:true},aliases:['icy','ice']},{name:'unarmed_snow',index:5,egg,options:{qcIceCarrier:false},aliases:['unarmed']});
+  }
+ }
+ if(kind==='creeper'){
+  if(!group)rows.push({name:'normal',index:0,egg:EGG_ID.get('creeper'),aliases:['regular','default']});
+  rows.push({name:'charged',index:1,egg:QC_CHARGED_CREEPER_EGG,aliases:['electric']});
+ }
+ if(!QC_SCRIPTED_ADULT.has(kind))rows.push({name:'baby',options:{qcBaby:QC_BABY_SECONDS}}, {name:'adult',options:{qcBaby:0}});
+ return rows;
+}
+function qcSummonVariantLookup(rows,name){
+ const key=foldItemName(name);
+ return rows.find(row=>[row.name,row.index,...(row.aliases||[])].some(v=>v!==undefined&&foldItemName(v)===key));
+}
+function qcSummonRollEgg(id){
+ const type=EGGS.get(id)?.[0];
+ if(type==='zombie'||type==='skeleton'){
+  const biome=[null,'swamp','snow','desert'][Math.floor(Math.random()*4)];
+  return biome?EGG_ID.get(biome+':'+type):id;
+ }
+ return type==='creeper'&&Math.random()<.125?QC_CHARGED_CREEPER_EGG:id;
+}
+function qcSummonCompletions(input){
+ const m=input.match(/^\/summon\s+(.*)$/u);if(!m)return null;
+ const text=m[1],opt=text.match(/^(.*?)\s+variant[=:](\S*)$/u);
+ if(opt){
+  const target=opt[1].trim(),cols=target.split(/\s+/u);
+  const id=qcSummonLookup(target)||(cols.length>=4?qcSummonLookup(cols.slice(0,-3).join(' ')):null);
+  const rows=qcSummonVariants(id),prefix=foldItemName(opt[2]);
+  if(!rows.length)return [];
+  return ['random',...rows.filter(row=>[row.name,row.index,...(row.aliases||[])].some(v=>v!==undefined&&foldItemName(v).startsWith(prefix))).map(row=>/^\d/u.test(prefix)&&row.index!==undefined&&String(row.index).startsWith(prefix)?String(row.index):row.name)]
+   .filter(name=>name!=='random'||'random'.startsWith(prefix)).map(name=>'/summon '+target+' variant='+name);
+ }
+ const trimmed=text.trimEnd(),split=trimmed.split(/\s+/u),partial=trimmed.match(/^(.*?)\s+(v|va|var|vari|varia|varian|variant)$/u);
+ const subject=partial?partial[1]:trimmed,parts=subject.split(/\s+/u);
+ const chosen=qcSummonLookup(subject)||(parts.length>=4?qcSummonLookup(parts.slice(0,-3).join(' ')):null);
+ if(chosen&&(partial||text!==trimmed)&&qcSummonVariants(chosen).length)return ['/summon '+subject+' variant='];
+ if(split.length!==1||text!==trimmed)return [];
+ return [...new Set(['lightning_bolt','boat',...[...EGG_ID.keys()].flatMap(k=>[k,k.replace(':','_')])])]
+  .filter(k=>k.startsWith(trimmed)).slice(0,18).map(k=>'/summon '+k);
 }
 function qcSummonMobSpace(id,x,y,z){
  const name=EGGS.get(id)[0],def=QC_TYPES[name],kind=name.split(':').at(-1);
@@ -17772,13 +17878,27 @@ function qcSummonCommand(args){
  if(qcHardcore||gameMode==='spectator'||!worldLoaded||P.hp===0){
   say('Command unavailable in this mode.','Команда недоступна в этом режиме.','Команда недоступна в цьому режимі.','Comando no disponible en este modo.');return;
  }
- let id=qcSummonLookup(args.join(' ')),point=[P.x,P.y,P.z],supplied=false;
+ const flags=args.filter(v=>/^variant[=:]/u.test(v));
+ args=args.filter(v=>!/^variant[=:]/u.test(v));
+ const requested=flags[0]?.slice(8);
+ let id=qcSummonLookup(args.join(' ')),point=[P.x,P.y,P.z],supplied=false,variant=null;
  if(!id&&args.length>=4){
   id=qcSummonLookup(args.slice(0,-3).join(' '));point=qcCommandCoordinates(args.slice(-3));supplied=true;
  }
- if(!id||!point.every(Number.isFinite)){
-  say('Usage: /summon <mob|boat|lightning_bolt> [x y z]','Формат: /summon <моб|boat|lightning_bolt> [x y z]','Формат: /summon <моб|boat|lightning_bolt> [x y z]','Uso: /summon <criatura|boat|lightning_bolt> [x y z]');return;
+ if(!id||!point.every(Number.isFinite)||flags.length>1||flags.length&&!requested){
+  say('Usage: /summon <mob|boat|lightning_bolt> [x y z] [variant=name]','Формат: /summon <моб|boat|lightning_bolt> [x y z] [variant=name]','Формат: /summon <моб|boat|lightning_bolt> [x y z] [variant=name]','Uso: /summon <criatura|boat|lightning_bolt> [x y z] [variant=name]');return;
  }
+ const rows=qcSummonVariants(id),selection=requested&&requested!=='random'?qcSummonVariantLookup(rows,requested):null;
+ if(requested&&(!rows.length||requested!=='random'&&!selection)){
+  const choices=rows.map(r=>r.name).join(', ');
+  const info=choices?' ('+choices+')':'';
+  say('Invalid variant'+info,'Недопустимый вариант'+info,'Неприпустимий варіант'+info,'Variante no válida'+info);return;
+ }
+ const original=EGGS.get(id)?.[0];
+ id=selection?.egg??qcSummonRollEgg(id);
+ if(selection?.name==='baby'||selection?.name==='adult')variant=selection.options||null;
+ else if(selection)variant=selection.options||null;
+ if(selection&&original==='creeper'&&selection.name==='normal')id=EGG_ID.get('creeper');
  if(!qcCommandInWorld(point)){
   say('Those coordinates are outside the world.','Эти координаты за границей мира.','Ці координати за межами світу.','Esas coordenadas están fuera del mundo.');return;
  }
@@ -17789,7 +17909,7 @@ function qcSummonCommand(args){
   const spot=[[1,0],[-1,0],[0,1],[0,-1]].find(([dx,dz])=>qcSummonSpace(id,x+dx,y,z+dz));
   if(spot){x+=spot[0];z+=spot[1]}
  }
- if(!qcSummonSpace(id,x,y,z)||(id==='boat'?!qcCreateBoat(x,y+.025,z,P.yaw):!spawnEggMob(id,x,y,z))){
+ if(!qcSummonSpace(id,x,y,z)||(id==='boat'?!qcCreateBoat(x,y+.025,z,P.yaw):!spawnEggMob(id,x,y,z,null,false,variant))){
   say('Not enough space or the entity limit was reached.','Не хватает места или достигнут лимит сущностей.','Бракує місця або досягнуто ліміт сутностей.','No hay espacio o se alcanzó el límite de entidades.');return;
  }
  dirty=true;save();
@@ -18101,8 +18221,7 @@ function qcClearCompletions(value){
  if(!lower.startsWith('/'))return [];
  if(!lower.includes(' '))return qcChatCommandNames.filter(cmd=>cmd.startsWith(lower));
  const enchant=qcEnchantCommandCompletions(lower);if(enchant)return enchant;
- const summon=lower.match(/^\/summon\s+(\S*)$/u);
- if(summon)return [...new Set(['lightning_bolt','boat',...[...EGG_ID.keys()].map(k=>k.replace(':','_'))])].filter(k=>k.startsWith(summon[1])).slice(0,18).map(k=>'/summon '+k);
+ const summon=qcSummonCompletions(lower);if(summon)return summon;
  const other=qcCommandMoreSuggestions(value);if(other)return other;
  const m=lower.match(/^\/clear\s+(.*)$/u);if(!m)return [];
  const typed=m[1],target=typed.trim(),body=typed.match(/^(.*?)(?:\s+(\S*))$/u);
@@ -18125,7 +18244,8 @@ function qcChatChoices(){
 function qcApplyChatChoice(text){
  const input=$('chat-in');
  const tail=/^\/(?:clear|summon|tp|give|gamerule|enchant|effect|weather|time|gamemode|locate|dimension)$|^\/time set$|^\/tp mob(?: id| name| nearest)?$|^\/enchant (?!list$)\S+$|^\/gamerule \w+$/i;
- input.value=text+(tail.test(text)?' ':'');
+ const summonSubject=/^\/summon (.+)$/iu.exec(text)?.[1];
+ input.value=text+(tail.test(text)||summonSubject&&qcSummonVariants(qcSummonLookup(summonSubject)).length?' ':'');
  input.focus({preventScroll:true});input.setSelectionRange(input.value.length,input.value.length);
  qcHistoryAt=-1;qcRefreshCommandCompletions();
 }
@@ -18186,7 +18306,7 @@ function runCmd(raw){
  }else if(p[0]==='seed'){
   addChat(`Seed: ${seed}`);
  }else if(p[0]==='help'){
-  addChat('Commands: /enchant <enchantment> [level], /effect <effect> <level> <seconds> [hideParticles], /tp [dimension] [x y z], /tp <mob-id> @s | /tp mob name <name> | /tp mob nearest <type>, /summon <entity> [x y z], /time set morning|day|noon|evening|night|midnight|0-23999, /weather clear|rain|thunder, /gamemode s|c|sp, /gamerule, /give <id> [n], /clear [item] [count|all], /seed');
+  addChat('Commands: /enchant <enchantment> [level], /effect <effect> <level> <seconds> [hideParticles], /tp [dimension] [x y z], /tp <mob-id> @s | /tp mob name <name> | /tp mob nearest <type>, /summon <entity> [x y z] [variant=name], /time set morning|day|noon|evening|night|midnight|0-23999, /weather clear|rain|thunder, /gamemode s|c|sp, /gamerule, /give <id> [n], /clear [item] [count|all], /seed');
  }else if(p[0]==='give'){
   if(qcHardcore||gameMode==='spectator'){addChat(qc13Text('Command unavailable in this mode.','Команда недоступна в этом режиме.','Команда недоступна в цьому режимі.','Comando no disponible en este modo.'));return}
   const gid=+p[1],gn=Math.max(1,+p[2]||1);
