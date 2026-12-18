@@ -6972,7 +6972,7 @@ function stepFurnaces(dt){
  }
 }
 const qcNetherLights=new Map();
-const qcNetherLight=id=>id===QC_ENCHANT_TABLE||qcEndRod(id)||qcIceCrystal(id)||id===QC_BERRY_VINE||id===QC_MAGMA_BLOCK||qcIsFire(id)||id===467||id===468||qcFruitFacings.get(id)?.base===QC_JACK_O_LANTERN;
+const qcNetherLight=id=>id===QC_REDSTONE_TORCH||id===QC_ENCHANT_TABLE||qcEndRod(id)||qcIceCrystal(id)||id===QC_BERRY_VINE||id===QC_MAGMA_BLOCK||qcIsFire(id)||id===467||id===468||qcFruitFacings.get(id)?.base===QC_JACK_O_LANTERN;
 function qcSetNetherLight(x,y,z,id){
  const k=(x/C|0)+(z/C|0)*CHUNKS,n=idx(x,y,z),a=qcNetherLights.get(k);
  if(qcNetherLight(id)){if(a)a.add(n);else qcNetherLights.set(k,new Set([n]))}
@@ -6996,14 +6996,15 @@ function qcNearbyNetherLight(x,y,z,softSource=false){
     const sx=k%N,sy=qcIndexY(k),sz=(k/N|0)%N;
     if(softSource){
      const distance2=(x-sx)**2+(y-sy)**2+(z-sz)**2;if(distance2>=25)continue;
-     const kind=data[k],radius=kind===QC_ENCHANT_TABLE||kind===QC_MAGMA_BLOCK||qcIceCrystal(kind)?3:kind===QC_BERRY_VINE?4:5;
-     const peak=kind===QC_ENCHANT_TABLE?.67:kind===QC_MAGMA_BLOCK?.68:qcIceCrystal(kind)?.93:kind===QC_BERRY_VINE?.87:1;
+     const kind=data[k],radius=kind===QC_REDSTONE_TORCH?2.75:kind===QC_ENCHANT_TABLE||kind===QC_MAGMA_BLOCK||qcIceCrystal(kind)?3:kind===QC_BERRY_VINE?4:5;
+     const peak=kind===QC_REDSTONE_TORCH?.54:kind===QC_ENCHANT_TABLE?.67:kind===QC_MAGMA_BLOCK?.68:qcIceCrystal(kind)?.93:kind===QC_BERRY_VINE?.87:1;
      const candidate=qcSourceRamp(peak,radius,Math.sqrt(distance2));
      if(candidate>val&&qcSourceVisible(x,y,z,sx,sy,sz))val=candidate;
      continue;
     }
     const d=Math.abs(x-sx)+Math.abs(z-sz)+Math.abs(y-sy);
-    if(data[k]===QC_ENCHANT_TABLE){if(d<=2)val=Math.max(val,.67-d*.13)}
+    if(data[k]===QC_REDSTONE_TORCH){if(d<=2)val=Math.max(val,.54-d*.14)}
+    else if(data[k]===QC_ENCHANT_TABLE){if(d<=2)val=Math.max(val,.67-d*.13)}
     else if(data[k]===QC_MAGMA_BLOCK){if(d<=2)val=Math.max(val,.68-d*.13)}
     else if(qcIceCrystal(data[k])){if(d<=2)val=Math.max(val,.93-d*.115)}
     else if(data[k]===QC_BERRY_VINE){if(d<=3)val=Math.max(val,.87-d*.085)}
@@ -7179,7 +7180,7 @@ function qcAmbientCellLight(x,y,z,ambient,covered){
  // its own covered-light floor, and nearby lights below can still reach full.
  return l*ambient*(qcDimName==='end'&&covered===.55?.80:1);
 }
-function qcComputeLight(x,y,z,ambient,covered,onlySources=false,softSource=false){
+function qcComputeLight(x,y,z,ambient,covered,onlySources=false,softSource=false,minCreativeLevel=1){
  if(qcIsTorch(get(x,y,z))){torchLit=true;return 1}
  torchLit=false;let l=onlySources?0:qcAmbientCellLight(x,y,z,ambient,covered);
  for(const f of furnaceGlow.values()){
@@ -7189,7 +7190,7 @@ function qcComputeLight(x,y,z,ambient,covered,onlySources=false,softSource=false
  }
  l=qcLanternLight(x,y,z,l);
  const creativeLight=qcCreativeLightAt(x,y,z);
- if(creativeLight){l=Math.max(l,.50+creativeLight/30);torchLit=true}
+ if(creativeLight>=minCreativeLevel){l=Math.max(l,.50+creativeLight/30);torchLit=true}
  const newGlow=Math.max(qcNearbyNetherLight(x,y,z,softSource),softSource?qcLavaLightWorld===data&&qcLavaLightBins.size?qcProbeLavaLight(x,y,z,true):0:qcNearbyLavaLight(x,y,z));if(newGlow){l=Math.max(l,newGlow);torchLit=true}
  for(const p of qc14OreGlow.values()){
   const d=Math.abs(p.x-x)+Math.abs(p.y-y)+Math.abs(p.z-z);
@@ -13429,7 +13430,8 @@ function qcStepFrostWalk(dt){
   const x=k%N,y=qcIndexY(k),z=Math.floor(k/N)%N;
   if(get(x,y,z)!==56){qcFrostWalkIce.delete(k);continue}
   const sunny=qcDimName==='overworld'&&!isRaining&&hasSky(x,y+1,z);
-  if(!sunny&&qcComputeLight(x,y+1,z,1,0,true)<.65)continue;
+  // Weak creative lights illuminate without thawing temporary ice.
+  if(!sunny&&qcComputeLight(x,y+1,z,1,0,true,false,12)<.65)continue;
   const next=t+elapsed;
   if(next>=8){qcThawWalkIce(x,y,z);continue}
   qcFrostWalkIce.set(k,next);
