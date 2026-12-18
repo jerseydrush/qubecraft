@@ -91,6 +91,7 @@ Download the example from Settings → Resource pack. Old texture-only packs sti
 
 ### 1.4.3
 
+- Bamboo planks craft doors and trapdoors. Cave berry vines are now called glow berry vines.
 - Portals place players in a safe spot near the linked exit, not at their previous location in the dimension. Explicit teleport coordinates are unchanged.
 - Crimson vines grow down from Nether canopies, and Warped vines twist up from the ground. All vines and wall ladders are climbable. Nine woods have ladder recipes.
 - Clear ice and all glass let light through. Smooth lighting softens block-shadow edges, and the player model responds to local light.

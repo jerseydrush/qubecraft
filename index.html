@@ -3652,10 +3652,10 @@ COL[QC_GLOW_BERRY_TILE]='#eda339';tex.needsUpdate=true;
 T[QC_BERRY_VINE]=Array(3).fill(QC_GLOW_BERRY_TILE);T[QC_BARE_VINE]=T[103];
 PLANT.add(QC_BERRY_VINE);PLANT.add(QC_BARE_VINE);
 for(const [l,ripe,bare] of [
- ['en','Cave Berry Vine','Bare Cave Berry Vine'],
- ['ru','Пещерная ягодная лиана','Пещерная лиана без ягод'],
- ['uk','Печерна ягідна ліана','Печерна ліана без ягід'],
- ['es','Enredadera de bayas de cueva','Enredadera de cueva sin bayas']
+ ['en','Glow Berry Vine','Glow Berry Vine (without berries)'],
+ ['ru','Светящаяся лоза','Светящаяся лоза (без ягод)'],
+ ['uk','Світна лоза','Світна лоза (без ягід)'],
+ ['es','Enredadera de bayas luminosas','Enredadera luminosa (sin bayas)']
 ]){I18N[l].items[QC_BERRY_VINE]=ripe;I18N[l].items[QC_BARE_VINE]=bare}
 const qcIsBerryVine=id=>id===QC_BERRY_VINE||id===QC_BARE_VINE;
 const qcBerryRipe=id=>id===QC_UNRIPE_BUSH?237:id===QC_BARE_VINE?QC_BERRY_VINE:0;
@@ -15885,6 +15885,7 @@ function renderBar(){
  const invBtn=document.createElement('button');invBtn.textContent='⋯';invBtn.onpointerdown=()=>{if(qcLiveInput())openInv(false,false)};bar.append(invBtn);
 }
 const QC_BAMBOO_BLOCK=7600,QC_BAMBOO_PLANKS=7601,QC_BAMBOO_SLAB=7602,QC_BAMBOO_STAIRS=7604,QC_BAMBOO_FENCE=7612,QC_BAMBOO_GATE=7613;
+const QC_BAMBOO_DOOR=7620,QC_BAMBOO_HATCH=7636;
 const QC_BAMBOO_GATE_FORMS=new Map();
 const QC_BAMBOO_BLD_LABELS=[
  ['Bamboo Block','Бамбуковый блок','Бамбуковий блок','Bloque de bambú'],
@@ -15921,6 +15922,16 @@ for(let y=0;y<16;y++)for(let x=0;x<16;x++){
  const line=x%4,n=(x*7+y*13+x*y)%19,ring=(y+(x>>2)*2)%8===3;
  cx.fillStyle=line===0?'#557e37':ring?'#6d8d36':line===1?'#b5c671':n<4?'#88a04b':'#9bb65b';
  cx.fillRect(511*16+x,y,1,1);
+}
+// Bamboo uses the shared wooden panel states and dedicated atlas cells.
+for(const [id,tile,door,name] of [
+ [QC_BAMBOO_DOOR,476,true,['Bamboo Door','Бамбуковая дверь','Бамбукові двері','Puerta de bambú']],
+ [QC_BAMBOO_HATCH,477,false,['Bamboo Trapdoor','Бамбуковый люк','Бамбуковий люк','Trampilla de bambú']]
+]){
+ qcPanelRegister(id,name,tile,-1,door);
+ qcPanelPaintTile(tile,T[QC_BAMBOO_PLANKS][1],door);
+ if(!door)QC_HATCH_ITEMS.push(id);
+ QC_PANEL_RECIPES.push({out:id,n:door?3:2,req:[[QC_BAMBOO_PLANKS,6]]});
 }
 tex.needsUpdate=true;
 
@@ -17163,7 +17174,7 @@ function openInv(craftTab,table,pos){
   ['Terrain & ores','Природа и руды','Природа й руди',[QC_END_SOIL,...qcRawMetals.map(row=>row[1]),QC_ROOTED_DIRT,QC_COARSE_DIRT,QC_DEEPSLATE,QC_COBBLED_DEEPSLATE,...qcDeepOreById.keys(),QC_POWDER_SNOW,QC14_NETHERITE_BLOCK,1,2,3,23,5,64,55,56,83,106,11,24,25,26,88,QC_EMERALD_ORE,QC_IRON_BLOCK,QC_DIAMOND_BLOCK,QC_EMERALD_BLOCK,9,87,52,...QC_CAVE_BLOCKS,229,235,...QC_DUNGEON_BRICKS,466,QC_REDSTONE_ORE,QC_REDSTONE_BLOCK,QC_MAGMA_BLOCK,QC_LAPIS_ORE,QC_LAPIS_BLOCK]],
   ['Dimensions','Измерения','Виміри',[QC_PEARL_BLOCK,QC_SOUL_SOIL,...QC_DIM_BLOCKS.map(b=>b[0]).filter(id=>id===236||!QC_PORTAL_BLOCKS.has(id)&&id!==234),...QC_DIM_ITEMS.map(i=>i[0]),239]],
   ['Stonework','Каменные блоки','Кам’яні блоки',[...qcStoneCatalog,...qcFarmBuilds,...qcFoodBuildCatalog,QC_CHEESE_BLOCK,qc141CheeseForms.lower,qc141CheeseForms.stairs,qc141CheeseForms.wall,...QC_FARM14_BLOCKS.slice(2).map(a=>a[0])]],
-  ['Doors & trapdoors','Двери и люки','Двері й люки',[...DOOR_CLOSED,QC_END_DOOR,...QC_COPPER_PANEL_ITEMS.filter(id=>QC_PANEL_FORMS.get(id).door),...QC_HATCH_ITEMS,...QC_COPPER_PANEL_ITEMS.filter(id=>!QC_PANEL_FORMS.get(id).door)]],
+  ['Doors & trapdoors','Двери и люки','Двері й люки',[...DOOR_CLOSED,QC_END_DOOR,QC_BAMBOO_DOOR,...QC_COPPER_PANEL_ITEMS.filter(id=>QC_PANEL_FORMS.get(id).door),...QC_HATCH_ITEMS,...QC_COPPER_PANEL_ITEMS.filter(id=>!QC_PANEL_FORMS.get(id).door)]],
   ['Building','Строительство','Будівництво',[QC_END_LOG,QC_END_PLANKS,QC_END_SLAB,QC_END_STAIRS,QC_END_FENCE,QC_END_GATE,...qcExtraFenceCatalog,...qcWood14All,QC_BAMBOO_BLOCK,QC_BAMBOO_PLANKS,QC_BAMBOO_SLAB,QC_BAMBOO_STAIRS,QC_BAMBOO_FENCE,QC_BAMBOO_GATE,QC_COMPOSTER,...QC_COMPOST_MORE_SLABS.map(a=>a[0]),...QC_SIGN_IDS,8,19,21,100,4,20,22,101,53,54,111,112,6,27,28,29,30,48,49,QC_WET_SPONGE,...SLABS.filter(([lower])=>lower<700).map(([lower])=>lower),36,78,99]],
   ['Beds','Кровати','Ліжка',[...QC_BEDS.keys()]],
   ['Springy & sticky','Пружинящие и липкие','Пружні та липкі',[QC_SLIME_BLOCK,QC_HONEY_BLOCK]],
