@@ -2357,6 +2357,30 @@ function qcRegisterPlantArt(id,tile,labels){
 }
 qcRegisterPlantArt(QC_TALL_GRASS,440,['Tall Grass','Высокая трава','Висока трава','Hierba alta']);
 qcRegisterPlantArt(QC_TALL_GRASS_TOP,441,['Tall Grass','Высокая трава','Висока трава','Hierba alta']);
+// Transparent silk strands are drawn into the atlas and use the ordinary lit crossed planes.
+const QC_COBWEB=8950,QC_COBWEB_TILE=479;
+qcRegisterPlantArt(QC_COBWEB,QC_COBWEB_TILE,['Cobweb','Паутина','Павутина','Telaraña']);
+COL[QC_COBWEB_TILE]='#c6d0db';
+function qcCobwebPixels(){
+ const pixels=Array(256).fill(0),center=[7,7],rim=[[6,0],[12,1],[15,6],[13,12],[8,15],[2,13],[0,8],[1,2]];
+ const line=(a,b,shade)=>{
+  const steps=Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
+  for(let p=0;p<=steps;p++){
+   const t=steps?p/steps:0,x=Math.round(a[0]+(b[0]-a[0])*t),y=Math.round(a[1]+(b[1]-a[1])*t);
+   pixels[x+y*16]=Math.max(shade,pixels[x+y*16]);
+  }
+ };
+ for(const end of rim)line(center,end,2);
+ for(const [i,scale] of [.34,.60,.83].entries()){
+  const ring=rim.map(([x,y],j)=>[Math.round(7+(x-7)*(scale+((j+2*i)%3-1)*.05)),Math.round(7+(y-7)*(scale+((j+2*i)%3-1)*.05))]);
+  ring.forEach((p,j)=>line(p,ring[(j+1)%ring.length],1+((i+j)%3===0?2:0)));
+ }
+ return pixels;
+}
+const qcCobwebArt=qcCobwebPixels();
+qcPaintPlantTile(QC_COBWEB_TILE,(x,y)=>[null,'rgba(183,200,211,.68)','rgba(219,230,239,.88)','#eef3fa'][qcCobwebArt[x+y*16]]);
+function qcCobwebDrop(tool,silk){return silk?QC_COBWEB:qcToolType(tool,'sword')?96:0;}
+
 qcRegisterPlantArt(QC_FERN,442,['Fern','Папоротник','Папороть','Helecho']);
 const QC_SUNFLOWER=8220,QC_SUNFLOWER_TOP=8221;
 const qcSunflower=id=>id===QC_SUNFLOWER||id===QC_SUNFLOWER_TOP;
@@ -2762,6 +2786,7 @@ for(const id of [460,461,462])QC_PICK_BLOCKS.add(id);
 const QC_AXE_BLOCKS=new Set([4,8,19,20,21,22,27,29,48,49,53,54,58,59,60,71,72,73,74,100,101,111,112,113,114,115,116,203,204,220,221,243,251,252,253]);
 const QC_SHOVEL_BLOCKS=new Set([466,1,2,5,52,55,64,83,106,198,209,230]);
 function qcMiningProfile(id){
+ if(id===QC_COBWEB)return ['sword',1.35,0];
  if(id===QC_DEEPSLATE||id===QC_COBBLED_DEEPSLATE)return ['pick',5.1,1];
  const deep=qcDeepOreById.get(id);if(deep){const [tool,time,tier]=qcMiningProfile(deep[1]);return [tool,time*1.35,tier]}
  const panel=QC_PANEL_FORMS.get(id);if(panel)return panel.metal>=0?["pick",3.2,1]:["axe",2.5,0];
@@ -4631,6 +4656,16 @@ function qcCaveLava(heights){
   }
  }
 }
+function qcDressDungeonWebs(x,y,z,a,b){
+ // Upper inside corners leave the center spawner, floor, entrance and chests accessible.
+ for(let i=0;i<4;i++){
+  if(i>=2&&qcCaveRandom(x,y+331+i,z)>=.66)continue;
+  const side=i%2?2:-2,depth=i<2?-2:2,px=x+depth*a+side*b,pz=z+depth*b+side*a;
+  const py=y+(i<2?2:1),k=idx(px,py,pz);
+  if(!get(px,py,pz)&&!Object.hasOwn(edits,k))data[k]=QC_COBWEB;
+ }
+}
+
 function qcTreasureRooms(heights){
  const rooms=[],dirs=[[1,0],[-1,0],[0,1],[0,-1]],stone=new Set([3,23,64,211,214,215,217]);
  for(let n=0;n<3500&&rooms.length<6;n++){
@@ -4681,6 +4716,7 @@ function qcTreasureRooms(heights){
    data[idx(px,y,pz)]=450;
    if(typeof qcGeneratedChest==='function')qcGeneratedChest('treasure',px,y,pz);
   }
+  qcDressDungeonWebs(x,y,z,a,b);
  }
  return rooms;
 }
@@ -7172,7 +7208,7 @@ function qcBlastEraseOldDrops(x,y,z,radius){
  }
 }
 function qcBlastDropBlock(id,x,y,z,add){
- if(qcCreativeOnly(id)||qcIsFire(id)||id===452||id===78)return;
+ if(qcCreativeOnly(id)||qcIsFire(id)||id===452||id===78||id===QC_COBWEB)return;
  if(qcCrop(id)){
   const {family:[seed,produce],stage}=qcCropInfo(id);
   if(seed!==produce||stage<3)add(seed,stage===3?2:1,x,y,z);
@@ -14257,7 +14293,7 @@ function openInv(craftTab,table,pos){
   ...(gameMode==='creative'?[['Creative tools','Инструменты креатива','Інструменти креативу',[QC_BARRIER,...qcLightTools]]]:[]),
   ['Brewing','Зельеварение','Зіллєваріння',[QC_CAULDRON,QC_LAVA_FLASK,...QC_BREW_LABELS.map(a=>a[0]),...qcCauldronFlaskDyes.keys()]],
    ['Anvil & tags','Зачарования и бирки','Зачарування та бирки',[QC_ENCHANT_TABLE,QC_BOOKSHELF,453,481,...QC_ENCHANT_BOOKS.keys()]],
-  ['Plants','Растения','Рослини',[QC_END_SAPLING,QC_END_LEAVES,QC_END_GRASS,QC_END_MUSHROOM,QC_END_MUSHROOM_PALE,QC_SIFT_SAPLING,...qcHugeMushroomMaterial.keys(),QC_SUNFLOWER,QC_AZALEA_GREEN,QC_AZALEA_LEAVES,QC_FLOWERING_AZALEA_LEAVES,240,241,...qcRegionalPlantRows.map(a=>a[0]),QC_KELP,QC_TALL_GRASS,QC_FERN,QC_CACTUS_FLOWER,...QC_DYE_FLOWERS.map(v=>v[0]),...QC_FARM14_SEEDS.map(a=>a[0]),QC_WHEAT_SEEDS,QC_WHEAT,QC_LILY_PAD,567,43,44,45,91,...LEAF_IDS,61,62,75,76,QC_SPRUCE_SAPLING,77,81,102,103,117,237,255,158,556,QC_BERRY_VINE,QC_GLOW_BERRY]],
+  ['Plants','Растения','Рослини',[QC_COBWEB,QC_END_SAPLING,QC_END_LEAVES,QC_END_GRASS,QC_END_MUSHROOM,QC_END_MUSHROOM_PALE,QC_SIFT_SAPLING,...qcHugeMushroomMaterial.keys(),QC_SUNFLOWER,QC_AZALEA_GREEN,QC_AZALEA_LEAVES,QC_FLOWERING_AZALEA_LEAVES,240,241,...qcRegionalPlantRows.map(a=>a[0]),QC_KELP,QC_TALL_GRASS,QC_FERN,QC_CACTUS_FLOWER,...QC_DYE_FLOWERS.map(v=>v[0]),...QC_FARM14_SEEDS.map(a=>a[0]),QC_WHEAT_SEEDS,QC_WHEAT,QC_LILY_PAD,567,43,44,45,91,...LEAF_IDS,61,62,75,76,QC_SPRUCE_SAPLING,77,81,102,103,117,237,255,158,556,QC_BERRY_VINE,QC_GLOW_BERRY]],
   ['Glass & panes','Стекло и панели','Скло й панелі',[7,QC_CLEAR_PANE,...QC_STAINED_BLOCKS,...QC_STAINED_PANES]],
   ['Wool & dyes','Шерсть и красители','Вовна й барвники',[38,40,41,42,46,47,405,406,...colorNames.map((_,i)=>120+i),...colorNames.map((_,i)=>140+i)]],
   ['Materials','Материалы','Матеріали',[QC_POPPED_CHORUS,QC_GLISTERING_MELON,...qcRawMetalChunkColors.keys(),QC_INK_SAC,QC_GLOW_INK_SAC,323,QC14_GOLD_NUGGET,QC_REDSTONE_DUST,QC_LAPIS,570,571,572,57,31,32,33,39,82,84,85,86,89,QC_EMERALD,94,95,96,98,QC_NETHERITE_SCRAP,QC_NETHERITE_INGOT,349,QC_CHARCOAL,QC_PEARLESCENT,QC_GLOW_DUST]]];
@@ -14949,6 +14985,7 @@ function qcPlaceBlock(id,h,target){
    if(qcIsBerryVine(id)){if(old&&!overgrowth||!qcBerryVineAttached(x,y,z))return}
    else if(qcIsChorus(id)){if(old&&!overgrowth||!qcEndSoil(u)&&u!==208&&!horizontal.some(([a,b])=>get(x+a,y,z+b)===208))return}
    else if(QC_NATIVE_PLANT_SOILS.has(id)){if(old&&!overgrowth||!QC_NATIVE_PLANT_SOILS.get(id).includes(u))return}
+   else if(id===QC_COBWEB){if(old&&!overgrowth)return}
    else if(id===103){if(old&&!overgrowth||!vineAnchored(x,y,z))return}
     else if(id===102){if(old&&!overgrowth||!bambooSupport(u))return}
     else if(id===QC_CACTUS_FLOWER){if(old&&!overgrowth||![1,2,55,61,106,229,235].includes(u))return}
@@ -15183,6 +15220,12 @@ function act(put,done){
   }
   const silk=!!qcEnchantLevel(id,'silk');
   if(gameMode==='survival'&&(QC_TOOL_BY_ID.has(id)||id===37&&(isLeaf(target)||target===43||target===103)))qcWearItem(id,qcToolType(id,'sword')?2:1);
+  if(target===QC_COBWEB){
+   const [x,y,z]=h.c;setBlock(x,y,z,0);
+   const drop=gameMode==='survival'?qcCobwebDrop(id,silk):0;
+   if(drop)spawnDrop(x+.5,y+.35,z+.5,drop,0,1.8,0,.15,1);
+   spawnParticles(x,y,z,COL[QC_COBWEB_TILE],5);breakSound(target);haptic();return;
+  }
   if(isSnowLayer(target)){
    const [x,y,z]=h.c;setBlock(x,y,z,SNOW_LAYERS[snowDepth(target)-2]||0);
    if(gameMode==='survival'&&silk)spawnDrop(x+.5,y+.3,z+.5,83);else if(gameMode==='survival'&&qcToolType(id,'shovel'))spawnDrop(x+.5,y+.3,z+.5,84);
@@ -15194,7 +15237,7 @@ function act(put,done){
   if(DOOR.has(target))for(const d of [-1,1])if(get(h.c[0],h.c[1]+d,h.c[2])===target)setBlock(h.c[0],h.c[1]+d,h.c[2],0);
   setBlock(...h.c,target===81?9:0);
   for(let y=h.c[1]+1;;y++){
-   const up=get(h.c[0],y,h.c[2]);if(qcAquaticPlant(up)||qcIsBerryVine(up)||qcIsChorus(up)||!PLANT.has(up)&&up!==61&&!isSnowLayer(up))break;
+   const up=get(h.c[0],y,h.c[2]);if(up===QC_COBWEB||qcAquaticPlant(up)||qcIsBerryVine(up)||qcIsChorus(up)||!PLANT.has(up)&&up!==61&&!isSnowLayer(up))break;
    setBlock(h.c[0],y,h.c[2],0);
    if(gameMode==='survival'&&(up===61||up===77||up===102||up===103||up===556))spawnDrop(h.c[0]+.5,y,h.c[2]+.5,up);
   }
