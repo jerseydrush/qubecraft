@@ -1,11 +1,13 @@
-[![Version](https://img.shields.io/badge/version-1.4.2-green.svg)](https://github.com/jerseydrush/qubecraft)
+[![Version](https://img.shields.io/badge/version-1.4.3-green.svg)](https://github.com/jerseydrush/qubecraft)
 [![License](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
 
 # Qubecraft
 
+[Play Qubecraft on Cloudflare Pages](https://qubecraft.pages.dev/)
+
 Qubecraft is an independent fan project for web browsers and Telegram Mini Apps. It is not owned by, affiliated with, or endorsed by Mojang or Microsoft. Minecraft and associated marks belong to their respective owners.
 
-[English](#english) · [Українська](#українська) · [Русский](#русский) · [Español](#español) · [Changelog 1.4.2](#142)
+[English](#english) · [Українська](#українська) · [Русский](#русский) · [Español](#español) · [Changelog 1.4.3](#143)
 
 ## English
 
@@ -22,7 +24,7 @@ Qubecraft is an independent fan project for web browsers and Telegram Mini Apps.
 - **Building and gear:** Connected glass, colored beds and carpets, torches and lanterns, configurable spawners, double chests and shared Ender chests. Tools and armor wear with use; materials include copper, netherite and pearlescent ore.
 - **Controls:** Customizable desktop keys, FOV, and mobile controls. `U` toggles mouse capture or the fallback mouse look, `F2` takes a HUD-free screenshot, and `F3` shows debug information. `F5` cycles first person, third person from behind and third person from the front. Desktop and mobile both have camera and screenshot buttons. On mobile, tap Sprint above the joystick to toggle running. Use `F3+B` for hitboxes, `F3+G` for chunks and `F3+F4` for mode selection.
 - **Brewing and enchantments:** Brew with water bottles, Nether wart and blaze powder; add gunpowder to a finished potion to make it throwable. Use lapis and XP at an enchanting table or apply books at an anvil.
-- **Settings:** Custom PNG skins, original menu music and records, ambient audio and optional sound captions. **Settings → Resource pack → Download example** gives you a Qubecraft pack template with texture and item IDs.
+- **Settings:** Custom PNG skins, original menu music and records, ambient audio and optional sound captions. **Settings → Resource pack → Download example** gives you a working Qubecraft pack example with textures, translations, sounds and music.
 - **Worlds and saves:** Normal, flat or single-biome worlds from a seed; new worlds are 128×128, with 96 vertical layers in the Overworld. Saves are local, with JSON export and import. Generation improvements do not replace existing terrain.
 - **Chat:** `/tp x y z`, `/seed`, `/give`, `/gamemode`, `/time`, `/weather`, `/locate` and `/gamerule`. Press ↑ to recall a previous command. The world keeps running while chat is open.
 
@@ -59,7 +61,7 @@ To play locally, open `index.html` in a browser. The page loads Three.js from a 
 - **Миры:** обычный, плоский или с одним биомом. Новые миры имеют размер 128×128; в обычном мире высота от Y = −32 до Y = 63. Можно задать сид и переносить сохранения через JSON. Рельеф старых миров не пересоздаётся.
 - **Чат:** `/tp x y z` телепортирует в текущем измерении; `~` задаёт координату относительно текущей позиции. Также доступны `/seed`, `/give`, `/gamemode`, `/time`, `/weather`, `/locate` и `/gamerule`. Стрелка ↑ возвращает предыдущую команду. Открытый чат не ставит мир на паузу.
 
-**Ресурс-паки:** открой **Настройки → Ресурс-пак → Скачать пример**. В примере есть номера текстур и предметов. Пак Qubecraft — файл `.qcpack` или JSON с квадратными PNG-текстурами и значками. Minecraft ZIP-паки не поддерживаются. Ресурс-пак хранится в браузере; кнопка **Вернуть оригинал** его отключает. В разделе **Скин игрока** можно скачать пример скина PNG 64×64.
+**Ресурс-паки:** открой **Настройки → Ресурс-пак → Скачать пример**. В примере есть номера текстур и предметов. Пак Qubecraft — файл `.qcpack` или JSON с PNG-текстурами и значками, переводами, звуками и музыкой. Minecraft ZIP-паки не поддерживаются. Ресурс-пак хранится в браузере; кнопка **Вернуть оригинал** его отключает. В разделе **Скин игрока** можно скачать пример скина PNG 64×64.
 
 Для локальной игры открой `index.html` в браузере. При первой загрузке нужен интернет, чтобы получить Three.js.
 
@@ -75,7 +77,23 @@ To play locally, open `index.html` in a browser. The page loads Three.js from a 
 ### Características
 Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres dobles, cofres de Ender compartidos y generadores configurables. Puedes personalizar las teclas, el FOV y los controles táctiles. Hay subtítulos de sonido, aspectos PNG, paquetes de recursos y exportación de mundos en JSON. Descarga el ejemplo en **Ajustes → Paquete de recursos**.
 
+## Resource pack format
+
+A pack is one JSON file (`.qcpack` or `.json`, up to 8 MiB), with `format: "qubecraft-resources-1"` and a `name`. Include only the parts you want to replace:
+
+- `tiles` and `items`: IDs mapped to square PNG data URLs (8–256 px).
+- `lang`: partial overrides under `en`, `ru`, `uk`, or `es`. Use `ui` for common interface keys, `items` for item names by ID, and `text` for supported labels and messages keyed by the exact English phrase.
+- `audio`: audio IDs mapped to embedded base64 data URLs. `menu` replaces menu music, `click` replaces a button click; record and other sound IDs are in the downloaded example.
+
+Download the example from Settings → Resource pack. Old texture-only packs still work; Minecraft ZIP packs do not.
+
 ## Changelog
+
+### 1.4.3
+
+- The web game moved to [Cloudflare Pages](https://qubecraft.pages.dev/).
+- Four clay blocks craft one brick block. Use a pickaxe on brick blocks, stairs, slabs and walls.
+- Resource packs can now replace translations, menu music, records and supported sound effects. The downloadable example includes working examples of the new asset types.
 
 ### 1.4.2
 
@@ -119,78 +137,3 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 - Spawn eggs no longer compete with the ordinary wildlife cap. Aquatic eggs can target water directly, and an unsuccessful spawn does not consume the egg.
 - Golden apples grant 4 absorption HP and brief regeneration. Enchanted golden apples grant 16 absorption HP, longer regeneration, and two minutes of fire resistance and damage resistance. Brew regeneration with a ghast tear, absorption with a golden apple, resistance with an iron ingot, and fire resistance with magma cream. All use Awkward Potions; add gunpowder for splash versions.
 - Potion effects work and show their timers in Creative. Add glowstone dust to selected potions for a stronger level II; gunpowder still creates splash versions. Status effects emit small colored bubbles. Use /effect <effect> <level> <seconds> [hideParticles], /effect list or /effect clear [effect].
-
-### 1.4.1
-
-- **The End:** Newly visited End worlds have seed-dependent islands, hills and violet groves. Their new soil supports End trees, saplings, grass and decorative mushrooms. Bone meal works on the soil and saplings. Previously visited End worlds retain their terrain and builds.
-- **Chorus and purpur:** Chorus grows taller and branches. Flowers yield multiple fruits; plant chorus on End stone and use bone meal to grow it faster. Smelt the fruit into non-edible popped chorus fruit to craft purpur building blocks and placeable, glowing End rods.
-- **Wood:** End wood has purple planks, matching building pieces, doors, trapdoors, signs and a boat. Right-click logs with an axe to strip them, including Nether logs. Three logs also craft three all-bark blocks without exposed end grain.
-- **Stonecutting:** Craft a stonecutter from three stone blocks and one iron ingot. One building block makes one stair or wall, or two slabs. Smelt cobblestone into stone and stone into smooth stone. Silk Touch collects stone intact; smooth stone has slabs, stairs and walls.
-- **Sponges:** Dry sponges absorb ordinary and pearlescent water, then turn wet and stop absorbing. Dry them in a furnace or by placing them in the Nether. A hoe is the fastest tool for both. Dry sponges are no longer craftable from hay and wool.
-- **Cheese:** Turn a milk bucket into cheese and keep the empty bucket. Cheese is edible; nine pieces compact into a cheese block with matching slabs, stairs and connecting walls.
-- **New mobs:** The Overworld stronghold has a silverfish spawner near the End portal. A successful Ender Pearl teleport has a small chance to spawn an Endermite at the destination. Silverfish usually drop one iron ingot, sometimes none, and rarely two; Endermites have a 25% chance to drop one chorus fruit.
-
-- **Creative polish:** Item frames display a copy without consuming the held item. Powder snow shows a frost overlay without applying a freeze effect, slowdown or damage.
-
-### 1.4
-
-- **Enchanting:** Craft an enchanting table from obsidian, diamonds and a book. Lapis and XP pay for an enchantment compatible with the selected item. Up to 15 bookshelves with a clear gap improve the offers. Mine lapis ore for 3–5 lapis, or craft a reversible storage block.
-- **Books and displays:** Make paper from sugar cane, a book from paper and cow leather, and a book and quill from a book and chicken feather. Write several pages and sign a finished book to lock the text. Frames use eight sticks and leather, attach to any face of a block, and hold removable items.
-- **Farming:** Grow beetroot, carrot, potato and cabbage. Carrots, potatoes and cabbages plant directly; beetroot has seeds. Wild crops provide the first harvest. Bake potatoes and craft golden carrots with eight gold nuggets. Shear melons and pumpkins for seeds; mature stems grow fruit in an adjacent block. Melons appear in jungles; pumpkins in plains and snowy biomes. Carve and wear a pumpkin to avoid provoking Endermen by eye contact, or pair it with a torch to make a Jack o’Lantern.
-- **Materials and building:** Added melon and pumpkin slabs, stairs and walls. Compress carrots, potatoes, beetroot, cabbage and wheat into blocks and unpack them again. Trade nine nuggets for one iron or gold ingot in either direction. Nine ice blocks make packed ice; mine it back with a Silk Touch pickaxe. Updated the gold block texture and matched dirt to the local turf’s soil.
-- **Mobs and brewing:** Breed pigs with carrots, chickens with seeds, and cows and sheep with wheat. Mountain goats breed with cabbage and charge after being hit. Desert zombies and skeletons spawn in deserts. One in four snow zombies carries throwable ice shards. Brew a freezing potion from an ice shard, or use gunpowder to turn finished potions into splash potions.
-- **Plants and weather:** Short and double-height grass, taiga ferns, desert shrubs, renewable sugar cane and cactus flowers. Plant cactus flowers in soil as decoration, or smelt cactus for green dye. Dyes are obtainable from flowers and mixing. Lily pads turn to face different directions when placed. Thunder has a new sound, and lightning draws down from the sky with a soft flash.
-- **Desktop controls:** When the host does not allow pointer lock, click the game to use mouse look without native capture. Move the pointer near the edge of the game window to keep turning, and press `U` to release. Native pointer capture still works where available.
-- **Cauldrons and armor:** Craft a cauldron from seven iron ingots. Fill it with water, lava, pearlescent water or liquid from bottles, and collect portions with empty bottles. Dye regular water to color leather armor; plain water washes the color off. All equipped armor is visible from both third-person views.
-- **Composting:** Seven wooden slabs make a composter. Mix wood types freely. Plant matter and bone meal fill it, and a full composter yields one bone meal. Bone meal has a new icon.
-- **Underwater plants:** Bone meal grows seagrass on the bottom and can speed up kelp. Kelp also grows slowly on its own. Smelt kelp for a light snack; nine dried kelp make a reversible storage block.
-- **Redstone and netherite:** Right-click redstone ore for a short glow. Redstone circuits are not implemented. Nine netherite ingots make a blast-resistant block, which can be unpacked into the same nine ingots.
-- **Concrete:** All 15 wool colors are available. Craft powder from clay and the matching dye. It falls like sand and hardens on contact with water. Use a shovel on powder and a pickaxe on concrete.
-- **Bamboo and bows:** Bamboo grows over time and the whole stalk drops when its base is broken. Its texture is distinct from sugar cane. Turn it into blocks, planks, stairs, slabs, fences and gates. Hold use to draw a bow, then release to shoot a pale-blue arrow. Drawing longer increases speed and damage.
-- **Bubble columns and item icons:** Underwater magma pulls down, while soul sand lifts you; the bubbles replenish air. Magma still hurts on contact unless you sneak. Crystals and other shaped items have silhouettes that match their 3D models in the inventory. Empty, water, lava and pearlescent-water buckets have distinct icons.
-- **Water flow:** New water spreads in slower steps without changing its maximum range.
-- **End crystals:** Place crystals on obsidian or bedrock. Crystals on the End's obsidian pillars heal the dragon; break them with melee attacks or projectiles. Four crystals around the exit portal still bring the dragon back.
-- **Eggs, milk and cake:** Adult chickens lay throwable eggs. Milk cows with an empty bucket. Craft a cake from sugar, milk and an egg, and place it to eat a slice at a time. The milk buckets come back empty after crafting.
-- **Magma and powder snow:** Magma animates softly and gives off a little light. Mountain powder snow causes players and mobs to sink slowly and freeze. Leather boots let players stand on it. Nether portal blocks cannot be mined in Survival; break their obsidian frame to collapse the field.
-- **Nether travel and combat:** Portals pick a safe landing near the destination frame. Use `/tp nether`, `/tp nether x y z`, or the equivalent for Overworld, End and Sift. Mobs briefly tint red while keeping their textures when damaged. New bastions have roofs, interior piglins and hidden chests along a small maze.
-- **Recipe search:** Search crafting and smelting by item or ingredient in any of the four game languages, regardless of the interface language.
-- **Deepslate and negative heights:** The Overworld extends down to Y = −32. Mine deepslate and its ore variants, find most newly generated diamonds in the deep layer, and explore deep caves and lava lakes. Existing worlds gain the extra layers without moving or resetting their buildings; the other dimensions keep their original height limits.
-- **Item frames and composter:** Frames have warm oak, brass corners and woven lining. Pick the displayed item with middle-click, or the frame if it is empty. The held composter has a textured wooden bottom.
-- **Mouse controls:** Normal browsers prefer native pointer lock; the Mini App fallback is available when the host does not allow locking.
-- **Fungi and bone meal:** Crimson and warped fungi grow their corresponding Nether trees. Two smaller Nether mushrooms are separate varieties. Bone meal grows native vegetation on compatible Nether and Sift soils.
-- **Boats and ocean life:** Unsupported boats fall, every boat type breaks in lava, and peaceful squids swim in oceans and suffocate on land. Blazes glow softly even in darkness.
-- **Saves:** Existing surface terrain and builds are retained. The deep layer also generates beneath older Overworlds; some surface generation changes from 1.4 still require a new world. The game keeps the original browser autosave before first saving an upgraded copy.
-- **Lush caves:** Harvest glow berries from shining cave vines and feed them to Blabs. Glow squid live in lush-cave ponds. Use their ink to make either side of a sign glow in its dye color, or white without dye. Ordinary squid ink crafts into black dye.
-- **Azaleas and soil:** Use bone meal on azaleas to grow a tree where there is room. In new worlds, solitary azalea trees above lush caves have rooted soil beneath them, and coarse dirt occurs in the taiga.
-- **Bone meal and magma:** Fertilizing suitable land or seabed grows scattered plants within three blocks. Seagrass and kelp no longer grow directly on magma. Its underwater bubbles pull you down strongly, but you can swim out sideways.
-- **Boat riders:** The player sits on the bench in both third-person views. First-person view also lowers to seated eye height.
-- **Food-block shapes:** Craft stairs, slabs and connecting walls from cabbage, carrot, potato, beetroot, hay, dried kelp and honey blocks, as well as melons and pumpkins.
-- **Raw metals:** Ordinary and deepslate iron, copper and gold ore yield raw metals. Use Silk Touch to recover the ore blocks themselves; both forms can be smelted into ingots. Pack nine pieces of raw metal into a separate, reversible storage block. Nether gold ore still yields gold nuggets.
-- **Sunflowers:** Tall sunflowers always face sunrise, even when placed by the player. Craft two yellow dye from one sunflower.
-- **Deepslate building:** Polish cobbled deepslate, then craft slabs, stairs and connecting walls from cobbled or polished deepslate.
-- **Melon textures:** The block and its stairs, slabs and walls share a fresh pink cut face with seeds and a striped rind. The slice icon now matches.
-- **Glistering melon:** Craft a non-edible glistering melon slice from one melon slice and eight gold nuggets.
-- **Small fixes:** Gear shows a durability bar only after taking wear. Wild pumpkins in snowy biomes generate with a snow cap. Leaving Spectator underground keeps the player in place when clear, or looks for safe space nearby instead of automatically moving to the surface.
-- **Dripstone and lava:** Dripstone and polished dripstone have slabs, stairs and connecting walls. Pointed dripstone forms on dripstone bases. A hanging stalactite below a full block with a lava source above it slowly fills a cauldron through a clear gap. Spreading lava cannot form new sources.
-- **Plants:** Sunflowers have modeled stems, leaves and flower heads and still face sunrise. Bamboo grows on podzol; sugar cane can grow on podzol next to water.
-- **Sandstone:** Four sand blocks craft sandstone, which can be smelted into smooth sandstone. Both have stairs, slabs and connecting walls, and these blocks do not fall.
-- **Creative tools:** Light blocks (levels 0–15) work in air or water without replacing the liquid or blocking movement. A barrier blocks movement without visible geometry. Hold a light block to reveal light markers, or a barrier to reveal barriers. In Creative, right-click to place and left-click while holding the matching tool to remove. Light and barriers persist per dimension.
-- **Inventory command:** `/clear` empties carried inventory and the hotbar. `/clear potato 32` removes up to 32 potatoes; `/clear potato all` removes all carried potatoes. Equipped armor and storage chests are left alone. Item names work across all four languages.
-- **Visuals and controls:** Cabbage and potato blocks have distinct textures shared by their building variants. Ice crystals glow from both the floor and ceiling. Pointer recapture no longer also uses or mines a block; releasing the cursor clears held actions.
-- **Explosions and fire:** End crystals deal nearby damage, break a small number of blocks and leave a few fires. Lightning creates a charged creeper with a stronger explosion and its own Creative spawn egg. Use `/gamerule mobGriefing false` for mob block damage, `/gamerule tntGriefing false` for TNT block damage, and `/gamerule doFireTick false` to stop fire spreading or consuming blocks. Nether woods do not burn.
-- **Creative inventory:** Ordinary glass is now listed with colored glass and panes.
-- **Item frames:** Regular frames have a leather lining and darken with the world. Make a glow item frame with an ordinary frame and one glow ink sac. The brighter frame and its displayed item stay visible in darkness, without casting light on surrounding blocks.
-- **Sound:** Ordinary and soul fire crackle differently nearby, even with `doFireTick` off. Previously quiet mobs now have distinct ambient calls, including both squid types and axolotls. Sounds fade with distance and have localized captions.
-- **Lava light:** Lava sources, flowing lava and cauldrons containing lava illuminate nearby blocks. More lava in a cauldron gives it a stronger glow.
-- **Pick block:** Middle-click selects a matching item already in the hotbar. Otherwise it uses the closest free slot, preferring the right on a tie. A replacement happens only if the hotbar is full, and the previous item stays in the inventory.
-- **Cave formations:** Icicles, sulfur crystals and dripstone can generate in multi-block chains. Opposing tips sometimes meet, and established formations extend slowly under suitable conditions. Players can extend supported chains manually to the world's height limit.
-- **Mobile display and touch:** The game surface resizes with the visible layout when rotating a phone, including inside the Telegram Mini App. The joystick and camera track separate fingers and release held actions safely during rotation.
-- **Hide the HUD:** Press F1 or tap the F1 button to hide the interface. The F1 button stays on screen on desktop and mobile so the interface can be restored. Saved screenshots never include the button.
-- **Growth tuning:** Cave formations mostly get their length when the world generates. Natural extension is now very rare during play; manual extension is unchanged. A string placed directly above bamboo or sugar cane caps its growth until removed.
-- **Creeper fuse and blast loot:** Regular and charged creepers hiss and flash white for about two seconds before exploding. Retreating or breaking line of sight cancels their fuse. Killing either type yields gunpowder. Explosions remove dropped items already nearby, then generate loot from the blocks broken in that blast.
-- **Large mushrooms and trees:** Bone meal grows large red and brown mushrooms when there is room. Trees and mushrooms leave player blocks intact, growing around obstacles in the canopy when possible.
-- **Leaves:** Azalea leaves have a new texture, with violet blossoms on the flowering variant. Shears and Silk Touch recover the leaf blocks. Hoes break leaves faster and improve the odds of sticks, saplings and applicable fruit drops.
-- **Faster harvests:** Axes are fastest on melon, pumpkin and vegetable storage blocks, including their construction variants. Hoes are the quickest tool for hay bales and their shapes.
-- **World loading:** Creating, opening or importing a world and visiting another dimension now show localized loading progress. Terrain preparation runs in smaller batches; nearby chunks are drawn first, with farther chunks filled in as needed.
-- **iPhone touch controls:** Camera drags survive small Telegram viewport changes, without carrying a stale gesture across rotation. Android and joystick behavior are unchanged.
-- **Natural growth:** Plants wait 20 seconds of active play after entering a world or dimension. Sugar cane, bamboo, cactus and kelp then grow in smaller, slower batches near the player. Bone meal still works immediately.

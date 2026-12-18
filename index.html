@@ -366,7 +366,7 @@ input[type=range]{width:100%;touch-action:pan-x}
   <svg viewBox="0 0 32 32"><polygon points="16,2 30,9 16,16 2,9" fill="#62b044"/><polygon points="2,9 16,16 16,30 2,23" fill="#8a5f3c"/><polygon points="30,9 16,16 16,30 30,23" fill="#6b4a2b"/><polygon points="2,9 16,16 16,19 2,12" fill="#4f9436"/><polygon points="30,9 16,16 16,19 30,12" fill="#3d7d2e"/></svg>
   <h1>QUBECRAFT</h1>
  </div>
- <div class="ver">v1.4.2</div>
+ <div class="ver">v1.4.3</div>
  <button id="play" class="main"></button>
  <button id="save" class="hide"></button>
  <button id="pause-export" class="hide"></button>
@@ -705,6 +705,7 @@ function startAmbient(){qcStartSound()}
 function sfx(type,src){
  if(type==='mob'&&qcMobVoice(src))return;
  qcCaption(type,src);if(!cfg.snd)return;
+ if(qcPackFx(type,cfg.vol))return;
  if(type==='blab'||type==='blab-pet'){qcBlabTone(type,src);return}
  startAmbient();if(!cfg.vol)return;
  safe(()=>{
@@ -804,7 +805,9 @@ function qcBlockSound(id,placing,pos){
  safe(()=>{
   audio=audio||new (window.AudioContext||window.webkitAudioContext)();
   if(audio.state==='suspended'||audio.state==='interrupted')audio.resume().catch(()=>{});
-  qcBlockFoley(audio,qcNoiseBuffer(),qcBlockMaterial(id),placing,cfg.vol);
+  const material=qcBlockMaterial(id);
+  if(qcPackFx([(placing?'place-':'break-')+material,placing?'plc':'brk'],cfg.vol))return;
+  qcBlockFoley(audio,qcNoiseBuffer(),material,placing,cfg.vol);
  });
 }
 function breakSound(id,pos){qcBlockSound(id,false,pos)}
@@ -836,6 +839,110 @@ const QC_SONGS={
  321:{beat:.31,key:146.83,seq:[0,3,7,10,7,5,3,0,6,10,13,10,3,7,8,5],bass:[0,0,6,3],voice:'sine'},
  322:{beat:.50,key:233.08,seq:[0,4,9,16,7,null,11,4,5,9,12,17,12,9,7,null],bass:[0,7,5,0],voice:'sine'}
 };
+// Resource pack audio is decoded locally before activating the pack. It never fetches a URL.
+let qcPackAudioBuffers=new Map();
+const qcPackAudioTracks=new Map(),qcPackAudioShots=new Set();
+function qcPackAudioKeys(){
+ return ['menu',...Object.keys(QC_SONGS).map(id=>'record-'+id),'click','brk','plc','jump','hurt','eat','hit','step','hiss','craft','mob','thunder',
+  'portal-nether','portal-end','portal-sift','rabbit','rabbit-hop','blab','blab-pet','bow','throw','step-water','step-soft','step-stone','land',
+  ...Object.keys(qcFootSounds).map(x=>'step-'+x),...Object.keys(QC_BLOCK_TONES).flatMap(x=>['break-'+x,'place-'+x]),
+  ...Object.keys(QC_MOB_VOICES).map(x=>'mob-'+x),'fire-crackle','fire-soul','fluid-water','fluid-pearl','fluid-lava'].filter((k,i,a)=>a.indexOf(k)===i);
+}
+async function qcPackDecodeAudio(section){
+ if(section===undefined)return new Map();
+ if(!section||typeof section!=='object'||Array.isArray(section)||Object.getPrototypeOf(section)!==Object.prototype)throw Error('Invalid audio section');
+ const valid=new Set(qcPackAudioKeys()),rows=Object.entries(section);
+ if(rows.length>40)throw Error('Too many audio clips');
+ const out=new Map();let sum=0,pcm=0,decoder;
+ for(const [key,url] of rows){
+  if(!valid.has(key)||typeof url!=='string'||url.length>2097250)throw Error('Invalid audio entry: '+key);
+  const m=/^data:audio\/(wav|wave|x-wav|mpeg|mp3|ogg|opus);base64,([A-Za-z0-9+/]+={0,2})$/.exec(url);
+  if(!m||m[2].length%4!==0)throw Error('Invalid embedded audio: '+key);
+  const raw=atob(m[2]);sum+=raw.length;
+  if(raw.length>1572864||sum>5242880)throw Error('Audio exceeds size limit');
+  const wav=['wav','wave','x-wav'].includes(m[1]),ogg=['ogg','opus'].includes(m[1]),music=key==='menu'||key.startsWith('record-');
+  if(wav?(raw.slice(0,4)!=='RIFF'||raw.slice(8,12)!=='WAVE'):ogg?raw.slice(0,4)!=='OggS':!(raw.startsWith('ID3')||raw.charCodeAt(0)===255&&(raw.charCodeAt(1)&224)===224))throw Error('Unrecognized audio format');
+  const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+  if(wav&&bytes.length>=44){
+   const h=new DataView(bytes.buffer);
+   if(raw.slice(12,16)==='fmt '&&h.getUint16(22,true)>2)throw Error('Audio must be mono or stereo');
+  }
+  decoder ||= new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(2,1,24000);
+  const buf=await decoder.decodeAudioData(bytes.buffer);
+  pcm+=buf.length*buf.numberOfChannels*4;
+  if(buf.numberOfChannels>2||buf.duration<=0||buf.duration>(music?180:4)||pcm>50331648)throw Error('Audio decoded duration/size limit: '+key);
+  out.set(key,buf);
+ }
+ return out;
+}
+function qcPackDisposeAudio(v,fade=false){
+ if(!v)return;
+ try{
+  if(fade&&audio?.state==='running'){const t=audio.currentTime;v.g.gain.setTargetAtTime(0,t,.025);v.node.stop(t+.11);return}
+  v.node.stop();
+ }catch{}
+}
+function qcPackSetAudio(buffers){
+ for(const v of qcPackAudioTracks.values())qcPackDisposeAudio(v,true);
+ for(const v of qcPackAudioShots)qcPackDisposeAudio(v,true);
+ qcPackAudioTracks.clear();qcPackAudioShots.clear();
+ qcPackAudioBuffers=buffers instanceof Map?buffers:new Map();
+ qcAudio.menuOn=false;qcAudio.currentRecord=null;
+}
+function qcPackAudioSource(buffer,volume,loop,end){
+ const node=audio.createBufferSource(),g=audio.createGain(),v={node,g,finished:false};
+ node.buffer=buffer;node.loop=loop;g.gain.value=volume;
+ node.connect(g).connect(audio.destination);
+ node.onended=()=>{v.finished=true;node.disconnect();g.disconnect();if(end)end(v)};
+ node.start();
+ return v;
+}
+function qcPackFx(key,level){
+ const keys=typeof key==='string'?[key]:key;
+ let buf;
+ for(const k of keys){buf=qcPackAudioBuffers.get(k);if(buf)break}
+ if(!buf)return false;
+ if(!cfg.snd||!(level>0)||qcPackAudioShots.size>=18)return true;
+ if(!audio||audio.state!=='running')qcStartSound();
+ if(audio?.state==='running')safe(()=>{
+  const v=qcPackAudioSource(buf,Math.min(1,level)*.44,false,x=>qcPackAudioShots.delete(x));
+  qcPackAudioShots.add(v);
+ });
+ return true;
+}
+function qcPackLoop(lane,key,level,loop,identity=null){
+ const old=qcPackAudioTracks.get(lane),buf=qcPackAudioBuffers.get(key);
+ const on=buf&&cfg.snd&&level>0&&audio?.state==='running';
+ if(old&&(!on||old.key!==key||old.buffer!==buf||old.identity!==identity)){
+  qcPackDisposeAudio(old,true);qcPackAudioTracks.delete(lane);
+ }
+ if(!buf)return false;
+ if(!on)return true;
+ safe(()=>{
+  const current=qcPackAudioTracks.get(lane);
+  if(current){if(!current.finished)current.g.gain.setTargetAtTime(level,audio.currentTime,.13);return}
+  const v=qcPackAudioSource(buf,.0001,loop);
+  Object.assign(v,{key,buffer:buf,identity});qcPackAudioTracks.set(lane,v);v.g.gain.setTargetAtTime(level,audio.currentTime,.13);
+ });
+ return true;
+}
+// Tiny original clips for the downloadable pack sample.
+function qcPackAudioExample(key='click'){
+ const isMenu=key==='menu',rate=12000,n=Math.round(rate*(isMenu?1.1:.095));
+ const b=new Uint8Array(44+n*2),d=new DataView(b.buffer);
+ const text=(at,s)=>{for(let j=0;j<s.length;j++)b[at+j]=s.charCodeAt(j)};
+ const word=(at,v)=>d.setUint16(at,v,true),num=(at,v)=>d.setUint32(at,v,true);
+ text(0,'RIFF');num(4,b.length-8);text(8,'WAVEfmt ');num(16,16);word(20,1);word(22,1);
+ num(24,rate);num(28,rate*2);word(32,2);word(34,16);text(36,'data');num(40,n*2);
+ for(let i=0;i<n;i++){
+  const t=i/rate,k=isMenu?Math.min(4,Math.floor(t/.22)):0,u=isMenu?t-k*.22:t;
+  const f=isMenu?[392,523,587,494,440][k]:720,env=Math.min(1,u/.008)*Math.max(0,1-u/(isMenu?.195:.095))**2;
+  d.setInt16(44+i*2,Math.round(Math.sin(2*Math.PI*f*u)*env*11000),true);
+ }
+ let s='';for(let i=0;i<b.length;i+=4096)s+=String.fromCharCode(...b.subarray(i,i+4096));
+ return 'data:audio/wav;base64,'+btoa(s);
+}
+
 function qcStartSound(){
  if(!cfg.snd)return;
  safe(()=>{
@@ -901,6 +1008,7 @@ function qcFluidSound(id,source,entry=true,impact=0){
  const strength=(entry?cfg.vol:cfg.amb*.26)*(1-dist/12)**2*(1+Math.min(1,impact/14));
  if(entry||dist<5)qcCaption(lava?'fluid-lava':pearl?'fluid-pearl':entry?'step-water':'fluid-water',source);
  if(!cfg.snd||!strength)return;
+ if(qcPackFx(lava?'fluid-lava':pearl?'fluid-pearl':'fluid-water',strength))return;
  startAmbient();
  safe(()=>{
   if(audio.state!=='running')return;
@@ -1040,7 +1148,8 @@ function qcMobVoice(m){
  if(!playing||!worldLoaded||dist>=range||now<qcFoleyVoiceGlobal||now<(qcFoleyMobLast.get(m)||0))return true;
  qcFoleyVoiceGlobal=now+430;qcFoleyMobLast.set(m,now+3400+Math.random()*4100);
  qcCaption(key,m);
- qcFoleyVoice(QC_MOB_VOICES[key],.07*cfg.vol*(1-dist/range)**1.35);
+ const volume=cfg.vol*(1-dist/range)**1.35;
+ if(!qcPackFx(['mob-'+key,'mob'],volume))qcFoleyVoice(QC_MOB_VOICES[key],.07*volume);
  return true;
 }
 function qcMobFoley(dt,inMenu){
@@ -1075,6 +1184,7 @@ function qcFireFoley(dt,inMenu){
  const now=performance.now(),soul=nearest.soul;
  if(cfg.captions&&now>=qcFoleyFireCaption){qcFoleyFireCaption=now+2800;qcCaption(soul?'fire-soul':'fire-crackle',nearest)}
  const p=soul?610:1340,v=.074*cfg.vol*cfg.amb*(1-Math.sqrt(best)/6.8);
+ if(qcPackFx(soul?'fire-soul':'fire-crackle',v/.074))return;
  qcFoleyVoice([['n',p*.62,p*.37,.22,0,.53],['n',p*2.4,p*.7,.045,.09],['n',p*1.85,p*.52,.066,.23,.84]],v);
 }
 
@@ -1095,8 +1205,9 @@ function qcFluidAmbience(dt){
 function qcSoundStep(impact=0,splash=false){
  const x=Math.floor(P.x),z=Math.floor(P.z);
  const kind=splash||isWater(get(x,Math.floor(P.y+.12),z))?'water':qcFootMaterial(get(x,Math.floor(P.y-.04),z));
- qcCaption(impact&&kind!=='water'?'land':'step-'+kind);
- if(!cfg.snd||!cfg.vol)return;
+ const event=impact&&kind!=='water'?'land':'step-'+kind;
+ qcCaption(event);
+ if(!cfg.snd||!cfg.vol||qcPackFx([event,'step-'+kind,'step'],cfg.vol))return;
  startAmbient();
  safe(()=>{
   const [freq,duration,tone,volume]=qcFootSounds[kind],t=audio.currentTime;
@@ -1142,6 +1253,7 @@ function qcMenuMusicTick(isMain){
  const g=qcAudio.menuGain;
  if(!g||!audio)return;
  const t=audio.currentTime,on=isMain&&cfg.snd&&cfg.music>0&&audio.state==='running';
+ if(qcPackLoop('menu',on?'menu':null,.28*cfg.music,true)||qcPackAudioBuffers.has('menu')){if(qcAudio.menuOn){g.gain.setTargetAtTime(0,t,.045);qcAudio.menuOn=false}return;}
  if(!on){
   if(qcAudio.menuOn){g.gain.setTargetAtTime(0,t,.075);qcAudio.menuOn=false}
   return;
@@ -1292,6 +1404,8 @@ function qcTickRecord(live){
    if(v>vol){key=k;vol=v}
   }
  }
+ const audioKey=key===null?null:'record-'+qcRecords.get(key).id;
+ if(qcPackLoop('record',audioKey,vol*.24*cfg.vol,false,key)){g.gain.setTargetAtTime(0,t,.06);return;}
  g.gain.setTargetAtTime(vol*.24*cfg.vol,t,.20);
  if(key===null)return;
  if(key!==qcAudio.currentRecord){
@@ -2344,7 +2458,7 @@ const QC_BREW_RECIPES=new Map([
  [QC_DRAGON_FLASK,[QC_AWKWARD,QC_HEAL_POTION]]
 ]);
 const QC_WART_IDS=[QC_WART,QC_WART_RIPE];
-const qcBrewLang=(en,ru,uk,es)=>({en,ru,uk,es})[cfg.lang]||en;
+const qcBrewLang=(en,ru,uk,es)=>qcPackLocalizedText?.[cfg.lang]?.get(en)||({en,ru,uk,es})[cfg.lang]||en;
 let qcBrewPos=null,qcBrewLive=null,qcWartTimer=0;
 const qcDragonShots=[],qcDragonClouds=[],qcWartTimers=new Map();
 function qcBrewXP(count){
@@ -3181,7 +3295,7 @@ function qcStepPlayerImpact(dt){
   P[key]=P[axis]===prev?0:v*decay;
  }
 }
-const QC_PICK_BLOCKS=new Set([3,7,11,23,24,25,26,30,56,88,197,199,200,207,213,214,215,216,217,218,219,226,227,228,245,246,247,248,250,254]);
+const QC_PICK_BLOCKS=new Set([3,6,7,11,23,24,25,26,30,56,88,197,199,200,207,213,214,215,216,217,218,219,226,227,228,245,246,247,248,250,254]);
 for(const id of [460,461,462])QC_PICK_BLOCKS.add(id);
 const QC_AXE_BLOCKS=new Set([4,8,19,20,21,22,27,29,48,49,53,54,58,59,60,71,72,73,74,100,101,111,112,113,114,115,116,203,204,220,221,243,251,252,253]);
 const QC_SHOVEL_BLOCKS=new Set([466,1,2,5,52,55,64,83,106,198,209,230]);
@@ -11325,7 +11439,7 @@ function updateParticles(dt){
 
 /* Survival stats, hunger & respawn */
 let qcHardcore=false,qcHardcoreDead=false;
-const qc13Text=(en,ru,uk,es)=>({en,ru,uk,es})[cfg.lang]||en;
+const qc13Text=(en,ru,uk,es)=>qcPackLocalizedText?.[cfg.lang]?.get(en)||({en,ru,uk,es})[cfg.lang]||en;
 const QC_DEATH_TEXT={
  unknown:['Unknown cause','Неизвестная причина','Невідома причина','Causa desconocida'],
  attack:['Mob attack','Атака моба','Атака істоти','Ataque de criatura'],
@@ -12357,7 +12471,7 @@ function validateWorld(s){
  const invWear=qcWearForSave(s.invWear,inv);
  return {...s,edits:e,inv,ar:armor,invWear,armorWear,worldConfig:wc,gamerules:rules,hardcore:s.hardcore===true,hardcoreDead:s.hardcore===true&&(s.hardcoreDead===true||s.hp===0),mode:s.hardcore===true?'survival':(['creative','survival','spectator'].includes(s.mode)?s.mode:'survival'),p:pos(s.p)?[...s.p.slice(0,3),clamp(s.p[3],-1e9,1e9,0),clamp(s.p[4],-1.55,1.55,0)]:null,sp:pos(s.sp)?s.sp.slice(0,3):null,hp:clamp(s.hp,0,20,20),hg:clamp(s.hg,0,20,20),wt:clamp(s.wt,0,179.999,0),wtr:clamp(s.wtr,0,100,45),wl:Array.isArray(s.wl)?s.wl.filter(v=>Array.isArray(v)&&Number.isInteger(v[0])&&v[0]>=0&&v[0]<maxCells&&Number.isInteger(v[1])&&v[1]>=0&&v[1]<=6):[]};
 }
-function worldPayload(){const invStacks=qcStackSave();return{invStacks,hotStacks:qcHotStackRefs.map(r=>r?.slice()||null),qcHives:Object.fromEntries(qcHives),qcSiftCoralsEnabled,...qcOrchardSave(),qcCreativeLights:[...qcLightRows].map(([k,q])=>[k,q.level]),...qcDimensionSave(),...qcSaveChests(),qcBoats:qcBoatPayload(),bedColors:Object.fromEntries(qcBedColors),coveredWater:[...qcWaterUnderBlocks],qcLilyDirs:[...qc14LilyDirs],qcBlockAxes:[...qcBlockAxes],cauldrons:qcSaveCauldrons(),qcDeepSurfaceClassic,qcOceanRuinsEnabled,qcWarmOceansEnabled,qcSparseCaveLavaEnabled,qcDirtPocketsEnabled,qcFancyOakEnabled,qcMountainOresEnabled,qcDeepPowderEnabled,qcFrostWalkIce:[...qcFrostWalkIce],qcSigns:[...qcSignEntries].map(([k,[a,b]])=>[k,a,b]),qcFrames:[...qcFrames.values()].map(({k,face,item,wear,glow,copied})=>[k,face,item,wear,!!glow,!!copied]),...qcSpawnerSave(),v:'1.4.2',generatorVersion,mode:gameMode,hardcore:qcHardcore,hardcoreDead:qcHardcoreDead,qcDeathCause:P.hp<=0?qcDeathCause:null,seed,edits,worldConfig,gamerules,p:[P.x,P.y,P.z,P.yaw,P.pitch],posture:playerHeight(),hp:P.hp,hg:P.hg,qcElixirs:qcElixirState(P,QC_SELF_ELIXIRS),qcPoison:[P.qcPoison||0,P.qcPoisonBeat||0],qcBurn:[P.qcFireTime||0,P.qcFireBeat||0,!!P.qcSoulBurn],inv:P.inv,invWear:qcInvWear,armorWear:qcArmorWear,hotbar,activeSlot,wt:worldTime,nt:isNight,rn:isRaining,th:isThunder,wtr:weatherTimer,wl:[...wl],sp:P.spawn,ar:P.armor,audioBlocks:qcSaveAudioBlocks(),eggMobs:mobs.filter(m=>(m.placedEgg||m.qcCharged||m.qcPortalSaved||m.qcBaby>0&&m.qcNaturalHostile)&&!m.qcType&&!m.qcName&&!qcFarmResident(m.kind)&&!m.dead&&m.hp>0).sort((a,b)=>Number(!!b.qcCharged)-Number(!!a.qcCharged)).map(m=>({id:pickedEgg(m),qcCharged:m.qcCharged===true,portal:m.qcPortalSaved===true,qcNaturalHostile:m.qcNaturalHostile,qcBaby:m.qcBaby,qcBabyUntil:m.qcBabyUntil,coat:m.fish?m.coat:undefined,x:m.x,y:m.y,z:m.z,hp:m.hp,yaw:m.yaw,elixirs:qcElixirState(m,QC_MOB_ELIXIRS),wool:m.kind==='sheep'?m.drop:undefined,sheared:m.sheared,shearTime:m.shearTime,qcIceCarrier:m.qcIceCarrier===true})),drops:drops.map(d=>({id:d.id,count:d.count,x:d.x,y:d.y,z:d.z,age:d.age,wear:d.wear})),falling:falling.map(f=>({x:f.x,y:f.y,z:f.z,id:f.id})),leafQueue,qcFarmMobs:qcSaveFarmMobs(),...qcMobSave()}}
+function worldPayload(){const invStacks=qcStackSave();return{invStacks,hotStacks:qcHotStackRefs.map(r=>r?.slice()||null),qcHives:Object.fromEntries(qcHives),qcSiftCoralsEnabled,...qcOrchardSave(),qcCreativeLights:[...qcLightRows].map(([k,q])=>[k,q.level]),...qcDimensionSave(),...qcSaveChests(),qcBoats:qcBoatPayload(),bedColors:Object.fromEntries(qcBedColors),coveredWater:[...qcWaterUnderBlocks],qcLilyDirs:[...qc14LilyDirs],qcBlockAxes:[...qcBlockAxes],cauldrons:qcSaveCauldrons(),qcDeepSurfaceClassic,qcOceanRuinsEnabled,qcWarmOceansEnabled,qcSparseCaveLavaEnabled,qcDirtPocketsEnabled,qcFancyOakEnabled,qcMountainOresEnabled,qcDeepPowderEnabled,qcFrostWalkIce:[...qcFrostWalkIce],qcSigns:[...qcSignEntries].map(([k,[a,b]])=>[k,a,b]),qcFrames:[...qcFrames.values()].map(({k,face,item,wear,glow,copied})=>[k,face,item,wear,!!glow,!!copied]),...qcSpawnerSave(),v:'1.4.3',generatorVersion,mode:gameMode,hardcore:qcHardcore,hardcoreDead:qcHardcoreDead,qcDeathCause:P.hp<=0?qcDeathCause:null,seed,edits,worldConfig,gamerules,p:[P.x,P.y,P.z,P.yaw,P.pitch],posture:playerHeight(),hp:P.hp,hg:P.hg,qcElixirs:qcElixirState(P,QC_SELF_ELIXIRS),qcPoison:[P.qcPoison||0,P.qcPoisonBeat||0],qcBurn:[P.qcFireTime||0,P.qcFireBeat||0,!!P.qcSoulBurn],inv:P.inv,invWear:qcInvWear,armorWear:qcArmorWear,hotbar,activeSlot,wt:worldTime,nt:isNight,rn:isRaining,th:isThunder,wtr:weatherTimer,wl:[...wl],sp:P.spawn,ar:P.armor,audioBlocks:qcSaveAudioBlocks(),eggMobs:mobs.filter(m=>(m.placedEgg||m.qcCharged||m.qcPortalSaved||m.qcBaby>0&&m.qcNaturalHostile)&&!m.qcType&&!m.qcName&&!qcFarmResident(m.kind)&&!m.dead&&m.hp>0).sort((a,b)=>Number(!!b.qcCharged)-Number(!!a.qcCharged)).map(m=>({id:pickedEgg(m),qcCharged:m.qcCharged===true,portal:m.qcPortalSaved===true,qcNaturalHostile:m.qcNaturalHostile,qcBaby:m.qcBaby,qcBabyUntil:m.qcBabyUntil,coat:m.fish?m.coat:undefined,x:m.x,y:m.y,z:m.z,hp:m.hp,yaw:m.yaw,elixirs:qcElixirState(m,QC_MOB_ELIXIRS),wool:m.kind==='sheep'?m.drop:undefined,sheared:m.sheared,shearTime:m.shearTime,qcIceCarrier:m.qcIceCarrier===true})),drops:drops.map(d=>({id:d.id,count:d.count,x:d.x,y:d.y,z:d.z,age:d.age,wear:d.wear})),falling:falling.map(f=>({x:f.x,y:f.y,z:f.z,id:f.id})),leafQueue,qcFarmMobs:qcSaveFarmMobs(),...qcMobSave()}}
 // Keep the exact former autosave before replacing it with the new layout.
 let qcDepthSaveWarning=false;
 function qcBackupPreDepthSave(){
@@ -15992,6 +16106,7 @@ qcStoneCatalog.push(qcSmoothStair,qcSmoothWall);
 qcStoneRecipes.push({out:qcSmoothStair,n:4,req:[[QC_SMOOTH_STONE,6]]},{out:qcSmoothWall,n:6,req:[[QC_SMOOTH_STONE,6]]});
 
 const RECIPES=[
+ {out:6,n:1,req:[[QC_CLAY,4]]},
  {out:QC_TURTLE_HELMET,n:1,req:[[QC_TURTLE_SCUTE,5]]},
  {out:QC_STONECUTTER,n:1,req:[[3,3],[31,1]]},
  {out:3,n:1,req:[[23,1],[33,1]],furnace:true},
@@ -18858,12 +18973,13 @@ function pause(){
  $('save').classList.remove('hide');$('pause-export').classList.remove('hide');$('worlds-btn').classList.add('hide');$('to-main').classList.remove('hide');
 }
 /* Local, declarative resource packs */
-const QC_PACK_KEY='qc_resource_pack_v1',QC_PACK_LIMIT=1750000;
+const QC_PACK_KEY='qc_resource_pack_v1',QC_PACK_LIMIT=8*1024*1024;
+var qcPackLocalizedText;
 const QC_PACK_TEXT={
- en:['Resource pack','Import pack','Download example','Restore original','Qubecraft .qcpack or JSON with PNG textures and icons. The example includes the IDs.','Original textures','Active: ','Invalid pack. The active pack is unchanged.','Active until this tab closes: '],
- ru:['Ресурс-пак','Импортировать пак','Скачать пример','Вернуть оригинал','Файл .qcpack или JSON с PNG-текстурами и значками. Номера блоков и предметов есть в примере.','Оригинальные текстуры','Включён: ','Пак не загрузился. Текущий пак не изменён.','До закрытия вкладки: '],
- uk:['Ресурс-пак','Імпортувати пак','Завантажити приклад','Повернути оригінал','Файл .qcpack або JSON із PNG-текстурами та іконками. Номери блоків і предметів є у прикладі.','Оригінальні текстури','Активний: ','Не вдалося завантажити пак. Поточний пак не змінено.','До закриття вкладки: '],
- es:['Paquete de recursos','Importar paquete','Descargar ejemplo','Restaurar original','Archivo .qcpack o JSON con texturas e iconos PNG. El ejemplo incluye los identificadores.','Texturas originales','Activo: ','Paquete no válido. El paquete activo no ha cambiado.','Hasta cerrar esta pestaña: ']
+ en:['Resource pack','Import pack','Download example','Restore original','.qcpack or JSON: PNG textures, game text and audio. Download the example for supported keys.','Original textures','Active: ','Invalid pack. The active pack is unchanged.','Active until this tab closes: '],
+ ru:['Ресурс-пак','Импортировать пак','Скачать пример','Вернуть оригинал','Файл .qcpack или JSON: PNG-текстуры, текст и аудио. Номера блоков и предметов есть в примере.','Оригинальные текстуры','Включён: ','Пак не загрузился. Текущий пак не изменён.','До закрытия вкладки: '],
+ uk:['Ресурс-пак','Імпортувати пак','Завантажити приклад','Повернути оригінал','Файл .qcpack або JSON: PNG-текстури, текст і аудіо. Номери блоків і предметів є у прикладі.','Оригінальні текстури','Активний: ','Не вдалося завантажити пак. Поточний пак не змінено.','До закриття вкладки: '],
+ es:['Paquete de recursos','Importar paquete','Descargar ejemplo','Restaurar original','Archivo .qcpack o JSON: texturas PNG, texto y audio. El ejemplo incluye los identificadores.','Texturas originales','Activo: ','Paquete no válido. El paquete activo no ha cambiado.','Hasta cerrar esta pestaña: ']
 };
 let qcPackEpoch=0,qcPackDefaultAtlas=null,qcPackTiles=new Map(),qcPackIcons=new Map(),qcPackName='',qcPackStatus='original';
 function qcPackLanguage(){
@@ -18896,7 +19012,74 @@ function qcPackEntries(obj,valid){
  if(entries.length>256||entries.some(([k])=>!/^(0|[1-9]\d{0,4})$/.test(k)||!valid(+k)))throw Error('Invalid texture ID');
  return entries;
 }
-function qcApplyPack(tiles,icons,name,status){
+
+const qcPackOriginalLabels=[];
+function qcPackDictionary(value){
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid localization table');
+ return Object.entries(value);
+}
+function qcPackDecodeLocale(value){
+ const edits=[],text=Object.create(null);let count=0;
+ if(value===undefined)return {edits,text};
+ for(const [language,entry] of qcPackDictionary(value)){
+  if(!Object.hasOwn(I18N,language))throw Error('Unsupported language');
+  const target=I18N[language];
+  for(const [kind,dict] of qcPackDictionary(entry)){
+   if(!['ui','items','text'].includes(kind))throw Error('Unknown localization table');
+   const phrases=kind==='text'?(text[language]??=new Map()):null;
+   for(const [key,value] of qcPackDictionary(dict)){
+    const max=kind==='items'?90:600;
+    if(++count>8192||typeof value!=='string'||!value.trim()||value.length>max||/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(value))throw Error('Invalid translation');
+    if(kind==='text'){
+     if(!key||key.length>600)throw Error('Invalid source text');
+     phrases.set(key,value);continue;
+    }
+    const obj=kind==='ui'?target:target.items;
+    if(kind==='ui'?(!Object.hasOwn(obj,key)||typeof obj[key]!=='string'):(!/^[1-9]\d{0,4}$/.test(key)||!validItem(+key)))throw Error('Invalid localization key');
+    edits.push([obj,key,value]);
+   }
+  }
+ }
+ return {edits,text};
+}
+function qcPackSetLocale(locale){
+ for(const [obj,key,original,had] of qcPackOriginalLabels)if(had)obj[key]=original;else delete obj[key];
+ qcPackOriginalLabels.length=0;qcPackLocalizedText=locale?.text;
+ for(const [obj,key,value] of locale?.edits||[]){
+  qcPackOriginalLabels.push([obj,key,obj[key],Object.hasOwn(obj,key)]);obj[key]=value;
+ }
+}
+function qcPackStorage(mode,value){
+ return new Promise((resolve,reject)=>{
+  const request=indexedDB.open('qc_custom_resources',1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('packs');
+  request.onblocked=()=>reject(Error('Pack storage blocked'));
+  request.onerror=()=>reject(request.error);
+  request.onsuccess=()=>{
+   const db=request.result;
+   try{
+    const txn=db.transaction('packs',mode==='read'?'readonly':'readwrite'),packs=txn.objectStore('packs');
+    const req=mode==='read'?packs.get('active'):mode==='reset'?packs.delete('active'):packs.put(value,'active');
+    txn.oncomplete=()=>{db.close();resolve(req.result)};
+    txn.onabort=txn.onerror=()=>{db.close();reject(txn.error)};
+   }catch(e){db.close();reject(e)}
+  };
+ });
+}
+let qcPackStorageQueue=Promise.resolve();
+function qcPackSaveFile(raw){
+ const reset=raw===undefined;
+ const write=async()=>{
+  try{
+   await qcPackStorage(reset?'reset':'write',raw);
+   safe(()=>localStorage.removeItem(QC_PACK_KEY));return true;
+  }catch{return store(QC_PACK_KEY,reset?false:raw)===true}
+ };
+ return (qcPackStorageQueue=qcPackStorageQueue.then(write,write));
+}
+
+function qcApplyPack(tiles,icons,name,status,locale,audioPack){
+ qcPackSetLocale(locale);qcPackSetAudio(audioPack);
  qcPackTiles=tiles;qcPackIcons=icons;qcPackName=name;qcPackStatus=status;
  cx.putImageData(qcPackDefaultAtlas,0,0);cx.imageSmoothingEnabled=false;
  for(const [i,img] of tiles){cx.clearRect(16*i,0,16,16);cx.drawImage(img,16*i,0,16,16)}
@@ -18908,8 +19091,8 @@ function qcApplyPack(tiles,icons,name,status){
   if(!validItem(id)||!image)continue;
   const c=image.getContext('2d');c.clearRect(0,0,image.width,image.height);c.drawImage(qcMakeItemIcon(id),0,0);mat.map.needsUpdate=true;
  }
+ applyLang();
  if(worldLoaded)renderBar();
- qcPackLanguage();
 }
 async function qcLoadPack(raw,persist=true){
  const epoch=++qcPackEpoch;
@@ -18920,11 +19103,14 @@ async function qcLoadPack(raw,persist=true){
   const name=pack.name.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,72);
   if(!name)throw Error('Missing name');
   const t=qcPackEntries(pack.tiles,id=>id<TILES),i=qcPackEntries(pack.items,id=>validItem(id));
-  if(!t.length&&!i.length)throw Error('Empty pack');
+  const locale=qcPackDecodeLocale(pack.lang);
   const read=entries=>Promise.all(entries.map(async ([key,val])=>[+key,await qcDecodePackTexture(val)]));
-  const [tiles,icons]=await Promise.all([read(t),read(i)]);
+  const [tiles,icons,audioPack]=await Promise.all([read(t),read(i),qcPackDecodeAudio(pack.audio)]);
+  if(!tiles.length&&!icons.length&&!locale.edits.length&&!Object.values(locale.text).some(group=>group.size)&&!audioPack.size)throw Error('Empty pack');
   if(epoch!==qcPackEpoch)return false;
-  qcApplyPack(new Map(tiles),new Map(icons),name,persist&&!store(QC_PACK_KEY,raw)?'volatile':'saved');return true;
+  qcApplyPack(new Map(tiles),new Map(icons),name,'saved',locale,audioPack);
+  if(persist){const saved=await qcPackSaveFile(raw);if(!saved&&epoch===qcPackEpoch){qcPackStatus='volatile';qcPackLanguage()}}
+  return true;
  }catch{
   if(epoch===qcPackEpoch){qcPackStatus='invalid';qcPackLanguage()}
   return false;
@@ -18936,10 +19122,18 @@ function qcPackSample(){
  for(let y=0;y<16;y++)for(let x=0;x<16;x++){
   if((x*9+y*17+x*y)%11<5){g.fillStyle=(x+y)%3?'#73669d':'#8c7bb1';g.fillRect(x,y,1,1)}
  }
- const sample={format:'qubecraft-resources-1',name:'Lavender stone',tiles:{3:art.toDataURL('image/png')},items:{},
-  reference:{description:'Replace selected values with square PNG data URLs (8 to 256 pixels). Remove unused entries. The reference section is not loaded by the game. The tiles table changes the world atlas, items changes menu icons and flat held items. The limit is 1.75 MB per pack; only one active pack. Not a Minecraft ZIP pack.',
-   blocks:Object.fromEntries(Object.entries(T).map(([id,tiles])=>[id,{name:tr().items[id]||id,topSideBottom:tiles}])),
-   itemIds:Object.fromEntries(Object.entries(tr().items).filter(([id])=>validItem(+id)))}};
+ const sample={format:'qubecraft-resources-1',name:'Lavender demo',
+  tiles:{3:art.toDataURL('image/png')},items:{3:art.toDataURL('image/png')},audio:{menu:qcPackAudioExample('menu'),click:qcPackAudioExample('click')},
+  lang:{
+   en:{ui:{opts:'Options · Lavender',cont:'Continue · Lavender'},items:{3:'Lavender Stone'},text:{'Generate structures':'Generate landmarks'}},
+   ru:{ui:{opts:'Настройки · Лаванда',cont:'Продолжить · Лаванда'},items:{3:'Лавандовый камень'},text:{'Generate structures':'Создавать постройки'}},
+   uk:{ui:{opts:'Налаштування · Лаванда',cont:'Продовжити · Лаванда'},items:{3:'Лавандовий камінь'}},
+   es:{ui:{opts:'Ajustes · Lavanda',cont:'Continuar · Lavanda'},items:{3:'Piedra lavanda'}}
+  },
+  reference:{description:'Select only entries you want to replace. Use square PNG data URLs (8–256 px) for tiles and item icons. Each language can replace ui keys, item IDs and text keys (exact English phrases for supported labels/messages). Use embedded audio data URLs for the audio IDs below. Total pack limit: 8 MiB. One active pack. Minecraft ZIP packs are not supported. The reference section is ignored.',
+   languages:['en','ru','uk','es'],uiKeys:Object.keys(I18N.en).filter(k=>typeof I18N.en[k]==='string'),audioIds:qcPackAudioKeys(),
+   blocks:Object.fromEntries(Object.entries(T).map(([id,tiles])=>[id,{name:I18N.en.items[id]||id,topSideBottom:tiles}])),
+   itemIds:Object.fromEntries(Object.entries(I18N.en.items).filter(([id])=>validItem(+id)))}};
  const url=URL.createObjectURL(new Blob([JSON.stringify(sample,null,2)],{type:'application/json'}));
  const a=document.createElement('a');a.href=url;a.download='Qubecraft-example.qcpack';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
@@ -18954,9 +19148,12 @@ function qcPackInit(){
  };
  $('qc-pack-sample').onclick=qcPackSample;
  $('qc-pack-reset').onclick=()=>{
-  ++qcPackEpoch;safe(()=>localStorage.removeItem(QC_PACK_KEY));qcApplyPack(new Map(),new Map(),'','original');
+  ++qcPackEpoch;qcApplyPack(new Map(),new Map(),'','original');void qcPackSaveFile();
  };
- const raw=load(QC_PACK_KEY);if(typeof raw==='string')qcLoadPack(raw,false);
+ const epoch=qcPackEpoch,legacy=load(QC_PACK_KEY);
+ if(typeof legacy==='string'){void qcLoadPack(legacy,false);return}
+ if(legacy===false)return;
+ qcPackStorage('read').then(raw=>{if(epoch===qcPackEpoch&&typeof raw==='string')void qcLoadPack(raw,false)}).catch(()=>{});
 }
 
 function applyLang(){
@@ -20537,7 +20734,7 @@ renderer.setAnimationLoop(t=>{
   const nowWeather=!isRaining?'Clear':bm==='Winter'||bm==='Mountains'&&P.y>=39?(isThunder?'Thunder snow':'Snow'):bm==='Desert'?(isThunder?'Thunder sandstorm':'Sandstorm'):isThunder?'Thunderstorm':'Rain';
   const changed=Object.entries(gamerules).filter(([k,v])=>DEFAULT_RULES[k]!==v).map(([k,v])=>k+'='+v);
   const layer=MIN_Y<0&&P.y<0?qc13Text('Deepslate','Глубинный сланец','Глибинний сланець','Pizarra profunda')+' · ':'';
-  $('f3').textContent=`Qubecraft v1.4.2 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nLayer: ${layer}Y ${MIN_Y}…${H-1}\nSeed: ${seed}\nWeather: ${nowWeather}\nTime: ${qcWorldTick()} / 24000\nGamerules changed: ${changed.join(', ')||'None'}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
+  $('f3').textContent=`Qubecraft v1.4.3 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nLayer: ${layer}Y ${MIN_Y}…${H-1}\nSeed: ${seed}\nWeather: ${nowWeather}\nTime: ${qcWorldTick()} / 24000\nGamerules changed: ${changed.join(', ')||'None'}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
  }
  const waterMedium=qcCameraWater();qcWaterViewSide(waterMedium);
  const renderWorld=()=>{
