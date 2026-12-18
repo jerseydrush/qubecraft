@@ -6409,6 +6409,7 @@ function qcPortalAt(x,y,z,height=1.8){
  return null;
 }
 function qcStepPortalMob(m,dt){
+ if(m.qcSitting){m.qcGateTicks=0;return false}
  if(m.qcType==='dragon'||m.qcType==='wither'||m.qcType==='warden'||m.fish||m.qcType==='axolotl')return false;
  const gate=qcPortalAt(m.x,m.y,m.z,QC_TYPES[m.qcType]?.h??1.2);
  if(!gate){m.qcGateTicks=0;m.qcGateExit=false;return false}
@@ -6419,17 +6420,18 @@ function qcStepPortalMob(m,dt){
  return qcSendPortalMob(m,gate);
 }
 function qcSendPortalMob(m,gate){
+ if(m.qcSitting||!mobs.includes(m))return false;
  const egg=pickedEgg(m),type=m.qcType;
  if(!type&&!EGGS.has(egg))return false;
  const waiting=qcPortalMobQueue[gate]??(qcPortalMobQueue[gate]=[]);
  if(waiting.length>=48)return false;
- waiting.push({type,egg,p:[m.x,m.y,m.z],hp:m.hp,yaw:m.yaw,tame:m.tame,coat:m.coat,
+ waiting.push({type,egg,p:[m.x,m.y,m.z],hp:m.hp,yaw:m.yaw,tame:m.tame===true,coat:m.coat,
   name:m.qcName,cargo:m.qcCargo||undefined,cargoCopy:m.qcCargoCopy||undefined,elixirs:qcElixirState(m,QC_MOB_ELIXIRS),wool:m.kind==='sheep'?m.drop:undefined,sheared:m.sheared,shearTime:m.shearTime,qcIceCarrier:m.qcIceCarrier===true,qcBaby:m.qcBaby,qcBabyUntil:m.qcBabyUntil});
  qcRestoreMobTint(m);disposeMesh(m.mesh);mobs.splice(mobs.indexOf(m),1);dirty=true;return true;
 }
 function qcNearbyTamedTravel(to){
  // Only move a tame mob that actually entered the same gate; no long-distance teleport.
- for(const m of [...mobs])if(m.tame&&!m.dead&&Math.hypot(m.x-P.x,m.y-P.y,m.z-P.z)<2&&qcPortalAt(m.x,m.y,m.z,QC_TYPES[m.qcType]?.h??1.2)===to)
+ for(const m of [...mobs])if(m.tame===true&&!m.qcSitting&&!m.dead&&m.hp>0&&Math.hypot(m.x-P.x,m.y-P.y,m.z-P.z)<2&&qcPortalAt(m.x,m.y,m.z,QC_TYPES[m.qcType]?.h??1.2)===to)
   qcSendPortalMob(m,to);
 }
 function qcRestorePortalMobs(){
@@ -6555,7 +6557,7 @@ function qcDimensionInteract(put,id){
  const [x,y,z]=h.c,target=get(x,y,z),gate=qcPortalDestination(target);
  if(gate){
   if(sneakDown()||gameMode==='creative'&&QC_PORTAL_BLOCKS.has(id))return false;
-  if(!qcPortalDelay){qcNearbyTamedTravel(gate);qcTravel(gate)}return true;
+  if(!qcPortalDelay&&!qcPortalMustLeave)void qcTravel(gate,false,{portal:true});return true;
  }
  if(id===79&&target===197&&(qcDimName==='overworld'||qcDimName==='nether')){const ignited=qcTryNetherFrame(x,y,z);if(ignited)qcWearItem(id);return ignited;}
  if(id===303&&target===233&&qcDimName==='overworld'){
@@ -10240,9 +10242,9 @@ function qcAddMob(type,p,s={}){
  const coat=Number.isInteger(s.coat)?Math.max(0,Math.min(type==='axolotl'?QC_AXOLOTL_COATS.length-1:4,s.coat)):
   type==='axolotl'?qcRollAxolotlCoat():Math.random()*5|0;
  const mesh=qcMakeMob(type,coat);mesh.position.set(x,y,z);scene.add(mesh);
- const m={mesh,kind:type,qcType:type,x,y,z,vx:0,vy:0,vz:0,yaw:clamp(s.yaw,-1e9,1e9,Math.random()*6.28),hp:clamp(s.hp,1,def.hp,def.hp),coat,qcSword:mesh.userData.qcSword||null,hostile:!!def.hostile,drop:def.drop,cd:0,phase:0,wander:0,anger:0,home:[x,y,z],tame:s.tame===true,placedEgg:s.egg||0,qcPortalSaved:s.portal===true,qcBastionGuard:type==='piglin'&&s.bastionGuard===true,pet:0};
+ const m={mesh,kind:type,qcType:type,x,y,z,vx:0,vy:0,vz:0,yaw:clamp(s.yaw,-1e9,1e9,Math.random()*6.28),hp:clamp(s.hp,1,def.hp,def.hp),coat,qcSword:mesh.userData.qcSword||null,hostile:!!def.hostile,drop:def.drop,cd:0,phase:0,wander:0,anger:0,home:[x,y,z],tame:s.tame===true,qcSitting:type==='blab'&&s.tame===true&&s.sitting===true,placedEgg:s.egg||0,qcPortalSaved:s.portal===true,qcBastionGuard:type==='piglin'&&s.bastionGuard===true,pet:0};
  if(type==='sulfur_cube')qcInitSulfurCube(m,s);
- qcLoadElixirState(m,s?.elixirs,QC_MOB_ELIXIRS);mobs.push(m);if(type==='bat')qcRenderMobTint(m);qcRestoreBreedState(m,s,(!QC_SCRIPTED_ADULT.has(type)||!!s.egg)&&s.hp===undefined);return m;
+ qcLoadElixirState(m,s?.elixirs,QC_MOB_ELIXIRS);mobs.push(m);if(type==='bat')qcRenderMobTint(m);qcRestoreBreedState(m,s,(!QC_SCRIPTED_ADULT.has(type)||!!s.egg)&&s.hp===undefined);if(type==='blab')qcPoseBlab(m);return m;
 }
 const qcSolid=id=>!soft(id)&&!OPEN_GATE.has(id);
 function qcMobSpot(x,z,h=2,yHint,range=10){
@@ -10286,7 +10288,7 @@ function qcStepXp(dt){
   o.mesh.rotation.y+=dt*3;
  }
 }
-function qcMobSave(){return {qcBastionGarrison:qcMobDim()==='nether'&&qcBastionMazeEnabled()?true:undefined,qcXp:qcMobXp,qcBossFlags:{...qcBossFlag},qcSpecialMobs:mobs.filter(m=>m.qcType&&!m.dead&&m.hp>0&&!qcBreedFood(m.kind)&&(m.qcBaby>0||m.tame||m.placedEgg||m.qcPortalSaved||m.qcBastionGuard||m.qcType==='wither'||m.qcType==='dragon'||m.qcType==='axolotl'||m.qcType==='sulfur_cube'&&m.qcCargo)).map(m=>({type:m.qcType,p:[m.x,m.y,m.z],hp:m.hp,yaw:m.yaw,tame:m.tame,coat:m.coat,egg:m.placedEgg,portal:m.qcPortalSaved===true,bastionGuard:m.qcBastionGuard===true,qcBaby:m.qcBaby,qcBabyUntil:m.qcBabyUntil,cargo:m.qcCargo||undefined,cargoCopy:m.qcCargoCopy||undefined,elixirs:qcElixirState(m,QC_MOB_ELIXIRS)})),qcPendingSkulls:qcSkulls.map(x=>x.p),qcCrystalsVersion:1,qcPendingCrystals:qcCrystals.map(x=>x.p),qcTurtleEggs:[...qcTurtleEggs]}}
+function qcMobSave(){return {qcBastionGarrison:qcMobDim()==='nether'&&qcBastionMazeEnabled()?true:undefined,qcXp:qcMobXp,qcBossFlags:{...qcBossFlag},qcSpecialMobs:mobs.filter(m=>m.qcType&&!m.dead&&m.hp>0&&!qcBreedFood(m.kind)&&(m.qcBaby>0||m.tame||m.placedEgg||m.qcPortalSaved||m.qcBastionGuard||m.qcType==='wither'||m.qcType==='dragon'||m.qcType==='axolotl'||m.qcType==='sulfur_cube'&&m.qcCargo)).map(m=>({type:m.qcType,p:[m.x,m.y,m.z],hp:m.hp,yaw:m.yaw,tame:m.tame,sitting:m.qcType==='blab'&&m.tame===true&&m.qcSitting===true||undefined,coat:m.coat,egg:m.placedEgg,portal:m.qcPortalSaved===true,bastionGuard:m.qcBastionGuard===true,qcBaby:m.qcBaby,qcBabyUntil:m.qcBabyUntil,cargo:m.qcCargo||undefined,cargoCopy:m.qcCargoCopy||undefined,elixirs:qcElixirState(m,QC_MOB_ELIXIRS)})),qcPendingSkulls:qcSkulls.map(x=>x.p),qcCrystalsVersion:1,qcPendingCrystals:qcCrystals.map(x=>x.p),qcTurtleEggs:[...qcTurtleEggs]}}
 function qcSpawnSiftAxolotls(count=1){
  if(qcDimName!=='sift')return 0;
  const wild=mobs.filter(m=>m.qcType==='axolotl'&&!m.placedEgg&&!m.dead&&m.hp>0);
@@ -10771,7 +10773,8 @@ function qcMoveMob(m,tx,tz,s,dt){
  const d=QC_TYPES[m.qcType],dx=tx-m.x,dz=tz-m.z,l=Math.hypot(dx,dz);if(l<.10)return;
  const x=m.x+dx/l*s*dt,z=m.z+dz/l*s*dt,y=Math.floor(m.y);m.yaw=Math.atan2(dx,dz);
  if(x<1||z<1||x>N-1||z>N-1)return;
- const blocked=(a,b,c)=>(!d.fly&&qcFenceStopsMob(a,m.y,c))||(m.qcType==='enderman'?!qcEndermanSpace(a,b,c):Array.from({length:Math.ceil(d.h)},(_,i)=>i).some(i=>qcSolid(get(a|0,b+i,c|0))));
+ const shy=m.qcType==='blab'&&!m.tame&&!qcPortalAt(m.x,m.y,m.z,d.h);
+ const blocked=(a,b,c)=>(shy&&!!qcPortalAt(a,b,c,d.h))||(!d.fly&&qcFenceStopsMob(a,m.y,c))||(m.qcType==='enderman'?!qcEndermanSpace(a,b,c):Array.from({length:Math.ceil(d.h)},(_,i)=>i).some(i=>qcSolid(get(a|0,b+i,c|0))));
  if(!blocked(x,y,z)){m.x=x;m.z=z}
  else if(!d.fly&&!qcFenceStopsMob(x,m.y,z)&&!blocked(x,y+1,z)&&qcSolid(get(x|0,y,z|0))){
   if(m.qcType==='slime'||m.qcType==='magma_cube'){
@@ -10931,11 +10934,11 @@ function qcUpdateMob(m,dt){
   for(const f of m.mesh.children)if(f.userData.rod!==undefined){const a=f.userData.rod+m.phase*2.8;f.position.x=Math.cos(a)*.43;f.position.z=Math.sin(a)*.43}
   if(active&&dist<(m.qcNightVision>0?25:18)&&m.cd<=0&&qcMobVisible(m)){m.cd=k==='wither'?1.8:2.5;qcFireMob(m,k==='wither'?0x514879:0xff902c,v.hit)}
  }else{
-  if(m.tame&&d>22){const p=qcMobSpot(P.x+2,P.z,1,P.y,5);if(p)[m.x,m.y,m.z]=p}
+  if(m.tame&&!m.qcSitting&&d>22){const p=qcMobSpot(P.x+2,P.z,1,P.y,5);if(p)[m.x,m.y,m.z]=p}
   if(k==='goat'&&qcGoatRam(m,dt,dist)){/* wind up, then charge on a fixed bearing */}
   else if(k==='piglin'&&gold&&m.trade<=0){/* pursuing offered gold */}
   else if(active&&dist<(m.qcNightVision>0?31:23)&&dist>1.0)qcMoveMob(m,P.x,P.z,v.s,dt);
-  else if(m.tame&&d>2.3)qcMoveMob(m,P.x,P.z,v.s,dt);
+  else if(m.tame&&!m.qcSitting&&d>2.3)qcMoveMob(m,P.x,P.z,v.s,dt);
   else if((k==='rabbit'||k==='fox')&&(d<(k==='fox'?3.8:2.8)||m.anger>0)){
    qcMoveMob(m,m.x-dx,m.z-dz,v.s*(.62+.55*Math.max(0,Math.sin(m.phase*13))),dt);
   }
@@ -11386,6 +11389,35 @@ function qcTryBreed(id){
  baby.placedEgg=0;mate.qcCourt=m.qcCourt=0;mate.qcBreedDelay=m.qcBreedDelay=35;
  hearts(baby);return true;
 }
+function qcPoseBlab(m){
+ const scale=m.qcSitting?.72:1;
+ m.mesh.scale.y*=scale/(m.qcSitPose||1);m.qcSitPose=scale;
+}
+function qcInteractBlab(id){
+ const berry=id===18||id===QC_GLOW_BERRY,stay=sneakDown();
+ if(!stay&&id!==0&&!berry)return false;
+ const m=aimMob(Math.min(4,ray()?.dist??4));
+ if(m?.qcType!=='blab'||m.dead||m.hp<=0)return false;
+ if(m.tame===true&&stay){
+  m.qcSitting=!m.qcSitting;m.qcGateTicks=0;m.vx=m.vz=0;qcPoseBlab(m);
+  if(m.qcSitting)qcSay('Blab will stay here.','Блаб останется здесь.','Блаб залишиться тут.','Blab se quedará aquí.');
+  else qcSay('Blab will follow you.','Блаб пойдёт за тобой.','Блаб піде за тобою.','Blab te seguirá.');
+  dirty=true;save();haptic();return true;
+ }
+ if(!berry&&id!==0)return false;
+ if(berry){
+  if(gameMode==='survival'&&!(P.inv[id]>0))return true;
+  qcMobConsume(id);
+  if(!m.tame){m.tame=true;addChat(qcMobLang('Blab is now your friend.','Блаб теперь твой друг.','Блаб тепер твій друг.','Blab es tu amigo.'))}
+ }
+ if(m.tame===true){
+  m.pet=1.15;m.hp=Math.min(QC_TYPES.blab.hp,m.hp+2);
+  spawnParticles(m.x-.4,m.y+.55,m.z-.4,'#e589dc',6);
+  if(performance.now()>=(m.qcBlabPetAt||0)){m.qcBlabPetAt=performance.now()+650;sfx('blab-pet',m)}
+  dirty=true;if(berry)save();
+ }
+ return true;
+}
 function qcTryMobSpecial(put,id){
  if(!put)return false;
  if(id!==305&&id!==304&&id!==18&&id!==QC_GLOW_BERRY&&id!==0)return false;
@@ -11411,16 +11443,9 @@ function qcTryMobSpecial(put,id){
     return true;
    }
  }
- const blabBerry=id===18||id===QC_GLOW_BERRY;
- if(blabBerry||id===0){
+ if(id===0){
   const m=aimMob(Math.min(4,h?.dist??4));
-  if(m?.qcType==='singer'&&id===0){if(m.phase>(m.qcInteractSong||0)){m.qcInteractSong=m.phase+3;qcSingerSong(m,true)}return true}
-  if(m?.qcType==='blab'){
-   if(blabBerry)qcMobConsume(id);
-   if(blabBerry&&!m.tame){m.tame=true;addChat(qcMobLang('Blab is now your friend.','Блаб теперь твой друг.','Блаб тепер твій друг.','Blab es tu amigo.'))}
-   if(m.tame){m.pet=1.15;m.hp=Math.min(QC_TYPES.blab.hp,m.hp+2);spawnParticles(m.x-.4,m.y+.55,m.z-.4,'#e589dc',6);if(performance.now()>=(m.qcBlabPetAt||0)){m.qcBlabPetAt=performance.now()+650;sfx('blab-pet',m)}dirty=true}
-   return true;
-  }
+  if(m?.qcType==='singer'){if(m.phase>(m.qcInteractSong||0)){m.qcInteractSong=m.phase+3;qcSingerSong(m,true)}return true}
  }
  return false;
 }
@@ -17720,6 +17745,7 @@ function act(put,done){
  if(put&&qcIsPickle(id)){qcPlacePickles(id);return}
  if(put&&qcHarvestHive(id))return;
  if(qcBrewUse(put,id))return;
+ if(put&&qcInteractBlab(id))return;
  if(qcDimensionInteract(put,id))return;
  if(qcTryMobSpecial(put,id))return;
  if(put&&id===37){
