@@ -301,6 +301,9 @@ input[type=range]{width:100%;touch-action:pan-x}
 .qc-effect-chip b{font-variant-numeric:tabular-nums;font-weight:600;color:#d1e0f2}
 #inv-grid .qc-potion-duration{color:#dfebfc;font:600 9px/1.12 system-ui,sans-serif;white-space:nowrap}
 @media(max-width:420px){#qc-effect-hud{max-width:min(54vw,250px);top:calc(47px + var(--t))}.qc-effect-chip{font-size:10px}}
+canvas[data-qc-lamp-tint]{--qc-glow:#ffd078;filter:drop-shadow(0 0 2px var(--qc-glow))}
+canvas[data-qc-lamp-tint="red"]{--qc-glow:#ff705c}canvas[data-qc-lamp-tint="green"]{--qc-glow:#6affae}
+canvas[data-qc-lamp-tint="blue"]{--qc-glow:#82dfff}canvas[data-qc-lamp-tint="purple"]{--qc-glow:#d69cff}
 </style>
 </head>
 <body>
@@ -4824,6 +4827,7 @@ function boxes(x,y,z,id){
  if(id===52)return [[0,0,0,16,15,16]];
  if(qcCrop(id))return [[1,0,1,15,QC_WHEAT_HEIGHT[qcCropInfo(id).stage],15]];
  if(id===QC_LILY_PAD)return [[1,0,1,15,1,15]];
+ if(qcAnyTorch(id)){const mount=qcTorchMount(x,y,z);if(mount)return qcTorchWallBoxes(id,mount)}
  if(qcForgeParts.has(id))return qcForgeParts.get(id);
  if(id===QC_STRING){
   const below=get(x,y-1,z);
@@ -7334,7 +7338,7 @@ function qcRestoreBlockAxes(s){
  for(const row of Array.isArray(s?.qcBlockAxes)?s.qcBlockAxes.slice(0,data.length):[]){
   if(!Array.isArray(row))continue;
   const [k,d]=row;
-  if(Number.isInteger(k)&&k>=0&&k<data.length&&qcAxisBlocks.has(data[k])&&Number.isInteger(d)&&d>=1&&d<=4)qcBlockAxes.set(k,d);
+  if(Number.isInteger(k)&&k>=0&&k<data.length&&(qcAxisBlocks.has(data[k])||qcAnyTorch(data[k]))&&Number.isInteger(d)&&d>=1&&d<=4)qcBlockAxes.set(k,d);
  }
 }
 // Rotate the canonical cube once per direction, retaining each face texture and its UVs.
@@ -7865,21 +7869,15 @@ function warmIcicles(elapsed){
   }
  }
 }
-const iceHeat=new Map();let iceHeatTick=0,qcTorchFxPhase=0;
+const iceHeat=new Map();let iceHeatTick=0;
 function stepIceHeat(dt){
  if(!torchSet.size){iceHeat.clear();icicleHeat.clear();iceHeatTick=0;return}
  iceHeatTick+=dt;if(iceHeatTick<.30)return;
- const elapsed=iceHeatTick;iceHeatTick=0;let sparks=7;const phase=qcTorchFxPhase++%3;
+ const elapsed=iceHeatTick;iceHeatTick=0;
  warmIcicles(elapsed);
  const warm=new Map(),directions=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
  for(const k of torchSet){
   const x=k%N,y=qcIndexY(k),z=(k/N|0)%N;
-  const id=get(x,y,z);
-  if((id===478||id===QC_SOUL_TORCH)&&k%3===phase&&sparks>0&&particles.length<100&&Math.hypot(P.x-x,P.y-y,P.z-z)<14){
-   const color=id===478?'#68e699':'#5acdfa';sparks--;
-   spawnParticles(x,y+.35,z,color,1);
-   const flame=particles.at(-1);flame.m.position.set(x+.5,y+.67,z+.5);flame.vx*=.15;flame.vz*=.15;
-  }
   for(const [a,b,c] of directions)if(get(x+a,y+b,z+c)===56&&!qcFrostWalkIce.has(idx(x+a,y+b,z+c))&&!warm.has(idx(x+a,y+b,z+c)))warm.set(idx(x+a,y+b,z+c),k);
  }
  for(const k of iceHeat.keys())if(!warm.has(k))iceHeat.delete(k);
@@ -11437,6 +11435,7 @@ function updateParticles(dt){
  for(let i=particles.length-1;i>=0;i--){
   const p=particles[i];p.life-=dt;
   if(p.life<=0){scene.remove(p.m);if(--p.m.material.userData.remaining===0)p.m.material.dispose();particles.splice(i,1);continue}
+  if(p.qcLamp){p.m.position.x+=p.vx*dt;p.m.position.y+=p.vy*dt;p.m.position.z+=p.vz*dt;p.m.scale.multiplyScalar(Math.exp(-1.6*dt));continue}
   if(p.qcLavaDrip){
    p.vy-=11*dt;p.m.position.y+=p.vy*dt;
    if(p.m.position.y<=p.basin)p.life=0;
@@ -12355,6 +12354,62 @@ const QC_COPPER_COLOR=[
 ];
 const qcCopperAging=new Set(),qcCopperRods=new Set(),qcCopperFlashes=new Map();
 let qcCopperAgeTimer=0;
+function qcAnyTorch(id){return qcIsTorch(id)||id===QC_REDSTONE_TORCH}
+const qcTorchDirections=[[0,0],[1,0],[-1,0],[0,1],[0,-1]];
+function qcTorchMount(x,y,z){
+ return data===qcBlockAxisData&&inside(x,y,z)?qcBlockAxes.get(idx(x,y,z))||0:0;
+}
+function qcTorchBase(x,y,z,dir){
+ const [dx,dz]=qcTorchDirections[dir]||qcTorchDirections[0];
+ return [x-dx,y-(dir?0:1),z-dz];
+}
+function qcTorchWallBoxes(id,dir){
+ const [dx,dz]=qcTorchDirections[dir], src=T[id][1], red=id===QC_REDSTONE_TORCH;
+ return [[1.2,3,6,1.15],[2.65,5.5,9,1.10],[4.1,8.4,12,1.10],[5.7,11.4,14,1.45]].map(([offset,lo,hi,w],i)=>{
+  const x=dx===0?8:dx>0?offset:16-offset,z=dz===0?8:dz>0?offset:16-offset;
+  return [x-w,lo,z-w,x+w,hi,z+w,red?(i===3?QF_TIP:QF_SHAFT):src];
+ });
+}
+function qcTorchSupported(x,y,z,dir){return qcFireSupport(get(...qcTorchBase(x,y,z,dir)))}
+function qcTorchVisual(id){
+ if(id===QC_REDSTONE_TORCH)return 'red';
+ if(id===QC_COPPER_TORCH)return 'green';
+ if(id===QC_SOUL_TORCH||id===224||id===225||id===QC_SOUL_FIRE||qcIceCrystal(id)||qcEndRod(id))return 'blue';
+ if(id===QC_ENCHANT_TABLE)return 'purple';
+ if(qcIsTorch(id)||QC_LANTERNS.has(id)||qcNetherLight(id)||id===LAVA_SOURCE||qcIsLightTool(id)&&id>QC_LIGHT_BASE||qcDeepRedOre(id))return 'gold';
+ return '';
+}
+const qcLampColors={red:'#ff705c',green:'#6affae',blue:'#82dfff',purple:'#d69cff',gold:'#ffd078'};
+let qcLampFxTime=0,qcLampFxCursor=0;
+function qcStepLampParticles(dt){
+ if(particles.length>=92||reducedMotion.matches)return;
+ qcLampFxTime+=dt;if(qcLampFxTime<.26)return;qcLampFxTime=0;
+ const px=Math.floor(P.x),pz=Math.floor(P.z),near=[];
+ const collect=(k,id,light=false)=>{
+  const x=k%N,y=qcIndexY(k),z=(k/N|0)%N;
+  const dx=x+.5-P.x,dy=y+.5-P.y,dz=z+.5-P.z;
+  if(dx*dx+dy*dy+dz*dz>81)return;
+  const above=get(x,y+1,z);if(!light&&!qcAnyTorch(id)&&(isWater(above)||!soft(above)))return;
+  near.push({x,y,z,id,light});
+ };
+ for(const k of torchSet)collect(k,data[k]);
+ for(const k of qcLanterns)collect(k,data[k]);
+ for(let a=Math.max(0,Math.floor((px-9)/C));a<=Math.min(CHUNKS-1,Math.floor((px+9)/C));a++)
+  for(let b=Math.max(0,Math.floor((pz-9)/C));b<=Math.min(CHUNKS-1,Math.floor((pz+9)/C));b++){
+   const chunk=a+b*CHUNKS;
+   for(const k of qcNetherLights.get(chunk)||[])collect(k,data[k]);
+   // Light blocks stay invisible; faint indicators appear only to a player holding a light block.
+   if(gameMode==='creative'&&qcIsLightTool(hotbar[activeSlot]))for(const [k,v] of qcLightChunks.get(chunk)||[])if(v.level>0)collect(k,QC_LIGHT_BASE+v.level,true);
+  }
+ for(let i=0;i<Math.min(near.length,3);i++){
+  const {x,y,z,id,light}=near[qcLampFxCursor++%near.length],dir=qcAnyTorch(id)?qcTorchMount(x,y,z):0,[dx,dz]=qcTorchDirections[dir];
+  spawnParticles(x,y,z,qcLampColors[qcTorchVisual(id)]||qcLampColors.gold,1);
+  const p=particles.at(-1);p.qcLamp=true;p.life=.38+Math.random()*.12;
+  p.m.position.set(x+(dx===0?.5:dx>0?.36:.64),y+(light?.5:qcAnyTorch(id)?dir?.85:.65:QC_LANTERNS.has(id)?.72:1.03),z+(dz===0?.5:dz>0?.36:.64));
+  p.m.scale.setScalar(id===QC_REDSTONE_TORCH?.23:.33);p.vx=(Math.random()-.5)*.12;p.vz=(Math.random()-.5)*.12;p.vy=.26;
+ }
+}
+
 function qcIsTorch(id){return id===35||id===QC_COPPER_TORCH||id===QC_SOUL_TORCH}
 function qcCopperTint(id,x,y,z){
  const panel=QC_PANEL_FORMS.get(id);if(panel?.metal>=0)return QC_COPPER_COLOR[panel.metal%4][1];
@@ -13977,7 +14032,7 @@ function setBlock(x,y,z,id,noWater,axis=0){
     (was===QC_PUMPKIN||qcFruitFacings.has(was))&&soft(id))&&isSnowLayer(get(x,y+1,z)))
   setBlock(x,y+1,z,0,true);
  if(was===56){iceHeat.delete(k);qcFrostWalkIce.delete(k)}if(QC_SPIKES.get(was)?.[0]===219)icicleHeat.delete(k);
- data[k]=edits[k]=id;if(axis&&qcAxisBlocks.has(id))qcBlockAxes.set(k,axis);dirty=true;qcSpecialBlockChanged(x,y,z,k,was,id);
+ data[k]=edits[k]=id;if(axis&&(qcAxisBlocks.has(id)||qcAnyTorch(id)))qcBlockAxes.set(k,axis);dirty=true;qcSpecialBlockChanged(x,y,z,k,was,id);
  qcTrackGroundFire(k,id);
  qcChorusChanged(x,y,z,k,was,id);
  if(QC_SPIKES.has(was)||QC_SPIKES.has(id)){qcTrackSpikeSeed(x,y,z,id);qcTrackSpikeSeed(x,y-1,z);qcTrackSpikeSeed(x,y+1,z)}
@@ -14015,9 +14070,9 @@ function setBlock(x,y,z,id,noWater,axis=0){
  if(!noWater){scheduleWater(x,y,z);fallQueue.push([x,y,z],[x,y+1,z])}
  else if(id===QC_DRAGON_EGG||get(x,y+1,z)===QC_DRAGON_EGG||loose(id)||loose(get(x,y+1,z)))fallQueue.push([x,y,z],[x,y+1,z]);
   qcCheckFire(x,y+1,z);
-  if(get(x,y+1,z)===QC_REDSTONE_TORCH&&!qcFireSupport(id)){
-   setBlock(x,y+1,z,0,true);
-   if(gameMode==='survival')spawnDrop(x+.5,y+1.15,z+.5,QC_REDSTONE_TORCH);
+  if(qcFireSupport(was)&&!qcFireSupport(id))for(const [a,b,c] of [[x,y+1,z],[x+1,y,z],[x-1,y,z],[x,y,z+1],[x,y,z-1]]){
+   const torch=get(a,b,c);if(!qcAnyTorch(torch)||qcTorchSupported(a,b,c,qcTorchMount(a,b,c)))continue;
+   setBlock(a,b,c,0,true);if(gameMode==='survival')spawnDrop(a+.5,b+.2,c+.5,torch);
   }
   if(get(x,y+1,z)===QC_LILY_PAD&&!qcLilySource(x,y+1,z)){
    setBlock(x,y+1,z,0,true);
@@ -15135,6 +15190,7 @@ function qcMakeItemIcon(id){
 function qcCloneIcon(id){
  const c=document.createElement('canvas');c.width=c.height=32;
  c.getContext('2d').drawImage(qcMakeItemIcon(id),0,0);
+ const tint=qcTorchVisual(id);if(tint)c.dataset.qcLampTint=tint;
  return c;
 }
 function qcItemDropTexture(id){
@@ -17452,7 +17508,8 @@ function qcPlaceBlock(id,h,target){
    if(id===QC_SUNFLOWER&&(!qcSunflowerSoil(get(p[0],p[1]-1,p[2]))||!inside(p[0],p[1]+1,p[2])||get(p[0],p[1]+1,p[2])||old!==0&&!overgrowth))return;
    if(id===QC_TALL_GRASS&&(!inside(p[0],p[1]+1,p[2])||get(p[0],p[1]+1,p[2])))return;
    if(id===QC_TALL_GRASS&&!(old===0||overgrowth))return;
-  if(id===QC_REDSTONE_TORCH&&(old!==0||!qcFireSupport(get(p[0],p[1]-1,p[2]))))return;
+  const torchMount=qcAnyTorch(id)?qcSideAxis(p,h):0;
+   if(qcAnyTorch(id)&&(old!==0&&!overgrowth||p[1]<h.c[1]||!qcTorchSupported(...p,torchMount)))return;
    if(old!==0&&!qcFlowableWater(qcAquaticFluid(old))&&old!==LAVA_FLOW&&!overgrowth&&!(old===81&&qcWashableFlowers.has(id)))return;
    if(qcWashableFlowers.has(id)&&isWater(old)){
     if(gameMode==='survival'){
@@ -17524,7 +17581,7 @@ function qcPlaceBlock(id,h,target){
   if(qcBed&&(!inside(...bedHead)||get(...bedHead)||soft(get(bedHead[0],bedHead[1]-1,bedHead[2]))))return;
   const pairedDoor=DOOR_CLOSED.has(id)||panel?.door;
   if(pairedDoor&&(!inside(...up)||get(...up)))return;
-  setBlock(...p,placing,false,qcAxisBlocks.has(placing)?qcSideAxis(p,h):0);if(pairedDoor)setBlock(...up,panel?.door?placing+4:id);if(id===QC_TALL_GRASS||id===QC_SUNFLOWER)setBlock(p[0],p[1]+1,p[2],id===QC_SUNFLOWER?QC_SUNFLOWER_TOP:QC_TALL_GRASS_TOP,true);if(qcBed){
+  setBlock(...p,placing,false,qcAnyTorch(placing)?torchMount:qcAxisBlocks.has(placing)?qcSideAxis(p,h):0);if(pairedDoor)setBlock(...up,panel?.door?placing+4:id);if(id===QC_TALL_GRASS||id===QC_SUNFLOWER)setBlock(p[0],p[1]+1,p[2],id===QC_SUNFLOWER?QC_SUNFLOWER_TOP:QC_TALL_GRASS_TOP,true);if(qcBed){
    setBlock(...bedHead,116);
    if(QC_BEDS.has(id)){qcBedColors.set(idx(...p),id);qcBedColors.set(idx(...bedHead),id)}
   }
@@ -20726,7 +20783,7 @@ renderer.setAnimationLoop(t=>{
  qcTickCaptions(inMenu);qcTickAudio(dt,inMenu);
  if(!worldLoaded||inMenu&&panoramaMenu){qcHeatVisual(true);renderPanorama(t);return}
  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('item-toast').classList.remove('show')}
-  if(playing){if(qcStepDimension(dt))return;physics(dt);if(playing)updateMobs(dt);updateDrops(dt);qcStepFishing(dt);stepWater(dt);qcStepLavaDrips(dt);qcStepFrostWalk(dt);stepIceHeat(dt);stepLava(dt);stepFall(dt);updateFalling(dt);decayLeaves(dt*gamerules.randomTickSpeed);qcStepGroundFire(dt);qcStepChorusSupport();qcStepNaturalGrowth(dt);qcCoralTick(dt);updateFuses(dt);updateShots(dt);updateMining(dt);qcRepeatPlacement(dt);updateSurvival(dt);updateEnvironment(dt)}
+  if(playing){if(qcStepDimension(dt))return;physics(dt);if(playing)updateMobs(dt);updateDrops(dt);qcStepFishing(dt);stepWater(dt);qcStepLavaDrips(dt);qcStepFrostWalk(dt);stepIceHeat(dt);qcStepLampParticles(dt);stepLava(dt);stepFall(dt);updateFalling(dt);decayLeaves(dt*gamerules.randomTickSpeed);qcStepGroundFire(dt);qcStepChorusSupport();qcStepNaturalGrowth(dt);qcCoralTick(dt);updateFuses(dt);updateShots(dt);updateMining(dt);qcRepeatPlacement(dt);updateSurvival(dt);updateEnvironment(dt)}
  if(gameMode==='creative')qcFrozenHud();
  qcEffectUiRender(t,!inMenu&&worldLoaded);
  if(inMenu)updateEnvironment(reducedMotion.matches?0:dt,true);
