@@ -7655,7 +7655,7 @@ function qcTickTableBook(t){
   const shaped=SHAPED.has(id)||isLava(id)||id===208;
   const water=qcFlowableWater(id),fluidTint=id===210?getPearlWaterTint:id===9&&qcSulfurWater(x,y,z,id)?qcSulfurRgb:null;
   const joined=qcJoinedChestId(id)?qcChestJoin(x,y,z,id):null;
-  const panel=QC_PANEL_FORMS.get(id);
+  const panel=QC_PANEL_FORMS.get(id),texturedTorch=qcIsTorch(id),wallTorch=texturedTorch&&qcTorchMount(x,y,z)>0;
   let doorHalf=panel?.door?Number(panel.upper):-1;
   if(DOOR.has(id)){
    let below=y;while(below>MIN_Y&&get(x,below-1,z)===id)below--;
@@ -7692,7 +7692,7 @@ function qcTickTableBook(t){
      source=qcSoftSourceCorners(f,ax,ay,az).map(v=>v/ambient);
    }
    const pts=cs.map((q,j)=>{const [a,b,c]=q,px=bx[a?3:0]/16,py=water?(b?waterHeight(x,y,z):shore?waterHeight(ax,ay,az):0)/16:bx[b?4:1]/16,pz=bx[c?5:2]/16;
-    return[x+px,y+py,z+pz,qcIsTorch(id)?(.42+.16*+q[3]):shaped?(n[0]?pz:px):(rotation?.[1][j][0]??q[3]),qcIsTorch(id)?(n[1]>0?.92:n[1]<0?.05:+q[4]):shaped?(n[1]?pz:doorHalf>=0?(doorHalf+py)*.5:py):(rotation?.[1][j][1]??q[4])]});
+    return[x+px,y+py,z+pz,texturedTorch?((6.75+2.5*q[3])/16):shaped?(n[0]?pz:px):(rotation?.[1][j][0]??q[3]),texturedTorch?(.045+.90*Math.max(0,Math.min(1,(py*16-(wallTorch?3:0))/(wallTorch?11:10)))):shaped?(n[1]?pz:doorHalf>=0?(doorHalf+py)*.5:py):(rotation?.[1][j][1]??q[4])]});
    const tile=bx[6]??(litOre&&!qcPackTiles.has(id===7906?334:QF_ORE)?(id===7906?QC_DEEP_LIT_REDSTONE:QC14_LIT_ORE_TILE):faceTile(id,x,y,z,rotation?.[0]??n));
    let ao=smooth?cornerLight(f,ax,ay,az):null;
    if(wetShade&&(water||(!litOre&&id!==QC_MAGMA_BLOCK&&!crystal&&!qcEndRod(id)&&qcFlowableWater(o))))ao=wetShade(pts,water?1:.61,ao);
@@ -16820,7 +16820,8 @@ function openInv(craftTab,table,pos){
   ['Copper','Медь','Мідь',QC_COPPER_NAMES.map(x=>x[0])],
   ['Chests','Сундуки','Скрині',[450,451]],
   ['Books & frames','Книги и рамки','Книги й рамки',[QC_PAPER,QC_LEATHER,QC_PLAIN_BOOK,QC_WRITABLE_BOOK,QC_WRITTEN_BOOK,QC_ITEM_FRAME,QC_GLOW_FRAME]],
-  ['Music & lighting','Музыка и свет','Музика й освітлення',[QC_END_ROD,QC_JACK_O_LANTERN,220,221,222,224,QC_SOUL_TORCH,QC_REDSTONE_TORCH,320,321,322,323]],
+  ['Torches','Факелы','Смолоскипи',[35,QC_SOUL_TORCH,QC_REDSTONE_TORCH]],
+  ['Music & lighting','Музыка и свет','Музика й освітлення',[QC_END_ROD,QC_JACK_O_LANTERN,220,221,222,224,320,321,322,323]],
   ['Weapons','Оружие','Зброя',[...orderedEquipment('sword'),92,93,QC_FIREBALL,84,85,300]],
   ['Tools','Инструменты','Інструменти',[...['pick','axe','shovel','hoe'].flatMap(orderedEquipment),37,79,QC_SPYGLASS]],
   ['Armor','Броня','Броня',[...QC_LEATHER_ARMOR,...QC_WOOD_ARMOR,...QC_STONE_ARMOR,...QC_COPPER_ARMOR,65,66,67,68,...QC_GOLD_ARMOR,...QC_DIAMOND_ARMOR,...QC_PEARL_ARMOR,...QC_NETHERITE_ARMOR,QC_TURTLE_HELMET,QC_CARVED_PUMPKIN]],
@@ -16832,7 +16833,7 @@ function openInv(craftTab,table,pos){
   ['Dimensions','Измерения','Виміри',[QC_PEARL_BLOCK,QC_SOUL_SOIL,...QC_DIM_BLOCKS.map(b=>b[0]).filter(id=>id===236||!QC_PORTAL_BLOCKS.has(id)&&id!==234),...QC_DIM_ITEMS.map(i=>i[0]),239]],
   ['Stonework','Каменные блоки','Кам’яні блоки',[...qcStoneCatalog,...qcFarmBuilds,...qcFoodBuildCatalog,QC_CHEESE_BLOCK,qc141CheeseForms.lower,qc141CheeseForms.stairs,qc141CheeseForms.wall,...QC_FARM14_BLOCKS.slice(2).map(a=>a[0])]],
   ['Doors & trapdoors','Двери и люки','Двері й люки',[...DOOR_CLOSED,QC_END_DOOR,...QC_COPPER_PANEL_ITEMS.filter(id=>QC_PANEL_FORMS.get(id).door),...QC_HATCH_ITEMS,...QC_COPPER_PANEL_ITEMS.filter(id=>!QC_PANEL_FORMS.get(id).door)]],
-  ['Building','Строительство','Будівництво',[QC_END_LOG,QC_END_PLANKS,QC_END_SLAB,QC_END_STAIRS,QC_END_FENCE,QC_END_GATE,...qcExtraFenceCatalog,...qcWood14All,QC_BAMBOO_BLOCK,QC_BAMBOO_PLANKS,QC_BAMBOO_SLAB,QC_BAMBOO_STAIRS,QC_BAMBOO_FENCE,QC_BAMBOO_GATE,QC_COMPOSTER,...QC_COMPOST_MORE_SLABS.map(a=>a[0]),...QC_SIGN_IDS,8,19,21,100,4,20,22,101,53,54,111,112,6,27,28,29,30,35,48,49,QC_WET_SPONGE,...SLABS.filter(([lower])=>lower<700).map(([lower])=>lower),36,78,99]],
+  ['Building','Строительство','Будівництво',[QC_END_LOG,QC_END_PLANKS,QC_END_SLAB,QC_END_STAIRS,QC_END_FENCE,QC_END_GATE,...qcExtraFenceCatalog,...qcWood14All,QC_BAMBOO_BLOCK,QC_BAMBOO_PLANKS,QC_BAMBOO_SLAB,QC_BAMBOO_STAIRS,QC_BAMBOO_FENCE,QC_BAMBOO_GATE,QC_COMPOSTER,...QC_COMPOST_MORE_SLABS.map(a=>a[0]),...QC_SIGN_IDS,8,19,21,100,4,20,22,101,53,54,111,112,6,27,28,29,30,48,49,QC_WET_SPONGE,...SLABS.filter(([lower])=>lower<700).map(([lower])=>lower),36,78,99]],
   ['Beds','Кровати','Ліжка',[...QC_BEDS.keys()]],
   ['Springy & sticky','Пружинящие и липкие','Пружні та липкі',[QC_SLIME_BLOCK,QC_HONEY_BLOCK]],
   ['Carpets','Ковры','Килими',[212,...QC_WOOL_CARPETS]],
@@ -16862,7 +16863,7 @@ function openInv(craftTab,table,pos){
    const [id,index]=records[row];
    shown++;
    const group=groups.find(o=>o[3].includes(id));
-   if(!surv&&group!==previousGroup&&group){const h=document.createElement('h4');h.className='inv-heading';h.textContent=cfg.lang==='es'?({'Weapons':'Armas','Tools':'Herramientas','Armor':'Armadura','Buckets':'Cubos','Food':'Comida','Terrain & ores':'Terreno y minerales','Glass & panes':'Cristales y paneles','Stonework':'Cantería','Concrete':'Hormigón','Building':'Construcción','Doors & trapdoors':'Puertas y trampillas','Spawn eggs':'Huevos generadores','Creative tools':'Herramientas creativas','Plants':'Plantas','Wool & dyes':'Lana y tintes','Materials':'Materiales','Dimensions':'Dimensiones','Music':'Música','Music & lighting':'Música e iluminación','Fishing':'Pesca','Beds':'Camas','Springy & sticky':'Elásticos y pegajosos','Carpets':'Alfombras'}[group[0]]||group[0]):group[{en:0,ru:1,uk:2}[cfg.lang]];g.append(h);previousGroup=group}
+   if(!surv&&group!==previousGroup&&group){const h=document.createElement('h4');h.className='inv-heading';h.textContent=cfg.lang==='es'?({'Weapons':'Armas','Tools':'Herramientas','Armor':'Armadura','Buckets':'Cubos','Food':'Comida','Terrain & ores':'Terreno y minerales','Glass & panes':'Cristales y paneles','Stonework':'Cantería','Concrete':'Hormigón','Building':'Construcción','Doors & trapdoors':'Puertas y trampillas','Spawn eggs':'Huevos generadores','Creative tools':'Herramientas creativas','Plants':'Plantas','Wool & dyes':'Lana y tintes','Materials':'Materiales','Dimensions':'Dimensiones','Torches':'Antorchas','Music':'Música','Music & lighting':'Música e iluminación','Fishing':'Pesca','Beds':'Camas','Springy & sticky':'Elásticos y pegajosos','Carpets':'Alfombras'}[group[0]]||group[0]):group[{en:0,ru:1,uk:2}[cfg.lang]];g.append(h);previousGroup=group}
    item(g,id,names[id],stack=>{
     if(spectate)return;
     if(QC_GEAR_ARMOR.has(id)&&(surv||gameMode==='creative'&&ownedOnly)){qcInvSelection=0;if(qcArmorEquip(id,true,index??0)){save();sfx('craft')}openInv(false);return}
