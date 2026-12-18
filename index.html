@@ -8293,6 +8293,40 @@ function findFishSpawn(){
  }
  return null;
 }
+// Refill suitable waters during play rather than only when the world opens.
+function qcReplenishOverworldFish(){
+ const fish=mobs.filter(m=>m.fish&&!m.dead&&m.hp>0),wild=fish.filter(m=>!m.placedEgg&&!m.qcName&&!m.qcPortalSaved);
+ if(wild.length>=16||fish.filter(m=>Math.hypot(P.x-m.x,P.y-m.y,P.z-m.z)<25).length>=4)return false;
+ const rotation=Math.random()*Math.PI*2,py=Math.floor(P.y),levels=[py];
+ for(let i=1;i<=15;i++)levels.push(py-i,py+i);
+ for(let i=0;i<46;i++){
+  const a=rotation+i*2.39996,r=5+(i%18),x=Math.floor(P.x+Math.cos(a)*r),z=Math.floor(P.z+Math.sin(a)*r);
+  if(x<2||x>=N-2||z<2||z>=N-2)continue;
+  for(const y of levels){
+   if(!inside(x,y,z))continue;
+   const fluid=qcAquaticFluid(get(x,y,z));
+   if(!qcFlowableWater(fluid)||waterHeight(x,y,z)<13||
+      horizontal.filter(([dx,dz])=>qcAquaticFluid(get(x+dx,y,z+dz))===fluid).length<2||
+      fish.some(m=>Math.hypot(m.x-x-.5,m.y-y-.3,m.z-z-.5)<2.4))continue;
+   if(spawnEggMob(EGG_ID.get('fish'),x+.5,y+.32,z+.5,null,true)){
+    mobs.at(-1).placedEgg=0;dirty=true;return true;
+   }
+  }
+ }
+ return false;
+}
+function qcReplenishOverworldAxolotls(){
+ const axos=mobs.filter(m=>m.qcType==='axolotl'&&!m.dead&&m.hp>0);
+ if(axos.filter(m=>!m.placedEgg).length>=20||axos.filter(m=>Math.hypot(P.x-m.x,P.y-m.y,P.z-m.z)<27).length>=3)return false;
+ for(const [x,y,z] of qcAxolotlPools){
+  const d=Math.hypot(P.x-x,P.y-y,P.z-z),a=Math.floor(x),b=Math.floor(y),c=Math.floor(z);
+  if(d<4||d>27||!inside(a,b,c)||get(a,b-1,c)!==QC_CLAY||qcCaveAt(a,b,c)!=='Moss'||
+     !qcFlowableWater(qcAquaticFluid(get(a,b,c)))||waterHeight(a,b,c)<13||
+     axos.some(m=>Math.hypot(m.x-x,m.y-y,m.z-z)<6))continue;
+  if(qcAddMob('axolotl',[x,y,z],{naturalSpawn:true})){dirty=true;return true}
+ }
+ return false;
+}
 function spawnMobs(){
  mobs.forEach(m=>disposeMesh(m.mesh));mobs.length=0;
  const sheepCols=[38,40,41,42].map(w=>({b:COL[T[w][1]],w}));
@@ -9559,7 +9593,7 @@ function qcSwimAxolotl(m,dt){
 }
 
 const qcXpOrbs=[],qcMobShots=[],qcSkulls=[],qcCrystals=[];
-let qcMobXp=0,qcMobTimer=0;
+let qcMobXp=0,qcMobTimer=0,qcWaterRespawnDelay=0;
 const qcXpGeo=new THREE.OctahedronGeometry(.10),qcXpMat=new THREE.MeshBasicMaterial({color:0x9eff37}),qcShotGeo=new THREE.SphereGeometry(.14,6,4);
 function qcPiece(g,s,p,color){
  const m=new THREE.Mesh(new THREE.BoxGeometry(...s),new THREE.MeshBasicMaterial({color}));
@@ -9984,7 +10018,7 @@ function qcSpawnDimensionMobs(s){
  for(const o of qcXpOrbs)scene.remove(o.mesh);qcXpOrbs.length=0;
  for(const o of qcMobShots)disposeMesh(o.mesh,true);qcMobShots.length=0;
  for(const o of [...qcSkulls,...qcCrystals])disposeMesh(o.mesh);qcSkulls.length=0;qcCrystals.length=0;qcClearCrystalBeam();
- qcMobTimer=0;qcDarkNoise=0;qcWardenCooldown=0;qcMobXp=Math.floor(clamp(s?.qcXp,0,1e8,0));
+ qcMobTimer=0;qcWaterRespawnDelay=0;qcDarkNoise=0;qcWardenCooldown=0;qcMobXp=Math.floor(clamp(s?.qcXp,0,1e8,0));
  qcBossFlag.dragon=s?.qcBossFlags?.dragon===true;qcBossFlag.warden=s?.qcBossFlags?.warden===true;
  qcClearPearls();
  const dim=qcMobDim(),saved=Array.isArray(s?.qcSpecialMobs)?s.qcSpecialMobs.slice(0,QC_SPECIAL_TOTAL_LIMIT):[];
@@ -10706,7 +10740,12 @@ function qcStepMobs(dt){
  qcCrystalStep(dt);qcStepApiary(dt);qcStepTurtleEggs(dt);qcAdvanceDarkVibrations(dt);
  qcMobTimer+=dt;if(qcMobTimer<4)return;qcMobTimer=0;
  const dim=qcMobDim(),has=k=>mobs.some(m=>m.qcType===k&&!m.dead);
- if(dim==='overworld'){qcStepCaveBats();qcStepOceanSquids();qcStepNativeTurtles();qcStepLushSquids();qcStepSulfurCubes()}
+ if(dim==='overworld'){
+  qcStepCaveBats();qcStepOceanSquids();qcStepNativeTurtles();qcStepLushSquids();qcStepSulfurCubes();
+  if(gameMode!=='spectator'&&++qcWaterRespawnDelay>=4){
+   qcWaterRespawnDelay=0;qcReplenishOverworldFish();qcReplenishOverworldAxolotls();
+  }
+ }
  if(dim==='sift'){qcSpawnSiftFish();if(Math.random()<.45)qcSpawnSiftAxolotls();}
  if(dim==='nether'){
   const nearFort=qcDimensionSpawn('blaze');
