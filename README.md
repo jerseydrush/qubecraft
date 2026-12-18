@@ -23,7 +23,7 @@ Qubecraft is an independent fan project for web browsers and Telegram Mini Apps.
 - **Controls:** Customizable desktop keys, FOV, and mobile controls. `U` toggles mouse capture or the fallback mouse look, `F2` takes a HUD-free screenshot, and `F3` shows debug information. `F5` cycles first person, third person from behind and third person from the front. Desktop and mobile both have camera and screenshot buttons. On mobile, tap Sprint above the joystick to toggle running. Use `F3+B` for hitboxes, `F3+G` for chunks and `F3+F4` for mode selection.
 - **Brewing and enchantments:** Brew with water bottles, Nether wart and blaze powder; add gunpowder to a finished potion to make it throwable. Use lapis and XP at an enchanting table or apply books at an anvil.
 - **Settings:** Custom PNG skins, original menu music and records, ambient audio and optional sound captions. **Settings → Resource pack → Download example** gives you a Qubecraft pack template with texture and item IDs.
-- **Worlds and saves:** Normal, flat or single-biome worlds from a seed; new worlds are 128×128×64. Saves are local, with JSON export and import. Generation improvements do not replace existing terrain.
+- **Worlds and saves:** Normal, flat or single-biome worlds from a seed; new worlds are 128×128, with 96 vertical layers in the Overworld. Saves are local, with JSON export and import. Generation improvements do not replace existing terrain.
 - **Chat:** `/tp x y z`, `/seed`, `/give`, `/gamemode`, `/time`, `/weather`, `/locate` and `/gamerule`. Press ↑ to recall a previous command. The world keeps running while chat is open.
 
 To play locally, open `index.html` in a browser. The page loads Three.js from a CDN, so the first load needs internet.
@@ -56,7 +56,7 @@ To play locally, open `index.html` in a browser. The page loads Three.js from a 
 - **Зелья и зачарования:** вари зелья на огненном порошке и зачаровывай снаряжение на наковальне. Книги встречаются в данжах, а редкую «Починку» можно выменять у Певца в Сифте, бросив ему перламутр.
 - **Звук и внешний вид:** нотные блоки и пластинки, отдельные звуки измерений, субтитры, свои PNG-скины и ресурс-паки.
 - **Управление:** настройки клавиш, FOV и сенсорных кнопок. `U` переключает захват мыши или обзор без захвата, `F2` сохраняет снимок без интерфейса, `F3` открывает отладку, а `F5` меняет вид: первое лицо, сзади и спереди. Кнопки снимка и смены вида есть на ПК и телефоне. Кнопка «Бег» расположена над джойстиком. `F3+B` включает хитбоксы, `F3+G` — границы чанков, `F3+F4` — выбор режима.
-- **Миры:** обычный, плоский или с одним биомом. Новые миры имеют размер 128×128×64. Можно задать сид и переносить сохранения через JSON. Рельеф старых миров не пересоздаётся.
+- **Миры:** обычный, плоский или с одним биомом. Новые миры имеют размер 128×128; в обычном мире высота от Y = −32 до Y = 63. Можно задать сид и переносить сохранения через JSON. Рельеф старых миров не пересоздаётся.
 - **Чат:** `/tp x y z` телепортирует в текущем измерении; `~` задаёт координату относительно текущей позиции. Также доступны `/seed`, `/give`, `/gamemode`, `/time`, `/weather`, `/locate` и `/gamerule`. Стрелка ↑ возвращает предыдущую команду. Открытый чат не ставит мир на паузу.
 
 **Ресурс-паки:** открой **Настройки → Ресурс-пак → Скачать пример**. В примере есть номера текстур и предметов. Пак Qubecraft — файл `.qcpack` или JSON с квадратными PNG-текстурами и значками. Minecraft ZIP-паки не поддерживаются. Ресурс-пак хранится в браузере; кнопка **Вернуть оригинал** его отключает. В разделе **Скин игрока** можно скачать пример скина PNG 64×64.
@@ -99,4 +99,19 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 - **Magma and powder snow:** Magma animates softly and gives off a little light. Mountain powder snow causes players and mobs to sink slowly and freeze. Leather boots let players stand on it. Nether portal blocks cannot be mined in Survival; break their obsidian frame to collapse the field.
 - **Nether travel and combat:** Portals pick a safe landing near the destination frame. Use `/tp nether`, `/tp nether x y z`, or the equivalent for Overworld, End and Sift. Mobs briefly tint red while keeping their textures when damaged. New bastions have roofs, interior piglins and hidden chests along a small maze.
 - **Recipe search:** Search crafting and smelting by item or ingredient in any of the four game languages, regardless of the interface language.
-- **Saves:** Old worlds keep their original terrain and builds. Create a new world to see the new natural deposits, plants and crops.
+- **Deepslate and negative heights:** The Overworld extends down to Y = −32. Mine deepslate and its ore variants, find most newly generated diamonds in the deep layer, and explore deep caves and lava lakes. Existing worlds gain the extra layers without moving or resetting their buildings; the other dimensions keep their original height limits.
+- **Item frames and composter:** Frames have warm oak, brass corners and woven lining. Pick the displayed item with middle-click, or the frame if it is empty. The held composter has a textured wooden bottom.
+- **Mouse controls:** Normal browsers prefer native pointer lock; the Mini App fallback is available when the host does not allow locking.
+- **Fungi and bone meal:** Crimson and warped fungi grow their corresponding Nether trees. Two smaller Nether mushrooms are separate varieties. Bone meal grows native vegetation on compatible Nether and Sift soils.
+- **Boats and ocean life:** Unsupported boats fall, every boat type breaks in lava, and peaceful squids swim in oceans and suffocate on land. Blazes glow softly even in darkness.
+- **Saves:** Existing surface terrain and builds are retained. The deep layer also generates beneath older Overworlds; some surface generation changes from 1.4 still require a new world. The game keeps the original browser autosave before first saving an upgraded copy.
+- **Lush caves:** Harvest glow berries from shining cave vines and feed them to Blabs. Glow squid live in lush-cave ponds. Use their ink to make either side of a sign glow in its dye color, or white without dye. Ordinary squid ink crafts into black dye.
+- **Azaleas and soil:** Use bone meal on azaleas to grow a tree where there is room. In new worlds, solitary azalea trees above lush caves have rooted soil beneath them, and coarse dirt occurs in the taiga.
+- **Bone meal and magma:** Fertilizing suitable land or seabed grows scattered plants within three blocks. Seagrass and kelp no longer grow directly on magma. Its underwater bubbles pull you down strongly, but you can swim out sideways.
+- **Boat riders:** The player sits on the bench in both third-person views. First-person view also lowers to seated eye height.
+- **Food-block shapes:** Craft stairs, slabs and connecting walls from cabbage, carrot, potato, beetroot, hay, dried kelp and honey blocks, as well as melons and pumpkins.
+- **Raw metals:** Ordinary and deepslate iron, copper and gold ore yield raw metals. Use Silk Touch to recover the ore blocks themselves; both forms can be smelted into ingots. Pack nine pieces of raw metal into a separate, reversible storage block. Nether gold ore still yields gold nuggets.
+- **Sunflowers:** Tall sunflowers always face sunrise, even when placed by the player. Craft two yellow dye from one sunflower.
+- **Deepslate building:** Polish cobbled deepslate, then craft slabs, stairs and connecting walls from cobbled or polished deepslate.
+- **Melon textures:** The block and its stairs, slabs and walls share a fresh pink cut face with seeds and a striped rind. The slice icon now matches.
+- **Glistering melon:** Craft a non-edible glistering melon slice from one melon slice and eight gold nuggets.
