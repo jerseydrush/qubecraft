@@ -122,7 +122,9 @@ input[type=range]{width:100%;touch-action:pan-x}
 .qc-chest-empty{grid-column:1/-1;font-size:12px;color:#c5d0d9;padding:7px}
 
 
- .qc-enchanted canvas,.qc-enchanted img{filter:drop-shadow(0 0 3px #cf79fb)}
+ .qc-enchanted canvas,.qc-enchanted img{filter:drop-shadow(0 0 2px #c582ed);animation:qc-gear-shimmer 2.8s ease-in-out infinite alternate}
+ @keyframes qc-gear-shimmer{from{filter:drop-shadow(0 0 1px #ac79eb) brightness(1.03)}to{filter:drop-shadow(0 0 3px #d2a4ff) drop-shadow(0 0 2px #674da7) brightness(1.13)}}
+ @media(prefers-reduced-motion:reduce){.qc-enchanted canvas,.qc-enchanted img{animation:none}}
  .qc-durability{position:absolute;bottom:2px;left:12%;width:76%;height:3px;background:#151522;pointer-events:none;outline:1px solid #1c1c25;border-radius:2px;z-index:2}
  .qc-durability i{height:100%;display:block;float:left;border-radius:2px}
  #bar button,#inv-grid button{position:relative}
@@ -148,6 +150,8 @@ input[type=range]{width:100%;touch-action:pan-x}
  .qc-armor-slot{position:relative;display:grid;place-items:center;min-height:37px;padding:2px;font-size:17px;border:1px solid #50627e;border-radius:7px}
  .qc-armor-slot[aria-disabled="true"]{opacity:.57;cursor:default}
  .qc-armor-slot canvas{width:29px;height:29px;image-rendering:pixelated}
+ #qc-gear-tip{position:fixed;z-index:100;max-width:min(260px,calc(100vw - 16px));padding:8px 10px;border:1px solid #8171ac;border-radius:7px;background:#171321;color:#f8f4ff;box-shadow:0 3px 12px #0009;font-size:13px;line-height:1.35;text-align:left;pointer-events:none}
+ #qc-gear-tip[hidden]{display:none}#qc-gear-tip strong{display:block;margin-bottom:4px}#qc-gear-tip .qc-gear-enchant{color:#d4bcff}
  
  #qc-inv-hotbar-wrap{display:grid;gap:4px;min-width:0}
  #qc-inv-hotbar{display:grid;grid-template-columns:repeat(var(--qc-inv-slots,9),minmax(0,1fr));gap:3px}
@@ -2713,12 +2717,46 @@ function qcPaintPearlGear(c,id){
 
 const qcToolStats=id=>QC_TOOL_BY_ID.get(id);
 const qcToolType=(id,kind)=>qcToolStats(id)?.kind===kind;
-const qcToolDamage=id=>{
- const tool=qcToolStats(id);if(!tool)return id?2:1;
- if(tool.kind==='sword')return [4,5,6,4,7,8,6,5.5][tool.tier];
- if(tool.kind==='axe')return [3,4,5,3,6,7,5,4.5][tool.tier];
- return 2+([4,5].includes(tool.tier)?1:0);
+const QC_MELEE_BASE={
+ sword:[4,5,6,4,7,8,6,5.5],
+ axe:[3,4,5,3,6,7,5,4.5],
+ pick:[2.5,3,3.5,2.5,4,4.5,4,3.25],
+ shovel:[2,2.5,3,2,3.5,4,3.5,2.75],
+ hoe:[1,1.5,2,1,2.5,3,2.5,1.75]
 };
+// No temporary potion bonuses here: the inventory shows the weapon's own damage.
+function qcMeleeDamage(id,wear){
+ const t=qcToolStats(+id),base=t?QC_MELEE_BASE[t.kind][t.tier]:id?2:1;
+ return base+(t&&qcEnchantRulesFor(id,'sharp')?qcEnchantments(wear).sharp||0:0);
+}
+function qcBowDamage(wear,power=1){
+ return Math.max(1,Math.round(5*power))+(qcEnchantments(wear).power||0);
+}
+const QC_NETHERITE_RESISTANCE_PER_PIECE=.15;
+function qcNetheriteResistance(){
+ return QC_NETHERITE_ARMOR.reduce((res,id)=>res+(P.armor[id]?QC_NETHERITE_RESISTANCE_PER_PIECE:0),0);
+}
+function qcClearPlayerImpact(){P.qcImpactX=P.qcImpactZ=0}
+function qcPlayerImpact(source,resistance){
+ if(P.fly)return;
+ let dx=P.x-source.x,dz=P.z-source.z,d=Math.hypot(dx,dz);
+ if(d<.08&&source.v){dx=source.v.x;dz=source.v.z;d=Math.hypot(dx,dz)}
+ if(d<.08){dx=Math.sin(P.yaw);dz=Math.cos(P.yaw);d=1}
+ const scale=(1-resistance)*(source.power??2.75);
+ P.qcImpactX=dx/d*scale;P.qcImpactZ=dz/d*scale;
+ if(source.lift>0){P.vy=Math.max(P.vy,source.lift*(1-resistance));P.ground=false}
+}
+function qcStepPlayerImpact(dt){
+ if(gameMode!=='survival'||P.fly||P.hp<=0){qcClearPlayerImpact();return}
+ const vx=P.qcImpactX||0,vz=P.qcImpactZ||0;
+ if(!vx&&!vz)return;
+ const decay=Math.exp(-6*dt),distance=(1-decay)/6;
+ for(const [axis,v,key] of [['x',vx,'qcImpactX'],['z',vz,'qcImpactZ']]){
+  if(Math.abs(v)<.045){P[key]=0;continue}
+  const prev=P[axis];move(axis,v*distance,true);
+  P[key]=P[axis]===prev?0:v*decay;
+ }
+}
 const QC_PICK_BLOCKS=new Set([3,7,11,23,24,25,26,30,56,88,197,199,200,207,213,214,215,216,217,218,219,226,227,228,245,246,247,248,250,254]);
 for(const id of [460,461,462])QC_PICK_BLOCKS.add(id);
 const QC_AXE_BLOCKS=new Set([4,8,19,20,21,22,27,29,48,49,53,54,58,59,60,71,72,73,74,100,101,111,112,113,114,115,116,203,204,220,221,243,251,252,253]);
@@ -2769,8 +2807,76 @@ const QC_TOOL_PIXELS={
  sword:['...........###','..........####','.........####.','........####..','.......####...','......####....','.....####.....','....###.......'],
  hoe:['....#######...','...########...','...###........']
 };
+/* Each 32px sword shares the same readable diagonal, not a recolored mask.
+   Material bevel, hilt and blade geometry are drawn in integral screen pixels. */
+const QC_SWORD_ART=[
+ // wood, stone, iron, gold, diamond, netherite, pearlescent, copper
+ {o:'#291a1c',sd:'#633825',body:'#a26439',bevel:'#c99153',hi:'#f0bd75',ridge:'#7e4829',gr:['#33211e','#75402a','#b37944'],gem:'#f4c67a',w:5,L:56,g:7},
+ {o:'#262631',sd:'#505260',body:'#777a83',bevel:'#9c9da5',hi:'#cfcbcc',ridge:'#5d606e',gr:['#32313a','#655458','#977d71'],gem:'#b3aaa0',w:6,L:57,g:8},
+ {o:'#222a39',sd:'#6b778a',body:'#b2bdc6',bevel:'#d9e2e7',hi:'#f5fbf6',ridge:'#8c9bac',gr:['#273243','#594b57','#8e7880'],gem:'#eaf3f8',w:5,L:58,g:10},
+ {o:'#4a291c',sd:'#a25f28',body:'#dd9a31',bevel:'#f5c84f',hi:'#fff0a3',ridge:'#bd752a',gr:['#502d25','#a95732','#d99646'],gem:'#e75064',w:6,L:57,g:11},
+ {o:'#193942',sd:'#227b88',body:'#42b8bf',bevel:'#80e7df',hi:'#d5fff0',ridge:'#2996a4',gr:['#163e4b','#38717e','#5aa3a4'],gem:'#82f4e8',w:6,L:58,g:10},
+ {o:'#211b2b',sd:'#393143',body:'#584d62',bevel:'#83728a',hi:'#b9a2b3',ridge:'#493d56',gr:['#251e2e','#53404d','#7f5e6d'],gem:'#ca8897',w:7,L:57,g:10},
+ {o:'#302744',sd:'#615889',body:'#a39acd',bevel:'#d7bee8',hi:'#fff0f2',ridge:'#8b75ab',gr:['#35314e','#77668c','#a693b3'],gem:'#94efdb',w:5,L:59,g:11},
+ {o:'#442721',sd:'#8f4b3c',body:'#bf6e50',bevel:'#e8966c',hi:'#ffd1a1',ridge:'#9f584a',gr:['#423435','#795c55','#b78066'],gem:'#78b7a3',w:6,L:57,g:9}
+];
+function qcPaintSword32(ctx,t,size){
+ const tier=t.tier,a=QC_SWORD_ART[tier]||QC_SWORD_ART[0],edge=(t,s)=>t<=a.L&&t>=22&&Math.abs(s)<=wAt(t,s);
+ function wAt(u,s){
+  let w=a.w;
+  if(tier===0&&u<35)w=4;
+  if(tier===1&&((u>=31&&u<=33&&s<0)||(u===41&&s>0)))w-=2;
+  if(tier===3&&u>=23&&u<=30)w++;
+  if(tier===4&&u>=37&&u<=44)w++;
+  if(tier===5&&u>=25&&u<=28&&s>0)w-=2;
+  if(tier===6){if(u<34)w--;if(u>=42&&u<49)w++;}
+  if(tier===7&&u<27)w--;
+  return Math.min(w,Math.max(0,Math.floor((a.L-u)*.77)));
+ }
+ function section(t,s){
+  if(edge(t,s))return 1;
+  const u=Math.abs(s);
+  if((t>=17&&t<=22&&u<=a.g-2)||(u>=a.g-2&&u<=a.g&&t>=19+(tier===5?1:0)&&t<=21+(tier===3||tier===6?2:0)))return 2;
+  if(t>=8&&t<18&&u<=2)return 3;
+  if(t>=4&&t<=9&&u<=((t===4||t===9)?2:3))return 4;
+  return 0;
+ }
+ ctx.save();ctx.scale(size/32,size/32);ctx.imageSmoothingEnabled=false;
+ for(let y=1;y<31;y++)for(let x=1;x<31;x++){
+  const u=x+31-y,s=x+y-31,which=section(u,s);
+  if(!which)continue;
+  const near=[section(u+1,s+1),section(u+1,s-1),section(u-1,s+1),section(u-1,s-1)];
+  const outline=near.includes(0);
+  let ink=a.o;
+  if(which===1&&!outline){
+   const d=wAt(u,s)-Math.abs(s),grain=(x*7+y*11+x*y)%17;
+   ink=s<0?(d<=2?a.hi:a.bevel):s>1?(d<=1?a.sd:a.body):a.body;
+   if(s===0&&u>27&&u<a.L-7)ink=a.ridge;
+   if(tier===0&&u>25&&((s===1&&u%7<=3)||(s===-2&&u%9===4)))ink=grain<10?a.ridge:a.bevel;
+   if(tier===1&&d>=2)ink=grain<=2?a.sd:grain===8?a.bevel:ink;
+   if(tier===2&&s===-1&&u>=31&&u<=49)ink=a.hi;
+   if(tier===3&&u>=25&&u<=32&&s>=-1&&s<=1)ink=(s===0||u===28)?a.hi:a.ridge;
+   if(tier===4&&u>=34&&u<=47&&s===0)ink=u%4===0?a.hi:a.bevel;
+   if(tier===5&&u>=30&&u<=49&&s===1)ink=grain<4?a.gem:a.ridge;
+   if(tier===6&&u>26&&u<52&&s>=-2&&s<=1)ink=((u+s+32)%13<6)?'#a6eddd':((u+32)%17<7?'#e6acd9':a.bevel);
+   if(tier===7&&u>=24&&u<=42&&s>=1&&grain<4)ink='#779a89';
+  }else if(which===2&&!outline){
+   ink=u>20?a.hi:s<1?a.bevel:a.sd;
+   if(Math.abs(s)<=1&&u>=19&&u<=21)ink=a.gem;
+  }else if(which===3&&!outline){
+   ink=a.gr[(u%4<=1)?2:(s>0?0:1)];
+  }else if(which===4&&!outline){
+   ink=u>6?a.bevel:a.sd;
+   if(s===0&&u===6)ink=a.gem;
+  }
+  ctx.fillStyle=ink;ctx.fillRect(x,y,1,1);
+ }
+ ctx.restore();
+}
+
 function qcPaintTool(ctx,id,size=32){
  const t=qcToolStats(id);if(!t)return;
+ if(t.kind==='sword'){qcPaintSword32(ctx,t,size);return;}
  ctx.save();ctx.scale(size/16,size/16);
  const x0=t.kind==='sword'?3:2,y0=t.kind==='sword'?14:14;
  ctx.fillStyle='#6d482e';
@@ -5171,7 +5277,7 @@ function qcNetherLandingSafe(p,pad=false){
 }
 function qcSetTravelPoint(p){
  const [x,y,z]=p;
- Object.assign(P,{x,y,z,vx:0,vy:0,vz:0,ground:false,fallPeak:null,lavaBurn:0});
+ Object.assign(P,{x,y,z,vx:0,vy:0,vz:0,ground:false,fallPeak:null,lavaBurn:0});qcClearPlayerImpact();
  dirty=true;
 }
 function qcNetherPortalBottoms(reference){
@@ -6301,7 +6407,9 @@ function qcComputeLight(x,y,z,ambient,covered){
  torchLit=false;let l=hasSky(x,y,z)?1:covered;
  if(l<1&&(get(x,y-1,z)===217||get(x,y,z)===217||get(x-1,y,z)===217||get(x+1,y,z)===217||get(x,y,z-1)===217||get(x,y,z+1)===217))l=.29;
  if(l<1&&(get(x,y-1,z)===212||get(x,y,z)===212))l=.66;
- l*=ambient;
+ // Dim only the End's terrain ambient contribution. The entity path uses
+ // its own covered-light floor, and nearby lights below can still reach full.
+ l*=ambient*(qcDimName==='end'&&covered===.55?.80:1);
  for(const f of furnaceGlow.values()){
   const d=Math.abs(f.x-x)+Math.abs(f.y-y)+Math.abs(f.z-z);if(d<=3){torchLit=true;l=Math.max(l,.95-d*.095)}
  }
@@ -6430,8 +6538,56 @@ function build(cxi,czi,targetScene=scene,targetChunks=chunks,targetMats=mats){
  try{return qcBuildMesh(cxi,czi,targetScene,targetChunks,targetMats)}
  finally{qcMeshLighting=null;qcLavaLightBuilding=false;qcLavaLightCache.clear()}
 }
+// Stonecutters share one blade animation uniform; no per-frame chunk rebuilds.
+const qcStoneSawPose={value:new THREE.Vector2(1,0)};
+const qcStoneSawMat=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
+qcStoneSawMat.onBeforeCompile=shader=>{
+ shader.uniforms.qcStoneSawPose=qcStoneSawPose;
+ shader.vertexShader='attribute vec2 qcSawPivot;\nuniform vec2 qcStoneSawPose;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+  #include <begin_vertex>
+  vec2 d = position.xy - qcSawPivot;
+  transformed.xy = qcSawPivot + vec2(d.x * qcStoneSawPose.x - d.y * qcStoneSawPose.y,
+                                      d.x * qcStoneSawPose.y + d.y * qcStoneSawPose.x);
+ `);
+};
+const qcStoneSawProfile=Array.from({length:40},(_,i)=>{
+ const a=i*Math.PI*2/40;
+ return [Math.cos(a),Math.sin(a),[.349,.385,.371,.345][i%4]];
+});
+function qcEmitStoneSaw(g,x,y,z){
+ const hubX=x+.5,hubY=y+.602,hubZ=z+.5;
+ const sh=getLight(x,y,z),start=g.p.length/3,n=qcStoneSawProfile.length;
+ const add=(a,b,c,light)=>{
+  g.p.push(hubX+a,hubY+b,hubZ+c);g.u.push(0,0);g.saw.push(hubX,hubY);
+  g.c.push(light*.91*sh,light*.95*sh,Math.min(1,light*1.05)*sh);
+ };
+ // Bright teeth, a varied steel face, and a dark hub around the axle.
+ for(const side of [-1,1]){
+  for(const [i,[dx,dy,r]] of qcStoneSawProfile.entries()){
+   add(dx*r,dy*r,side*.046,i%4===1?.94:.62);
+   add(dx*.268,dy*.268,side*.046,.52+(i%7)*.042);
+   add(dx*.077,dy*.077,side*.047,i%10<5?.28:.40);
+  }
+  const hub=g.p.length/3;add(0,0,side*.049,.70);
+  const first=hub-n*3;
+  for(let j=0;j<n;j++){
+   const a=first+j*3,b=first+((j+1)%n)*3;
+   g.i.push(a,b,a+1,b,b+1,a+1,a+1,b+1,a+2,b+1,b+2,a+2,a+2,b+2,hub);
+  }
+ }
+ for(let j=0;j<n;j++){
+  const a=start+j*3,b=start+((j+1)%n)*3,c=a+n*3+1,d=b+n*3+1;
+  g.i.push(a,b,c,b,d,c);
+ }
+}
+function qcTickStoneSaw(t){
+ const a=reducedMotion.matches?0:t*.0032;
+ qcStoneSawPose.value.set(Math.cos(a),Math.sin(a));
+ qcStoneSawMat.color.copy(mats[0].color);
+}
+
 function qcBuildMesh(cxi,czi,targetScene,targetChunks,targetMats){
- const geo=[0,1,2,3,4,5].map(()=>({p:[],u:[],c:[],i:[]}));
+ const geo=[0,1,2,3,4,5,6].map(()=>({p:[],u:[],c:[],i:[],saw:[]}));
  const quad=(g,pts,tile,sh,both,grass,water,copper=null,fluidTint=null)=>{
   const k=g.p.length/3;
   for(const [a,b,c,u,v] of pts){g.p.push(a,b,c);g.u.push((tile+.01+u*.98)/TILES,v);if(grass||water){const [r,gc,b]=water?(fluidTint||getWaterTint(a,c)):getGrassTint(a,c);g.c.push(sh*r,sh*gc,sh*b)}else if(copper)g.c.push(sh*copper[0],sh*copper[1],sh*copper[2]);else g.c.push(sh,sh,sh)}
@@ -6497,7 +6653,9 @@ function qcBuildMesh(cxi,czi,targetScene,targetChunks,targetMats){
   const water=qcFlowableWater(id),fluidTint=id===9&&qcSulfurWater(x,y,z,id)?qcSulfurRgb:null;
   const joined=qcJoinedChestId(id)?qcChestJoin(x,y,z,id):null;
   const litOre=qcDeepRedOre(id)&&qc14OreGlow.has(idx(x,y,z));
-  for(const bx of shaped?boxes(x,y,z,id):qcMeshUnitBoxes)for(const [n,l,cs] of qcMeshFaces){
+  const shapes=shaped?boxes(x,y,z,id):qcMeshUnitBoxes;
+  if(id===QC_STONECUTTER)qcEmitStoneSaw(geo[6],x,y,z);
+  for(const bx of id===QC_STONECUTTER?shapes.slice(0,2):shapes)for(const [n,l,cs] of qcMeshFaces){
    const ax=x+n[0],ay=y+n[1],az=z+n[2];let o=qcAquaticFluid(get(ax,ay,az));if(o===QC_BARRIER)o=0;
    if(joined&&n[0]===joined[0]&&n[2]===joined[1]&&n[1]===0&&
       (n[0]?(n[0]<0?bx[0]===0:bx[3]===16):(n[2]<0?bx[2]===0:bx[5]===16)))continue;
@@ -6529,8 +6687,9 @@ function qcBuildMesh(cxi,czi,targetScene,targetChunks,targetMats){
   b.setAttribute('position',new THREE.Float32BufferAttribute(g.p,3));
   b.setAttribute('uv',new THREE.Float32BufferAttribute(g.u,2));
   b.setAttribute('color',new THREE.Float32BufferAttribute(g.c,3));
+  if(t===6)b.setAttribute('qcSawPivot',new THREE.Float32BufferAttribute(g.saw,2));
   b.setIndex(g.i);b.computeBoundingSphere();
-  const m=new THREE.Mesh(b,targetMats[t]);targetScene.add(m);return [m];
+  const m=new THREE.Mesh(b,t===6?qcStoneSawMat:targetMats[t]);targetScene.add(m);return [m];
  });
 }
 const buildAll=()=>{for(let i=0;i<CHUNKS*CHUNKS;i++)build(i%CHUNKS,i/CHUNKS|0)};
@@ -7051,7 +7210,7 @@ function qcGameBlast(x,y,z,cause,owner=null,mobTriggered=false){
   m.hp-=k*spec.mob;qcMarkMobHurt(m);m.vy=Math.max(m.vy||0,spec.lift*Math.max(.45,k));
   if(m.hp<=0)m.dead=.45;
  }
- const k=hit(P.x,P.y+.9,P.z);if(k)damagePlayer(Math.ceil(k*spec.player));
+ const k=hit(P.x,P.y+.9,P.z);if(k)damagePlayer(Math.ceil(k*spec.player),false,{x,z,power:2.6+3*k});
  dirty=true;
 }
 function explode(x,y,z){
@@ -7526,6 +7685,44 @@ function qcStepFishing(dt){
  qcBobLineGeo.attributes.position.needsUpdate=true;
 }
 
+// Share phase across item surfaces. Texture detail and alpha stay intact.
+const qcGearGlintPhase={value:0};
+const qcGearGlintMaterials=new WeakSet();
+const qcIsGlintItem=(id,wear)=>QC_ENCHANT_BOOKS.has(id)||Object.keys(qcEnchantments(wear)).length>0;
+function qcInstallGearGlint(mat,intensity,light){
+ if(qcGearGlintMaterials.has(mat))return;
+ qcGearGlintMaterials.add(mat);
+ const before=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+ mat.customProgramCacheKey=()=>key+'|qc-lit-enchanted-gear';
+ mat.onBeforeCompile=function(shader,renderer){
+  before.call(this,shader,renderer);
+  shader.uniforms.qcGearPhase=qcGearGlintPhase;
+  shader.uniforms.qcGearGlint=intensity;
+  shader.uniforms.qcGearLight=light;
+  shader.vertexShader='varying vec3 qcGearLocal;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   qcGearLocal=position;
+  `);
+  shader.fragmentShader='varying vec3 qcGearLocal;\nuniform float qcGearPhase;\nuniform float qcGearGlint;\nuniform float qcGearLight;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   if(qcGearGlint > 0.0){
+    float stripe = 0.5+0.5*cos(dot(qcGearLocal,vec3(23.1,32.0,-11.5))-qcGearPhase);
+    float streak = pow(stripe,5.0);
+    float luma=max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b);
+    vec3 silk=vec3(0.59,0.22,0.96)*(0.13+0.58*luma);
+    diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*0.82+silk,qcGearGlint*(0.16+0.51*streak));
+   }
+   diffuseColor.rgb*=qcGearLight;
+  `);
+ };
+ mat.needsUpdate=true;
+}
+const qcGearUnitLight={value:1},qcGearAlwaysGlow={value:1};
+function qcGearGlowTick(t){
+ qcGearGlintPhase.value=reducedMotion.matches?1.3:(t*.0035)%(2*Math.PI);
+ for(const d of drops)if(d.qcGlintLight)d.qcGlintLight.value=qcEntityLight(d.x,d.y+.28,d.z);
+}
+
 /* 3D spinning item drops & pickup into hotbar */
 const drops=[],dropGeo=new THREE.BoxGeometry(.28,.28,.28);
 function giveToHotbar(id,cnt=1,wear){
@@ -7551,7 +7748,9 @@ function spawnDrop(x,y,z,id,vx=0,vy=2.5,vz=0,delay=0,count=1,wear){
  const d=qcCauldronDyes.get(qcArmorDye(id,wear?.[0]));if(d)mat.color.set(d.hex);
  const m=new THREE.Mesh(flat?qcDropIconGeo:dropGeo,mat);
  m.position.set(x,y+.3,z);scene.add(m);
- drops.push({m,id,count,wear:qcGearClip(id,wear,count),x,y:y+.3,z,vx,vy,vz,t:Math.random()*6,delay,age:0});
+ const qcGlintLight=qcIsGlintItem(id,wear?.[0])?{value:qcEntityLight(x,y+.3,z)}:null;
+ if(qcGlintLight)qcInstallGearGlint(mat,qcGearAlwaysGlow,qcGlintLight);
+ drops.push({m,id,count,wear:qcGearClip(id,wear,count),x,y:y+.3,z,vx,vy,vz,t:Math.random()*6,delay,age:0,qcGlintLight});
 }
 /* Egg-driven spawners and name tags. The atlas is shared with legacy worlds. */
 const qcSpawnerBlocks=new Map();
@@ -7971,7 +8170,7 @@ function updateMobs(dt){
      qcGameBlast(m.x,m.y+.55,m.z,'creeper',m);qcRestoreMobTint(m);disposeMesh(m.mesh);mobs.splice(i,1);continue;
     }
    }else if(dist<1.5&&m.cd<=0){
-    m.cd=1.1+(m.qcFrozen>0?.7:0);damagePlayer(2+(m.qcStrength>0?2:0));
+    m.cd=1.1+(m.qcFrozen>0?.7:0);damagePlayer(2+(m.qcStrength>0?2:0),false,m);
    }
   }else{
    if(m.qcFuse>0)m.qcFuse=0;
@@ -8099,7 +8298,7 @@ function qcFrostShot(q,dt){
   const pos=[Math.floor(p.x),Math.floor(p.y),Math.floor(p.z)];
   if(!inside(...pos)||qcSolid(get(...pos))||isWater(get(...pos))||qcCrystalProjectile(p,true))return true;
   if(gameMode==='survival'&&Math.hypot(P.x-p.x,P.z-p.z)<.50&&p.y>P.y+.05&&p.y<P.y+playerHeight()+.08){
-   damagePlayer(q.dmg);return true;
+   damagePlayer(q.dmg,false,{x:p.x,z:p.z,v:q.v,power:2.4});return true;
   }
  }
  return q.t<=0;
@@ -8883,7 +9082,7 @@ function qcFlyBee(m,dt,dist){
  qcMoveMob(m,tx,tz,active?2.8:1.5,dt);
  const yy=m.y+(ty+.15*Math.sin(m.phase*8)-m.y)*Math.min(1,dt*2.5);
  if(yy>=MIN_Y+1&&yy<H-2&&get(m.x|0,Math.floor(yy+.2),m.z|0)===0)m.y=yy;
- if(active&&dist<1.55&&m.cd<=0){m.cd=1.8;damagePlayer(3,true);m.anger=0}
+ if(active&&dist<1.55&&m.cd<=0){m.cd=1.8;damagePlayer(3,true,m);m.anger=0}
  m.mesh.position.set(m.x,m.y,m.z);m.mesh.rotation.y=m.yaw;
  for(const f of m.mesh.children)if(f.userData.qcBeeWing)f.rotation.z=f.userData.qcBeeWing*Math.sin(m.phase*67)*.64;
 }
@@ -8903,7 +9102,7 @@ function qcHopSlime(m,dt,dist){
  else if(m.vy>0&&qcSolid(get(m.x|0,Math.floor(ny+.83),m.z|0)))m.vy=0;
  else m.y=ny;
  if(m.y<MIN_Y+1){m.dead=.45;m.hp=0}
- if(active&&Math.hypot(m.x-P.x,m.y-P.y,m.z-P.z)<1.23&&m.cd<=0){m.cd=1.25;damagePlayer(QC_TYPES[m.qcType].hit,true)}
+ if(active&&Math.hypot(m.x-P.x,m.y-P.y,m.z-P.z)<1.23&&m.cd<=0){m.cd=1.25;damagePlayer(QC_TYPES[m.qcType].hit,true,m)}
  const h=m.vy===0?.87:1.01+Math.min(.18,Math.abs(m.vy)*.032);
  m.mesh.scale.set(1.09-(h-1),h,1.09-(h-1));m.mesh.position.set(m.x,m.y,m.z);m.mesh.rotation.y=m.yaw;
 }
@@ -9097,11 +9296,7 @@ function qcGoatRam(m,dt,dist){
  qcMoveMob(m,x+Math.sin(a)*4,z+Math.cos(a)*4,7.2,dt);
  if(!m.qcRamHit&&Math.hypot(P.x-m.x,P.z-m.z)<.86&&Math.abs(P.y-m.y)<1.15){
   m.qcRamHit=true;m.qcRamTime=0;
-  damagePlayer(5);
-  const ax=Math.sin(a)*.86,az=Math.cos(a)*.86;
-  // A proper shove respects player/block collision instead of teleporting.
-  for(let i=0;i<4;i++){move('x',ax/4);move('z',az/4)}
-  P.vy=Math.max(P.vy,3.2);P.ground=false;sfx('hit',m);
+  damagePlayer(5,false,{x:P.x-Math.sin(a),z:P.z-Math.cos(a),power:5.2,lift:3.2});sfx('hit',m);
  }
  if(!m.qcRamTime)m.qcRamCooldown=3;
  return true;
@@ -9194,11 +9389,11 @@ function qcUpdateMob(m,dt){
   if(m.vy<=0&&qcSolid(get(m.x|0,gy,m.z|0))){m.y=gy+1;m.vy=0}
   else{m.y=ny;
    if(m.y<MIN_Y+1){if(m.tame)[m.x,m.y,m.z]=m.home;else {m.dead=.45;m.hp=0}}}
-  if(k==='warden'&&active&&dist<13&&dist>3.2&&m.cd<=0){m.cd=4.8;sfx('hiss');spawnParticles(P.x-.5,P.y+.7,P.z-.5,'#76d0d2',6);damagePlayer(5,true)}
+  if(k==='warden'&&active&&dist<13&&dist>3.2&&m.cd<=0){m.cd=4.8;sfx('hiss');spawnParticles(P.x-.5,P.y+.7,P.z-.5,'#76d0d2',6);damagePlayer(5,true,{x:m.x,z:m.z,power:3.8})}
  }
  const bug=k==='silverfish'||k==='endermite';
  if(active&&dist<v.r+1.05&&m.cd<=0&&(!bug||Math.abs(m.y-P.y)<.57&&qcMobVisible(m,.2))){
-  m.cd=(bug?.95:1.35)+(m.qcFrozen>0?.65:0);damagePlayer(v.hit+(m.qcStrength>0?2:0),true);
+  m.cd=(bug?.95:1.35)+(m.qcFrozen>0?.65:0);damagePlayer(v.hit+(m.qcStrength>0?2:0),true,m);
   if(bug)qcMobVoice(m);
  }
  if(bug)for(const part of m.mesh.children){
@@ -9257,10 +9452,10 @@ function qcStepFireball(q,dt){
   if(!inside(...c)||isWater(bid))return true;
   if(qcSolid(bid)){
    if(!q.owner||q.reflected)qcHitFireballBlock(c,prev);
-   if(q.owner&&!q.reflected&&gameMode==='survival'&&Math.hypot(P.x-p.x,P.y+.8-p.y,P.z-p.z)<2.3)damagePlayer(4,true);
+   if(q.owner&&!q.reflected&&gameMode==='survival'&&Math.hypot(P.x-p.x,P.y+.8-p.y,P.z-p.z)<2.3)damagePlayer(4,true,{x:p.x,z:p.z,v:q.v,power:3.6});
    return true;
   }
-  if(q.owner&&!q.reflected&&gameMode==='survival'&&Math.hypot(P.x-p.x,P.y+.8-p.y,P.z-p.z)<.74){damagePlayer(q.dmg,true);return true}
+  if(q.owner&&!q.reflected&&gameMode==='survival'&&Math.hypot(P.x-p.x,P.y+.8-p.y,P.z-p.z)<.74){damagePlayer(q.dmg,true,{x:p.x,z:p.z,v:q.v,power:3.8});return true}
   if(qcCrystalProjectile(p,!!q.owner&&!q.reflected))return true;
   if(!q.owner||q.reflected){
    const m=mobs.find(m=>{
@@ -9303,8 +9498,8 @@ function qcStepMobs(dt){
   const hit=gameMode==='survival'&&Math.hypot(P.x-p.x,P.y+.8-p.y,P.z-p.z)<.67;
   const impact=blocked;
   if(hit||o.t<=0||impact){
-   if(hit)damagePlayer(o.dmg,true);
-   else if(impact&&o.blast&&gameMode==='survival'&&Math.hypot(P.x-p.x,P.y+.8-p.y,P.z-p.z)<2.7)damagePlayer(4,true);
+   if(hit)damagePlayer(o.dmg,true,{x:p.x,z:p.z,v:o.v,power:2.8});
+   else if(impact&&o.blast&&gameMode==='survival'&&Math.hypot(P.x-p.x,P.y+.8-p.y,P.z-p.z)<2.7)damagePlayer(4,true,{x:p.x,z:p.z,v:o.v,power:3.3});
    if(o.blast)spawnParticles(p.x-.5,p.y-.2,p.z-.5,'#ff8e3b',8);
    disposeMesh(o.mesh,true);qcMobShots.splice(i,1)
   }
@@ -9597,14 +9792,17 @@ function updateStatsUI(){
  if(P.qcAbsorb>0)$('hp-bar').textContent+=' +' + Math.ceil(P.qcAbsorb);
  $('hg-bar').textContent=`🍗 ${Math.ceil(P.hg)}/20`;
 }
-function damagePlayer(amt,raw){
+function damagePlayer(amt,raw,impact){
  if(gameMode!=='survival'||P.hp<=0)return;
+ const resistance=impact?qcNetheriteResistance():0;
  hurtFlash=.28;dirty=true;
  const protection=Object.keys(P.armor).reduce((n,id)=>n+(qcEnchantments(qcArmorWear[id]).protection||0),0);
  if(!raw){const points=armorPts();qcArmorDamage(amt);amt*=1-points*.035;}
  amt-=Math.min(amt*.8,protection);
  amt=qcAbsorbDamage(amt);P.hp=Math.max(0,P.hp-amt);sfx('hurt');haptic();updateStatsUI();
+ if(impact&&P.hp>0)qcPlayerImpact(impact,resistance);
  if(P.hp<=0){
+  qcClearPlayerImpact();
   if(qcHardcore){qcHardcoreDead=true;qcRefreshDeathLabels()}
   if(!gamerules.keepInventory){for(const [id,count] of Object.entries(P.inv))if(count>0)spawnDrop(P.x,P.y+.4,P.z,+id,(Math.random()-.5)*2,2+Math.random()*2,(Math.random()-.5)*2,1,count,qcGearTake(+id,count));for(const id of Object.keys(P.armor))spawnDrop(P.x,P.y+.4,P.z,+id,0,2,0,1,1,[qcArmorWear[id]]);P.inv={};P.armor={};qcStackState.clear();qcHotStackRefs=[];qcInvWear=Object.create(null);qcArmorWear=Object.create(null);hotbar.fill(0);renderBar();updateStatsUI()}
   show(true);qc14ReleaseMouse();save()}
@@ -10169,6 +10367,58 @@ function qcArmorDamage(amt){
   else{delete qcArmorWear[id];delete P.armor[id];sfx('brk')}
  }
 }
+function qcGearTooltipLines(id,wear){
+ const rows=[],armor=QC_GEAR_ARMOR.get(id),tool=QC_TOOL_BY_ID.get(id),ench=qcEnchantments(wear);
+ const fmt=n=>Number(n).toLocaleString(cfg.lang,{maximumFractionDigits:2});
+ if(armor){
+  const points=fmt(armor.points),percent=fmt(armor.points*3.5);
+  rows.push([qc13Text('Armor: ','Защита: ','Захист: ','Armadura: ')+points+' ('+percent+'%)']);
+  if(QC_NETHERITE_ARMOR.includes(id))rows.push([qc13Text('Knockback resistance: ','Сопротивление отбрасыванию: ','Опір відкиданню: ','Resistencia al empuje: ')+fmt(QC_NETHERITE_RESISTANCE_PER_PIECE*100)+'%']);
+ }
+ if(tool){
+  const damage=typeof qcMeleeDamage==='function'?qcMeleeDamage(id,wear):qcToolDamage(id)+(ench.sharp||0);
+  rows.push([qc13Text('Melee damage: ','Урон в ближнем бою: ','Шкода в ближньому бою: ','Daño cuerpo a cuerpo: ')+fmt(damage)]);
+ }
+ if(id===92){
+  const damage=typeof qcBowDamage==='function'?qcBowDamage(wear,1):5+(ench.power||0);
+  rows.push([qc13Text('Fully drawn shot: ','Урон при полном натяжении: ','Шкода при повному натягуванні: ','Daño de disparo a plena carga: ')+fmt(damage)]);
+ }
+ for(const [key,n] of Object.entries(ench))if(QC_ENCHANT_RULES[key])rows.push([qcEnchantLabel(key,n),true]);
+ const max=qcGearMax(id);
+ if(max)rows.push([qc13Text('Durability: ','Прочность: ','Міцність: ','Durabilidad: ')+qcWearValue(id,wear)+' / '+max]);
+ return rows;
+}
+let qcGearTipNode=null,qcGearTipOwner=null;
+function qcHideGearTooltip(owner){
+ if(owner&&owner!==qcGearTipOwner)return;
+ if(qcGearTipNode)qcGearTipNode.hidden=true;
+ qcGearTipOwner=null;
+}
+function qcBindGearTooltip(el,id,wear){
+ if(id!==92&&!QC_GEAR_ARMOR.has(id)&&!QC_TOOL_BY_ID.has(id)&&!Object.keys(qcEnchantments(wear)).length)return;
+ const name=tr().items[id]||String(id),rows=qcGearTooltipLines(id,wear);
+ el.removeAttribute('title');
+ el.setAttribute('aria-label',[name,...rows.map(row=>row[0])].join('. '));
+ const show=()=>{
+  if(!el.isConnected||$('inv').classList.contains('hide'))return;
+  if(!qcGearTipNode){
+   qcGearTipNode=document.createElement('div');qcGearTipNode.id='qc-gear-tip';qcGearTipNode.setAttribute('role','tooltip');document.body.append(qcGearTipNode);
+  }
+  const title=document.createElement('strong');title.textContent=name;
+  const content=rows.map(([text,ench])=>{const d=document.createElement('div');d.textContent=text;if(ench)d.className='qc-gear-enchant';return d});
+  qcGearTipNode.replaceChildren(title,...content);qcGearTipOwner=el;qcGearTipNode.hidden=false;
+  const r=el.getBoundingClientRect(),{width,height}=qcGearTipNode.getBoundingClientRect();
+  qcGearTipNode.style.left=Math.max(8,Math.min(innerWidth-width-8,r.left+r.width*.5-width*.5))+'px';
+  qcGearTipNode.style.top=Math.max(8,r.top>=height+12?r.top-height-6:Math.min(innerHeight-height-8,r.bottom+6))+'px';
+ };
+ el.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch')show()});
+ el.addEventListener('pointerleave',()=>qcHideGearTooltip(el));
+ el.addEventListener('pointerdown',()=>qcHideGearTooltip(el));
+ el.addEventListener('focus',()=>{if(el.matches(':focus-visible'))show()});
+ el.addEventListener('blur',()=>qcHideGearTooltip(el));
+}
+addEventListener('resize',()=>qcHideGearTooltip());
+addEventListener('scroll',()=>qcHideGearTooltip(),true);
 function qcDurabilityIndicator(el,id,rem){
  const max=qcGearMax(id);if(!max)return;
  const en=qcEnchantments(rem),labels=Object.entries(en).map(([k,n])=>qcEnchantLabel(k,n));
@@ -10870,6 +11120,7 @@ async function start(...args){
  }
 }
 function* qcStartWorldSteps(fresh,custom,customSeed,customMode,newConfig,newRules){
+ qcClearPlayerImpact();
  qc14OreGlow.clear();qc14ClearLightning();qcClearBubbleColumns();
  qcSpawnerClear();
  let s=custom||(!fresh&&load('qc_world'));
@@ -10990,16 +11241,17 @@ function collides(px,py,pz,height=playerHeight()){
  }
  return false;
 }
-function move(axis,d){
+function move(axis,d,impact=false){
  const q={x:P.x,y:P.y,z:P.z};q[axis]+=d;
  if(axis==='y'&&gameMode==='spectator')q.y=Math.max(MIN_Y+.05,Math.min(H+79,q.y));
- const edgeGuard=axis!=='y'&&bodyHeight<STAND_HEIGHT&&!qcSwimming&&!P.fly&&P.vy<=0&&collides(P.x,P.y-.08,P.z)&&!collides(q.x,q.y-.08,q.z);
+ const edgeGuard=!impact&&axis!=='y'&&bodyHeight<STAND_HEIGHT&&!qcSwimming&&!P.fly&&P.vy<=0&&collides(P.x,P.y-.08,P.z)&&!collides(q.x,q.y-.08,q.z);
  if(edgeGuard){P[axis==='x'?'vx':'vz']=0;return}
  if(!collides(q.x,q.y,q.z)){P[axis]=q[axis];return}
+ if(impact)return;
  if(axis=='y'){
   if(d<0){const f=Math.floor(q.y),t=[f+.5,f+.5625,f+1].find(v=>v>=q.y&&!collides(P.x,v,P.z));if(t!==undefined&&t<=P.y)P.y=t;P.ground=true}
   P.vy=0;
- }else if(P.ground&&bodyHeight>CRAWL_HEIGHT&&!collides(q.x,P.y+.57,q.z)){P[axis]=q[axis];P.y+=.57}
+ }else if(!impact&&P.ground&&bodyHeight>CRAWL_HEIGHT&&!collides(q.x,P.y+.57,q.z)){P[axis]=q[axis];P.y+=.57}
  else if(axis=='x')P.vx=0;else if(axis=='z')P.vz=0;
 }
 const keys={},joy={x:0,y:0};let jumping=false,stepT=0,lastSpace=0;
@@ -11329,7 +11581,7 @@ function qcHoneyWall(){
   const track=gameMode==='survival'&&!P.fly;
    if(!track||water)P.fallPeak=null;
    else P.fallPeak=Math.max(P.fallPeak??P.y,P.y);
-   move('x',P.vx*dt/4);move('z',P.vz*dt/4);
+   move('x',P.vx*dt/4);move('z',P.vz*dt/4);qcStepPlayerImpact(dt/4);
    if(!P.fly&&P.vy<0&&qcHoneyWall()){P.vy=Math.max(P.vy,-1.65);P.fallPeak=P.y}
    if(!P.fly&&!qcPowderBoots()&&qcPowderAt(P.x,P.y+Math.min(.035,P.vy*dt/4)-.008,P.z)){
     P.vy=Math.max(-.82,Math.min(2.3,P.vy));P.fallPeak=null;
@@ -11830,7 +12082,9 @@ function qcFrameRender(key,row){
  mesh(qcFrameFaceGeo,glowing?qcGlowFrameRim:qcFrameRim,0,0,.051).userData.frameSurface=2;
  if(row.item){
   const map=qcItemDropTexture(row.item);
-  g.userData.itemSprite=mesh(qcFrameItemPlane,new THREE.MeshBasicMaterial({map,alphaTest:.16,side:THREE.DoubleSide}),0,0,.056);
+  const surface=new THREE.MeshBasicMaterial({map,alphaTest:.16,side:THREE.DoubleSide});
+  if(qcIsGlintItem(row.item,row.wear?.[0]))qcInstallGearGlint(surface,qcGearAlwaysGlow,qcGearUnitLight);
+  g.userData.itemSprite=mesh(qcFrameItemPlane,surface,0,0,.056);
  }
  const normal=new THREE.Vector3();normal.setComponent(axis,side);
  g.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),normal);g.position.set(...center);
@@ -12663,6 +12917,7 @@ function qcPaintItem(c,id){
 }
 function drawIcon(el,id,showCount=gameMode==='survival',wear,stackCount){
  el.innerHTML='';
+ el.classList.toggle('qc-enchanted',validItem(id)&&qcIsGlintItem(id,wear));
  if(!validItem(id))return;
  el.append(qcCauldronDyeIcon(id,wear));
  if(id===QC_WRITTEN_BOOK)el.title=qcBookMeta(wear,id)?.book.title||'';
@@ -13771,10 +14026,13 @@ function qcNextInventorySlot(){
  }
  return -1;
 }
-function qcRememberInventoryItem(id,index=null){
+function qcRememberInventoryItem(id,index=null,preferActiveEmpty=false){
  qcSyncHotStacks();
  if(index===null){index=qcUnusedStack(id,true);if(index<0)index=qcHeldStack(id)}
  qcInvSelection=id;qcInvSelectionStack=index;
+ // A creative catalogue pick goes into the empty hand first. If the same
+ // stack is already bound, move that binding rather than aliasing the stack.
+ if(preferActiveEmpty&&!hotbar[activeSlot]&&qcSetHotStack(activeSlot,id,index))return;
  if(qcBindingSlot(id,index)>=0)return;
  const slot=qcNextInventorySlot();
  if(slot>=0)qcSetHotStack(slot,id,index);
@@ -13788,14 +14046,14 @@ function qcRefreshInventorySelection(){
  qcTrashText();
  const names=tr().items;
  const label=qc13Text('Hotbar','Панель быстрого доступа','Панель швидкого доступу','Barra rápida');
- row.setAttribute('aria-label',label);row.style.setProperty('--qc-inv-slots',hotbar.length);row.replaceChildren();
+ row.setAttribute('aria-label',label);row.style.setProperty('--qc-inv-slots',hotbar.length);if(row.contains(qcGearTipOwner))qcHideGearTooltip();row.replaceChildren();
  for(const [i,id] of hotbar.entries()){
   const b=document.createElement('button');b.type='button';const index=qcHotStackRefs[i]?.[1]??0;
   drawIcon(b,id,true,qcInvWear[id]?.[qcStackOffset(id,index)]??qcGearMax(id),qcStackList(id)[index]);
   b.classList.toggle('on',i===activeSlot);b.classList.toggle('qc-target',!!active&&(id!==active||index!==qcInvSelectionStack));
   b.setAttribute('aria-label',label+' '+(i+1)+(id?' · '+(names[id]||id):''));
   const number=document.createElement('small');number.className='qc-inv-number';number.textContent=i+1;b.append(number);
-  b.dataset.qcHotTarget=i;b.onclick=()=>qcUseInventorySlot(i);qcBindInvSource(b,id,'hotbar',i);row.append(b);
+  b.dataset.qcHotTarget=i;qcBindGearTooltip(b,id,qcInvWear[id]?.[qcStackOffset(id,index)]);b.onclick=()=>qcUseInventorySlot(i);qcBindInvSource(b,id,'hotbar',i);row.append(b);
  }
  const selectedName=names[active]||String(active);
  hint.textContent=!active?qc13Text('Drag items between slots, or tap a slot to select it.','Перетаскивай предметы между ячейками или нажми на ячейку, чтобы выбрать её.','Перетягуй предмети між комірками або натисни на комірку, щоб вибрати її.','Arrastra objetos entre ranuras o toca una ranura para seleccionarla.'):
@@ -13820,7 +14078,7 @@ function qcUseInventorySlot(slot){
 function qcCloseInventory(){
  if(qcCutPos){qcCutPos=null;qcCutSelected=0;atTable=false;}
  if(qcBrewPos){qcBrewPos=qcBrewLive=null;atTable=false;}
- qcClearTrashDrag();qcInvSelection=0;$('inv').classList.add('hide');document.activeElement?.blur?.();playing=true;lock();
+ qcHideGearTooltip();qcClearTrashDrag();qcInvSelection=0;$('inv').classList.add('hide');document.activeElement?.blur?.();playing=true;lock();
 }
 const qcCraftRecipesByButton=new WeakMap();
 function qcFilterCraft(){
@@ -13843,6 +14101,7 @@ $('craft-search').addEventListener('keydown',e=>{
  if(e.currentTarget.value){e.currentTarget.value='';qcFilterCraft()}else qcCloseInventory();
 });
 function openInv(craftTab,table,pos){
+ qcHideGearTooltip();
  if(table!==undefined){qcInvSelection=0;atTable=!!table;atFurnace=table==='furnace';furnacePos=atFurnace?pos:null;qcBrewPos=table==='brewer'?pos:null;qcCutPos=table==='stonecutter'?pos:null;qcCutSelected=0;ownedOnly=false;$('inv-search').value='';$('craft-search').value=''}
  if(!$('chat-box').classList.contains('hide'))toggleChat(false,false);
  resetControls();
@@ -13894,6 +14153,7 @@ function openInv(craftTab,table,pos){
   const b=document.createElement('button');b.type='button';b.dataset.qcInvItem=id;if(index!==null)b.dataset.qcStack=index;if(spectate)b.setAttribute('aria-disabled','true');else{b.setAttribute('aria-pressed',String(qcInvSelection===id));b.classList.toggle('qc-picked',qcInvSelection===id)}drawIcon(b,id,surv||ownedOnly,index===null?undefined:qcInvWear[id]?.[qcStackOffset(id,index)]??qcGearMax(id),index===null?undefined:qcStackList(id)[index]);b.title=(title||String(id))+(b.title?' • '+b.title:'');
   b.setAttribute('aria-label',b.title);
   if(query){b.classList.add('inv-search-result');const name=document.createElement('small');name.textContent=b.title;b.append(name)}
+  qcBindGearTooltip(b,id,index===null?undefined:qcInvWear[id]?.[qcStackOffset(id,index)]);
   bindTapHold(b,fn,gameMode==='creative'&&!ownedOnly);qcBindInvSource(b,id,'item',-1,index);g.append(b);return b;
  };
  if(!craftTab){
@@ -13909,8 +14169,9 @@ function openInv(craftTab,table,pos){
    item(g,id,names[id],stack=>{
     if(spectate)return;
     if(QC_GEAR_ARMOR.has(id)&&(surv||gameMode==='creative'&&ownedOnly)){qcInvSelection=0;if(qcArmorEquip(id,true,index??0)){save();sfx('craft')}openInv(false);return}
-    if(gameMode==='creative'&&!ownedOnly)P.inv[id]=Math.min(100000,have(id)+(stack?qcStackLimit(id):1));
-    qcRememberInventoryItem(id,index);dirty=true;renderBar();qcRefreshInventorySelection();save();haptic();
+    const cataloguePick=gameMode==='creative'&&!ownedOnly;
+    if(cataloguePick)P.inv[id]=Math.min(100000,have(id)+(stack?qcStackLimit(id):1));
+    qcRememberInventoryItem(id,index,cataloguePick);dirty=true;renderBar();qcRefreshInventorySelection();save();haptic();
    },index).classList.toggle('on',hotbar[activeSlot]===id&&(index===null||qcHotStackRefs[activeSlot]?.[1]===index));
   }});
   if(query&&!shown){const d=document.createElement('p');d.className='inv-search-empty';d.textContent={en:'No matching items',es:'No hay resultados',ru:'Ничего не найдено',uk:'Нічого не знайдено'}[cfg.lang];g.append(d)}
@@ -14268,7 +14529,7 @@ function qcBowRelease(source){
  const raw=Math.min(1,time/QC_BOW_DRAW),power=raw*(.58+.42*raw);
  const m=qcArrowModel(),v=qcEyeDirection().multiplyScalar(8+19*power);
  m.position.copy(qcEyeOrigin());qcOrientArrow(m,v);scene.add(m);
- shots.push({kind:'arrow',m,v,t:3.5,dmg:Math.max(1,Math.round(5*power))+qcEnchantLevel(92,'power'),fire:!!qcEnchantLevel(92,'flame')});
+ shots.push({kind:'arrow',m,v,t:3.5,dmg:qcBowDamage(qcInvWear[92]?.[qcHeldStack(92)],power),fire:!!qcEnchantLevel(92,'flame')});
  if(gameMode==='survival'){
   if(!qcEnchantLevel(92,'infinity'))qcTakeInvStack(93,qcHeldStack(93),1);
   qcWearItem(92);save();
@@ -14362,7 +14623,7 @@ function updateMining(dt){
  }
  if(gameMode==='creative'){
   creativeMineT+=dt;
-  if(creativeMineT>=.16){creativeMineT=0;if(h&&get(...h.c)!==QC_DRAGON_EGG)act(false,true)}
+  if(creativeMineT>=.16){creativeMineT=0;if(h)act(false,true)}
   return;
  }
  if(gameMode!=='survival')return;
@@ -14608,7 +14869,7 @@ function qcTeleportBody(x,y,z,requireGround=true){
  if(!inside(Math.floor(x),Math.floor(y+STAND_HEIGHT),Math.floor(z))||
     collides(x,y,z,STAND_HEIGHT)||requireGround&&!collides(x,y-.10,z,STAND_HEIGHT)||
     [get(x|0,Math.floor(y),z|0),get(x|0,Math.floor(y-.10),z|0)].some(v=>isLava(v)||qcIsFire(v)))return false;
- P.x=x;P.y=y;P.z=z;P.vx=P.vy=P.vz=0;P.ground=false;
+ P.x=x;P.y=y;P.z=z;P.vx=P.vy=P.vz=0;P.ground=false;qcClearPlayerImpact();
  P.fallPeak=null;dirty=true;
  spawnParticles(x-.5,y,z-.5,'#ac67e0',10);
  return true;
@@ -14666,7 +14927,7 @@ function act(put,done){
  if(qcChatOpen()||gameMode==='spectator')return;
  if(!done&&!put&&qcCrystalMelee()){mining=false;handSwing=.24;return}
  if(!done&&!put&&qcTryReflectFireball()){mining=false;handSwing=.24;return}
- if(!done&&qcDragonEggInteract())return;
+ if(!done&&(put||gameMode!=='creative')&&qcDragonEggInteract())return;
  handSwing=.24;
  if(typeof qcDarkVibration==='function')qcDarkVibration(playerHeight()>1.71?(put?1.28:1.52):(put?.23:.38));
  let id=hotbar[activeSlot];if(gameMode==='survival'&&!(P.inv[id]>0))id=0;
@@ -14733,7 +14994,8 @@ function act(put,done){
   if(m){
    // A click that hit an entity cannot become a held mining action after the mob moves or dies.
    mining=false;creativeMineT=mineT=0;mineKey='';$('cross').textContent='+';
-   m.hp-=qcToolDamage(id)+qcEnchantLevel(id,'sharp')+(P.qcStrength>0?3:0);if(QC_TOOL_BY_ID.has(id))qcWearItem(id,2-(qcToolType(id,'sword')?1:0));if(qcEnchantLevel(id,'flame'))qcEnchantBurn(m);qcKnockMob(m);qcMarkMobHurt(m,.35);sfx('hit');if(qcCanPlayMobVoice(m))sfx('mob',m);haptic();
+   const wear=qcInvWear[id]?.[qcHeldStack(id)];
+   m.hp-=qcMeleeDamage(id,wear)+(P.qcStrength>0?3:0);if(QC_TOOL_BY_ID.has(id))qcWearItem(id,qcToolType(id,'sword')?1:2);if(qcEnchantments(wear).flame)qcEnchantBurn(m);qcKnockMob(m);qcMarkMobHurt(m,.35);sfx('hit');if(qcCanPlayMobVoice(m))sfx('mob',m);haptic();
    if(m.qcType)qcMobProvoke(m,17);
    else if(!m.hostile){m.yaw=Math.atan2(m.x-P.x,m.z-P.z);m.walk=true;m.timer=2.5}
    if(m.hp<=0)m.dead=.45;
@@ -15093,7 +15355,7 @@ async function qcTeleportCommand(args){
  if(collides(x,y,z,playerHeight())){
   say('That destination is blocked.','В этой точке нет места для игрока.','У цій точці немає місця для гравця.','El destino está bloqueado.');return;
  }
- Object.assign(P,{x,y,z,vx:0,vy:0,vz:0,ground:false,fallPeak:null,lavaBurn:0});
+ Object.assign(P,{x,y,z,vx:0,vy:0,vz:0,ground:false,fallPeak:null,lavaBurn:0});qcClearPlayerImpact();
  qcPortalDelay=1.6;qcPortalMustLeave=true;dirty=true;save();
  const to=xyz.map(v=>String(Math.round(v*1e6)/1e6)).join(' ');
  say('Teleported to '+to,'Телепорт: '+to,'Телепорт: '+to,'Teletransporte a '+to);
@@ -15350,7 +15612,7 @@ function qcSetMode13(m,announce=false){
  if(!qc13Modes.includes(m))return false;
  if(qcHardcore){if(announce)addChat(qc13Text('Hardcore is survival only.','Хардкор доступен только в выживании.','Хардкор доступний лише у виживанні.','El modo extremo es solo de supervivencia.'));return false}
  const leavingSpectator=gameMode==='spectator'&&m!=='spectator';
- gameMode=m;P.fallPeak=null;P.fly=m==='spectator';P.vy=0;
+ gameMode=m;P.fallPeak=null;P.fly=m==='spectator';P.vy=0;qcClearPlayerImpact();
  const near=leavingSpectator?qcSpectatorExitPoint(P.x,P.y,P.z):null;
  if(leavingSpectator){P.vx=P.vz=0;P.ground=false;bodyHeight=STAND_HEIGHT}
  if(near){[P.x,P.y,P.z]=near}
@@ -16365,7 +16627,7 @@ function qcRenderArmorRack(show){
   const b=document.createElement('button');b.type='button';b.className='qc-armor-slot';b.dataset.slot=slot;
   const equipActive=QC_GEAR_ARMOR.get(active)?.slot===slot&&P.inv[active]>0;
   if(id){
-   b.title=tr().items[id]||name;b.append(qcCauldronDyeIcon(id,qcArmorWear[id]));qcDurabilityIndicator(b,id,qcArmorWear[id]);
+   b.title=tr().items[id]||name;b.append(qcCauldronDyeIcon(id,qcArmorWear[id]));qcDurabilityIndicator(b,id,qcArmorWear[id]);qcBindGearTooltip(b,id,qcArmorWear[id]);
   }else{
    b.title=name+' · '+(equipActive?tr().items[active]:empty);b.textContent=['⛑','🛡','👖','🥾'][slot];
    if(!equipActive)b.setAttribute('aria-disabled','true');
@@ -16518,6 +16780,11 @@ function qc14RenderWornArmor(){
   const id=slots[slot],a=qc14WornArmor[slot],show=id!==0&&id!==QC_CARVED_PUMPKIN;
   for(const part of a.parts)part.visible=show;
   if(!show)continue;
+  if(!a.glint){
+   a.glint={value:0};
+   for(const mat of [...a.plates,a.trim])qcInstallGearGlint(mat,a.glint,qcGearUnitLight);
+  }
+  a.glint.value=+qcIsGlintItem(id,qcArmorWear[id]);
   const [base,trim]=qc14ArmorPalette(id),key=id+':'+base+':'+trim+':'+light;
   if(a.last===key)continue;a.last=key;
   qc14ArmorSurface.set(base);qc14ArmorAccent.set(trim).multiplyScalar(light*.90);
@@ -16739,6 +17006,13 @@ heldPivot.position.set(.00,.19,-.055);
 const handCard=new THREE.PlaneGeometry(.31,.31),handMaterials=new Map(),qcHeldModels=new Map();
 const qcHeldAtlas=new THREE.MeshBasicMaterial({map:tex,vertexColors:true,alphaTest:.32});
 let handItem=null,handId=-1,handSwing=0,eyeOffset=1.6;
+const qcHeldLight={value:1},qcHeldGlint={value:0};
+function qcUpdateHeldLighting(dt){
+ const y=P.y+eyeOffset-.25;
+ const value=qcDimName==='end'?getLight(Math.floor(P.x),Math.floor(y),Math.floor(P.z),.80,.34):qcEntityLight(P.x,y,P.z);
+ const target=Math.max(.075,Math.min(1,value));
+ qcHeldLight.value+= (target-qcHeldLight.value)*(reducedMotion.matches?1:1-Math.exp(-18*Math.max(0,dt)));
+}
 function materialForHand(key,draw){
  if(!handMaterials.has(key)){
   const im=document.createElement('canvas');im.width=im.height=32;draw(im.getContext('2d'));
@@ -16844,23 +17118,26 @@ function qcMakeHeld(id,dye=0){
 }
 function syncHeld(){
  let id=hotbar[activeSlot]||0;if(gameMode==='survival'&&!(P.inv[id]>0))id=0;
- const dye=qcArmorDye(id,qcInvWear[id]?.[qcHeldStack(id)]),key=dye?id+':'+dye:id;
+ const wear=qcInvWear[id]?.[qcStackOffset(id,qcHeldStack(id))];
+ qcHeldGlint.value=+qcIsGlintItem(id,wear);
+ const dye=qcArmorDye(id,wear),key=dye?id+':'+dye:id;
  if(key===handId)return;handId=key;
  if(handItem)heldPivot.remove(handItem);handItem=null;
  if(!validItem(id))return;
  if(!qcHeldModels.has(key))qcHeldModels.set(key,qcMakeHeld(id,dye));
- handItem=qcHeldModels.get(key);heldPivot.add(handItem);
+ handItem=qcHeldModels.get(key);
+ handItem.traverse(o=>{if(o.material)for(const mat of [].concat(o.material))qcInstallGearGlint(mat,qcHeldGlint,qcHeldLight)});
+ heldPivot.add(handItem);
 }
 function renderHand(t,dt){
  if(qcViewMode!==0||!playing||gameMode==='spectator'||!$('chat-box').classList.contains('hide'))return;
- syncHeld();
+ syncHeld();if(handItem)qcUpdateHeldLighting(dt);
  const bow=handItem?.userData.bow,draw=qcBowDraw?qcBowUpdate():0;
  if(bow){
   const pos=bow.line.attributes.position;
   pos.setX(1,-.078-draw*.076);pos.needsUpdate=true;bow.arrow.visible=!!qcBowDraw;
   bow.arrow.position.x=.009-draw*.076;
  }
- const preview=handItem?.userData.qcBoatPreview;if(preview){preview.x=P.x;preview.y=P.y+eyeOffset;preview.z=P.z;qcShadeBoat(preview)}
  const activeMotion=!reducedMotion.matches;const stride=activeMotion&&P.ground?Math.min(1,Math.hypot(P.vx,P.vz)/4):0;
  handSwing=Math.max(0,handSwing-dt);
  const swing=activeMotion?Math.sin((1-handSwing/.24)*Math.PI):0;
@@ -17038,6 +17315,7 @@ renderer.setAnimationLoop(t=>{
   if(playing){if(qcStepDimension(dt))return;physics(dt);if(playing)updateMobs(dt);updateDrops(dt);qcStepFishing(dt);stepWater(dt);qcStepLavaDrips(dt);stepIceHeat(dt);stepLava(dt);stepFall(dt);updateFalling(dt);decayLeaves(dt*gamerules.randomTickSpeed);qcStepGroundFire(dt);qcStepChorusSupport();qcStepNaturalGrowth(dt);updateFuses(dt);updateShots(dt);updateMining(dt);qcRepeatPlacement(dt);updateSurvival(dt);updateEnvironment(dt)}
  if(gameMode==='creative')qcFrozenHud();
  if(inMenu)updateEnvironment(reducedMotion.matches?0:dt,true);
+ qcTickStoneSaw(t);qcGearGlowTick(t);
  for(const m of mobs)qcRenderMobTint(m);
  for(const b of qcBoats)qcShadeBoat(b);
  for(const d of drops)if(QC_BOAT_TYPES.has(d.id))d.m.material.color.setScalar(qcEntityLight(d.x,d.y,d.z));
