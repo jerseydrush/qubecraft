@@ -115,3 +115,7 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 - **Deepslate building:** Polish cobbled deepslate, then craft slabs, stairs and connecting walls from cobbled or polished deepslate.
 - **Melon textures:** The block and its stairs, slabs and walls share a fresh pink cut face with seeds and a striped rind. The slice icon now matches.
 - **Glistering melon:** Craft a non-edible glistering melon slice from one melon slice and eight gold nuggets.
+- **Small fixes:** Gear shows a durability bar only after taking wear. Wild pumpkins in snowy biomes generate with a snow cap. Leaving Spectator underground keeps the player in place when clear, or looks for safe space nearby instead of automatically moving to the surface.
+- **Dripstone and lava:** Dripstone and polished dripstone have slabs, stairs and connecting walls. Pointed dripstone forms on dripstone bases. A hanging stalactite below a full block with a lava source above it slowly fills a cauldron through a clear gap. Spreading lava cannot form new sources.
+- **Plants:** Sunflowers have modeled stems, leaves and flower heads and still face sunrise. Bamboo grows on podzol; sugar cane can grow on podzol next to water.
+- **Sandstone:** Four sand blocks craft sandstone, which can be smelted into smooth sandstone. Both have stairs, slabs and connecting walls, and these blocks do not fall.
