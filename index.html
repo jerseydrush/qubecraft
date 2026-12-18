@@ -7871,6 +7871,7 @@ function warmIcicles(elapsed){
 }
 const iceHeat=new Map();let iceHeatTick=0;
 function stepIceHeat(dt){
+ if(!gamerules.randomTickSpeed)return;
  if(!torchSet.size){iceHeat.clear();icicleHeat.clear();iceHeatTick=0;return}
  iceHeatTick+=dt;if(iceHeatTick<.30)return;
  const elapsed=iceHeatTick;iceHeatTick=0;
@@ -8061,6 +8062,7 @@ function qcSpreadGroundFire(x,y,z){
  }
 }
 function qcStepGroundFire(dt){
+ if(!gamerules.randomTickSpeed)return;
  if(!dt||!qcGroundFires.size||gamerules.doFireTick===false)return;
  qcGroundFireTime+=dt;qcGroundFireCadence+=dt;
  if(qcGroundFireCadence<.65)return;qcGroundFireCadence%=.65;
@@ -8316,6 +8318,7 @@ function queueLeaves(x,y,z){
  }
 }
 function decayLeaves(dt){
+ if(!dt)return;
  for(let i=leafQueue.length-1;i>=0;i--){
   const q=leafQueue[i];q.t-=dt;if(q.t>0)continue;leafQueue.splice(i,1);
   const {x,y,z}=q,leaf=get(x,y,z);if(!isLeaf(leaf))continue;
@@ -11284,6 +11287,7 @@ function qcZombieTrampleTurtleEggs(m,dt){
  m.qcEggTrample=.72;setBlock(...p,n===1?0:QC_TURTLE_EGG_FORMS[n-2]);spawnParticles(...p,'#dad6ac',5);
 }
 function qcStepTurtleEggs(dt){
+ if(!gamerules.randomTickSpeed)return;
  if(!qcTurtleEggs.size)return;
  qcTurtleEggClock+=dt;if(qcTurtleEggClock<1)return;
  const elapsed=qcTurtleEggClock;qcTurtleEggClock=0;
@@ -13478,6 +13482,7 @@ function qcThawWalkIce(x,y,z){
  return true;
 }
 function qcStepFrostWalk(dt){
+ if(!gamerules.randomTickSpeed)return;
  if(!qcFrostWalkIce.size||qcDimName==='overworld'&&isNight)return;
  qcFrostWalkMeltClock+=dt;if(qcFrostWalkMeltClock<.45)return;
  const elapsed=qcFrostWalkMeltClock;qcFrostWalkMeltClock=0;
@@ -14471,6 +14476,7 @@ function qcLavaDripVisual(x,y,z,tip){
  particles.push({m,vy:-1,life:2,qcLavaDrip:true,basin:y+.7});
 }
 function qcStepLavaDrips(dt){
+ if(!gamerules.randomTickSpeed)return;
  if(!qcDripCauldrons.size)return;
  qcDripClock+=dt;if(qcDripClock<.5)return;
  const elapsed=qcDripClock;qcDripClock=0;
@@ -14771,6 +14777,7 @@ function qcCoralChanged(x,y,z,was,id){
 }
 let qcCoralClock=0;
 function qcCoralTick(dt){
+ if(!gamerules.randomTickSpeed)return;
  if(!qcCoralWatch.size)return;
  qcCoralClock+=dt;if(qcCoralClock<.3)return;const elapsed=qcCoralClock;qcCoralClock=0;
  for(const [k,t] of qcCoralWatch){
@@ -17957,7 +17964,8 @@ function accumulateSnow(x,z){
  return false;
 }
 function stepSnow(dt){
- if(!isRaining||!gamerules.randomTickSpeed){snowTick=0;return}
+ if(!gamerules.randomTickSpeed)return;
+ if(!isRaining){snowTick=0;return}
  snowTick+=dt*gamerules.randomTickSpeed;if(snowTick<.9)return;snowTick=0;
  if(biomeWeights(P.x,P.z)[3]<.08&&!(getBiome(P.x,P.z)==='Mountains'&&P.y>=35))return;
  for(let i=0;i<4;i++){
@@ -17979,7 +17987,8 @@ function qcFreezeSurfaceWater(x,z){
  return false;
 }
 function qcStepSurfaceFreeze(dt){
- if(qcDimName!=='overworld'||!gamerules.randomTickSpeed){qcFreezeSurfaceTick=0;return}
+ if(qcDimName!=='overworld'){qcFreezeSurfaceTick=0;return}
+ if(!gamerules.randomTickSpeed)return;
  qcFreezeSurfaceTick+=dt*gamerules.randomTickSpeed;
  if(qcFreezeSurfaceTick<1.1)return;
  qcFreezeSurfaceTick=0;
@@ -20755,7 +20764,7 @@ function qcStepNaturalGrowth(dt){
  if(qcGrowthWorld!==data){
   qcGrowthWorld=data;qcGrowthGrace=QC_GROWTH_ENTRY_GRACE;growT=0;
  }
- if(!dt||document.hidden)return;
+ if(!dt||document.hidden||!gamerules.randomTickSpeed)return;
  if(qcGrowthGrace>0){qcGrowthGrace=Math.max(0,qcGrowthGrace-dt);return}
  dt*=gamerules.randomTickSpeed;
  if(!dt)return;

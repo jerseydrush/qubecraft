@@ -91,6 +91,7 @@ Download the example from Settings → Resource pack. Old texture-only packs sti
 
 ### 1.4.3
 
+- `/gamerule randomTickSpeed 0` pauses natural block changes such as melting, plant growth, leaf decay, copper oxidation, fire spread and coral drying. Fluid flow and player actions still work.
 - Doors and trapdoors share one Creative category. Doors have distinct two-block artwork, and neither doors nor trapdoors cast shadows.
 - The web game moved to [Cloudflare Pages](https://qubecraft.pages.dev/).
 - Four clay blocks craft one brick block. Use a pickaxe on brick blocks, stairs, slabs and walls.
