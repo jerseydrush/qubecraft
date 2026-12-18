@@ -91,6 +91,9 @@ Download the example from Settings → Resource pack. Old texture-only packs sti
 
 ### 1.4.3
 
+- Unwaxed copper takes three to five in-game days per oxidation stage. Progress persists between play sessions.
+- Powder snow blocks close-up clipping and shows its texture while the camera is inside instead of a black screen.
+- The /effect help now shows optional arguments. Without a level and duration, timed effects default to level I for 30 seconds.
 - Tamed Blabs can sit and stay: crouch and use to toggle, or use with an empty hand to pet. Sitting persists across saves. Wild Blabs avoid entering portals on their own and do not follow players between dimensions.
 - All four torches can be wall-mounted. Torch textures are aligned on walls and floors, and torches share a Creative category except Copper Torch, which remains under Copper. Light-source icons glow, and nearby lamps emit small sparks.
 - Redstone torches emit a faint light without melting ice or icicles. Creative light levels 0–11 do not thaw temporary Frost Walker ice.
