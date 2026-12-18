@@ -2087,11 +2087,13 @@ function qcActiveEffects(t){
 }
 function qcPotionInfo(id){
  const splash=QC_SPLASH_POTIONS.get(id),v=splash?.[0]??id,strong=QC_STRONG_POTIONS.get(v),base=strong?.[0]??v;
- const def=QC_BASIC_POTION_EFFECTS.get(base);return def?{key:def[0],time:strong?.[3]??def[1],level:strong?2:1,base}:null;
+ const def=QC_BASIC_POTION_EFFECTS.get(base);if(!def)return null;
+ const baseTime=strong?.[3]??def[1],time=baseTime>0?Math.round(baseTime*(splash?1.10:1.25)):0;
+ return {key:def[0],time,level:strong?2:1,base,splash:!!splash};
 }
 function qcPotionDisplay(id){
  const f=qcPotionInfo(id);
- return f?{label:qcEffectName(f.key),level:f.level,time:f.time,color:QC_EFFECTS[f.key].color}:null;
+ return f?{label:qcEffectName(f.key),level:f.level,time:f.time,splash:f.splash,color:QC_EFFECTS[f.key].color}:null;
 }
 function qcRegenEvery(t){return 1/Math.max(1,qcEffectLevel(t,'regeneration'))}
 function qcPoisonEvery(t){return 1.6/Math.max(1,qcEffectLevel(t,'poison'))}
@@ -2255,14 +2257,14 @@ function qcSplashClear(origin,target){
  return true;
 }
 function qcSplashImpact(p,id,direct=null){
- const [base,tint]=QC_SPLASH_POTIONS.get(id);
+ const [,tint]=QC_SPLASH_POTIONS.get(id);
  for(let i=0;i<7;i++){
   const angle=i*Math.PI*2/7,x=Math.cos(angle)*.8,z=Math.sin(angle)*.8;
   spawnParticles(p.x-.5+x,p.y-.35,p.z-.5+z,tint,4);
  }
  const apply=(target,y)=>{
   const aim=new THREE.Vector3(target.x,y,target.z),d=p.distanceTo(aim);
-  if((target===direct||d<3.15&&qcSplashClear(p,aim)))qcApplyPotion(base,target,target===direct?1:Math.max(.22,1-d/3.55));
+  if((target===direct||d<3.15&&qcSplashClear(p,aim)))qcApplyPotion(id,target,target===direct?1:Math.max(.22,1-d/3.55));
  };
  apply(P,P.y+Math.min(.75,playerHeight()*.5));
  for(const m of mobs)if(!m.dead&&m.hp>0)apply(m,m.y+(QC_TYPES[m.qcType]?.h??(m.hostile?1.55:.85))*.46);
@@ -12128,7 +12130,11 @@ function qcEffectClock(time){
  const n=Math.ceil(time);return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
 }
 function qcEffectPotionInfo(id){return typeof qcPotionDisplay==='function'?qcPotionDisplay(id):null}
-function qcEffectPotionLine(p){return p.label+' '+qcEffectUiRoman(p.level)+' · '+qcEffectClock(p.time)}
+function qcEffectPotionLine(p){
+ const time=p.time<=0?qcBrewLang('Instant','Мгновенно','Миттєво','Instantáneo'):
+  (p.splash?qcBrewLang('Up to ','До ','До ','Hasta '):'')+qcEffectClock(p.time);
+ return p.label+' '+qcEffectUiRoman(p.level)+' · '+time;
+}
 function qcEffectUiRender(now,visible){
  if(now&&now<qcEffectUiNext)return;if(now)qcEffectUiNext=now+150;
  let effects=visible&&P.hp>0&&typeof qcActiveEffects==='function'?qcActiveEffects(P):[];
@@ -16656,7 +16662,7 @@ function openInv(craftTab,table,pos){
   const b=document.createElement('button');b.type='button';b.dataset.qcInvItem=id;if(index!==null)b.dataset.qcStack=index;if(spectate)b.setAttribute('aria-disabled','true');else{b.setAttribute('aria-pressed',String(qcInvSelection===id));b.classList.toggle('qc-picked',qcInvSelection===id)}drawIcon(b,id,surv||ownedOnly,index===null?undefined:qcInvWear[id]?.[qcStackOffset(id,index)]??qcGearMax(id),index===null?undefined:qcStackList(id)[index]);b.title=(title||String(id))+(b.title?' • '+b.title:'');
   b.setAttribute('aria-label',b.title);
   if(query){b.classList.add('inv-search-result');const name=document.createElement('small');name.textContent=b.title;b.append(name)}
-  const potion=qcEffectPotionInfo(id);if(potion){const badge=document.createElement('small');badge.className='qc-potion-duration';badge.textContent=qcEffectUiRoman(potion.level)+' '+qcEffectClock(potion.time);b.append(badge)}
+  const potion=qcEffectPotionInfo(id);if(potion){const badge=document.createElement('small');badge.className='qc-potion-duration';badge.textContent=qcEffectUiRoman(potion.level)+(potion.time>0?' '+(potion.splash?'≤':'')+qcEffectClock(potion.time):'');b.append(badge)}
   qcBindGearTooltip(b,id,index===null?undefined:qcInvWear[id]?.[qcStackOffset(id,index)]);
   bindTapHold(b,fn,gameMode==='creative'&&!ownedOnly);qcBindInvSource(b,id,'item',-1,index);g.append(b);return b;
  };
