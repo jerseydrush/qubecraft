@@ -4557,15 +4557,22 @@ function qcPanelRegister(base,name,tile,metal=-1,door=false){
   if(metal<0)QC_AXE_BLOCKS.add(id);
  }
 }
+const qcDoorOrHatch=id=>DOOR.has(id)||QC_PANEL_FORMS.has(id);
 function qcPanelPaintTile(tile,source,door=false){
  cx.drawImage(atlas,source*16,0,16,16,tile*16,0,16,16);
  const fill=(x,y,w,h,c)=>{cx.fillStyle=c;cx.fillRect(tile*16+x,y,w,h)};
  fill(0,0,16,1,'rgba(255,238,219,.30)');fill(0,15,16,1,'rgba(24,13,15,.35)');
  fill(0,1,1,14,'rgba(40,15,14,.38)');fill(15,1,1,14,'rgba(40,15,14,.36)');
  if(door){
-  fill(2,2,12,1,'rgba(48,27,23,.50)');fill(2,13,12,1,'rgba(48,27,23,.55)');
-  fill(2,3,1,10,'rgba(48,27,23,.50)');fill(13,3,1,10,'rgba(48,27,23,.50)');
-  fill(10,7,3,2,'#2d2425');fill(10,7,2,1,'#ffe1a3');
+   // A full-height door: long stiles, two panels and a single latch below the join.
+   const dark='rgba(31,19,22,.62)',light='rgba(255,230,198,.30)';
+   for(const [y,h] of [[2,6],[9,5]]){
+   fill(3,y,10,h,dark);fill(4,y+1,8,h-2,'rgba(255,227,200,.20)');
+   fill(4,y+1,1,h-2,light);fill(4,y+h-1,8,1,'rgba(18,10,12,.45)');
+   }
+  fill(1,1,1,14,light);fill(14,1,1,14,dark);
+  fill(0,7,2,1,'#53424a');fill(0,12,2,1,'#53424a');
+  fill(12,9,3,2,'#2d2425');fill(12,9,2,1,'#ffe1a3');
  }else{
   fill(3,2,1,12,'rgba(39,20,19,.65)');fill(12,2,1,12,'rgba(39,20,19,.65)');
   fill(5,3,6,1,'rgba(39,20,19,.48)');fill(5,12,6,1,'rgba(39,20,19,.48)');
@@ -4657,7 +4664,7 @@ function qcPanelBlockChanged(x,y,z,was,id){
  if(above?.door&&!above.upper){setBlock(x,y+1,z,0,true);if(gameMode==='survival')spawnDrop(x+.5,y+1.35,z+.5,above.base)}
 }
 function qcPanelPaintIcon(c,id){
- const form=QC_PANEL_FORMS.get(id),tile=T[id][1];c.save();c.imageSmoothingEnabled=false;
+ const form=QC_PANEL_FORMS.get(id)||{door:true,metal:-1},tile=T[id][1];c.save();c.imageSmoothingEnabled=false;
  const x=form.door?7:3,y=form.door?2:7,w=form.door?18:26,h=form.door?28:18;
  c.drawImage(atlas,tile*16,0,16,16,x,y,w,h);
  if(form.metal>=0){c.globalCompositeOperation='multiply';c.globalAlpha=.65;c.fillStyle=QC_COPPER_COLOR[form.metal%4][0];c.fillRect(x,y,w,h)}
@@ -7061,7 +7068,7 @@ function getGrassTint(x,z){
  return rgb;
 }
 let qcMeshLighting=null;
-const qcOccludesSky=id=>id&&id!==QC_BARRIER&&!PLANT.has(id)&&!SHAPED.has(id)&&!QC_GLASS.has(id)&&!isWater(id)&&!isLeaf(id)&&!qcIsTorch(id);
+const qcOccludesSky=id=>id&&id!==QC_BARRIER&&!qcDoorOrHatch(id)&&!PLANT.has(id)&&!SHAPED.has(id)&&!QC_GLASS.has(id)&&!isWater(id)&&!isLeaf(id)&&!qcIsTorch(id);
 function hasSky(x,y,z){
  if(qcMeshLighting&&x>=0&&x<N&&z>=0&&z<N){
   const key=x+N*z,sky=qcMeshLighting.sky;
@@ -7360,7 +7367,7 @@ const qcAONormals=qcMeshFaces.map(([n,,corners])=>{
 const qcAOShade=[1,.92,.83,.73];
 function qcAmbientSolid(id){
  // Ice already has its own blending pass; never classify it as an opaque AO solid.
- return id!==56&&id!==QC_BARRIER&&!soft(id)&&!SHAPED.has(id)&&!QC_GLASS.has(id)&&!isLeaf(id)&&!isWater(id);
+ return id!==56&&id!==QC_BARRIER&&!qcDoorOrHatch(id)&&!soft(id)&&!SHAPED.has(id)&&!QC_GLASS.has(id)&&!isLeaf(id)&&!isWater(id);
 }
 function qcSoftSourceCell(x,y,z){
  if(!inside(x,y,z))return 0;
@@ -7643,6 +7650,12 @@ function qcTickTableBook(t){
   const shaped=SHAPED.has(id)||isLava(id)||id===208;
   const water=qcFlowableWater(id),fluidTint=id===210?getPearlWaterTint:id===9&&qcSulfurWater(x,y,z,id)?qcSulfurRgb:null;
   const joined=qcJoinedChestId(id)?qcChestJoin(x,y,z,id):null;
+  const panel=QC_PANEL_FORMS.get(id);
+  let doorHalf=panel?.door?Number(panel.upper):-1;
+  if(DOOR.has(id)){
+   let below=y;while(below>MIN_Y&&get(x,below-1,z)===id)below--;
+   doorHalf=(y-below)&1;
+  }
   const litOre=qcDeepRedOre(id)&&qc14OreGlow.has(idx(x,y,z));
   const shapes=shaped?boxes(x,y,z,id):qcMeshUnitBoxes;
   if(id===QC_STONECUTTER)qcEmitStoneSaw(geo[6],x,y,z);
@@ -7674,7 +7687,7 @@ function qcTickTableBook(t){
      source=qcSoftSourceCorners(f,ax,ay,az).map(v=>v/ambient);
    }
    const pts=cs.map((q,j)=>{const [a,b,c]=q,px=bx[a?3:0]/16,py=water?(b?waterHeight(x,y,z):shore?waterHeight(ax,ay,az):0)/16:bx[b?4:1]/16,pz=bx[c?5:2]/16;
-    return[x+px,y+py,z+pz,qcIsTorch(id)?(.42+.16*+q[3]):shaped?(n[0]?pz:px):(rotation?.[1][j][0]??q[3]),qcIsTorch(id)?(n[1]>0?.92:n[1]<0?.05:+q[4]):shaped?(n[1]?pz:py):(rotation?.[1][j][1]??q[4])]});
+    return[x+px,y+py,z+pz,qcIsTorch(id)?(.42+.16*+q[3]):shaped?(n[0]?pz:px):(rotation?.[1][j][0]??q[3]),qcIsTorch(id)?(n[1]>0?.92:n[1]<0?.05:+q[4]):shaped?(n[1]?pz:doorHalf>=0?(doorHalf+py)*.5:py):(rotation?.[1][j][1]??q[4])]});
    const tile=bx[6]??(litOre&&!qcPackTiles.has(id===7906?334:QF_ORE)?(id===7906?QC_DEEP_LIT_REDSTONE:QC14_LIT_ORE_TILE):faceTile(id,x,y,z,rotation?.[0]??n));
    let ao=smooth?cornerLight(f,ax,ay,az):null;
    if(wetShade&&(water||(!litOre&&id!==QC_MAGMA_BLOCK&&!crystal&&!qcEndRod(id)&&qcFlowableWater(o))))ao=wetShade(pts,water?1:.61,ao);
@@ -15293,7 +15306,7 @@ function qcPaintItem(c,id){
   rows.forEach((row,y)=>[...row].forEach((k,x)=>{if(k!=='.'){c.fillStyle=colors[k];c.fillRect(6+x*2,6+y*2,2,2)}}));return;
  }
  if(qcPaintBookItems(c,id))return;
- if(QC_PANEL_FORMS.has(id)){qcPanelPaintIcon(c,id);return}
+ if(qcDoorOrHatch(id)){qcPanelPaintIcon(c,id);return}
  if(QC_SIGN_FORMS.has(id)){
   const offset=T[id][1]*16;c.imageSmoothingEnabled=false;
   c.fillStyle="#4d3c2d";c.fillRect(13,16,6,13);c.fillRect(3,3,26,16);
@@ -16760,7 +16773,8 @@ function openInv(craftTab,table,pos){
   ['Terrain & ores','Природа и руды','Природа й руди',[QC_END_SOIL,...qcRawMetals.map(row=>row[1]),QC_ROOTED_DIRT,QC_COARSE_DIRT,QC_DEEPSLATE,QC_COBBLED_DEEPSLATE,...qcDeepOreById.keys(),QC_POWDER_SNOW,QC14_NETHERITE_BLOCK,1,2,3,23,5,64,55,56,83,106,11,24,25,26,88,QC_EMERALD_ORE,QC_IRON_BLOCK,QC_DIAMOND_BLOCK,QC_EMERALD_BLOCK,9,87,52,...QC_CAVE_BLOCKS,229,235,...QC_DUNGEON_BRICKS,466,QC_REDSTONE_ORE,QC_REDSTONE_BLOCK,QC_MAGMA_BLOCK,QC_LAPIS_ORE,QC_LAPIS_BLOCK]],
   ['Dimensions','Измерения','Виміри',[QC_PEARL_BLOCK,QC_SOUL_SOIL,...QC_DIM_BLOCKS.map(b=>b[0]).filter(id=>id===236||!QC_PORTAL_BLOCKS.has(id)&&id!==234),...QC_DIM_ITEMS.map(i=>i[0]),239]],
   ['Stonework','Каменные блоки','Кам’яні блоки',[...qcStoneCatalog,...qcFarmBuilds,...qcFoodBuildCatalog,QC_CHEESE_BLOCK,qc141CheeseForms.lower,qc141CheeseForms.stairs,qc141CheeseForms.wall,...QC_FARM14_BLOCKS.slice(2).map(a=>a[0])]],
-  ['Building','Строительство','Будівництво',[QC_END_LOG,QC_END_PLANKS,QC_END_SLAB,QC_END_STAIRS,QC_END_FENCE,QC_END_GATE,QC_END_DOOR,...qcExtraFenceCatalog,...qcWood14All,QC_BAMBOO_BLOCK,QC_BAMBOO_PLANKS,QC_BAMBOO_SLAB,QC_BAMBOO_STAIRS,QC_BAMBOO_FENCE,QC_BAMBOO_GATE,QC_COMPOSTER,...QC_COMPOST_MORE_SLABS.map(a=>a[0]),...QC_HATCH_ITEMS,...QC_COPPER_PANEL_ITEMS,...QC_SIGN_IDS,8,19,21,100,4,20,22,101,58,59,60,113,53,54,111,112,6,27,28,29,30,35,48,49,QC_WET_SPONGE,...SLABS.filter(([lower])=>lower<700).map(([lower])=>lower),36,78,99]],
+  ['Doors & trapdoors','Двери и люки','Двері й люки',[...DOOR_CLOSED,QC_END_DOOR,...QC_COPPER_PANEL_ITEMS.filter(id=>QC_PANEL_FORMS.get(id).door),...QC_HATCH_ITEMS,...QC_COPPER_PANEL_ITEMS.filter(id=>!QC_PANEL_FORMS.get(id).door)]],
+  ['Building','Строительство','Будівництво',[QC_END_LOG,QC_END_PLANKS,QC_END_SLAB,QC_END_STAIRS,QC_END_FENCE,QC_END_GATE,...qcExtraFenceCatalog,...qcWood14All,QC_BAMBOO_BLOCK,QC_BAMBOO_PLANKS,QC_BAMBOO_SLAB,QC_BAMBOO_STAIRS,QC_BAMBOO_FENCE,QC_BAMBOO_GATE,QC_COMPOSTER,...QC_COMPOST_MORE_SLABS.map(a=>a[0]),...QC_SIGN_IDS,8,19,21,100,4,20,22,101,53,54,111,112,6,27,28,29,30,35,48,49,QC_WET_SPONGE,...SLABS.filter(([lower])=>lower<700).map(([lower])=>lower),36,78,99]],
   ['Beds','Кровати','Ліжка',[...QC_BEDS.keys()]],
   ['Springy & sticky','Пружинящие и липкие','Пружні та липкі',[QC_SLIME_BLOCK,QC_HONEY_BLOCK]],
   ['Carpets','Ковры','Килими',[212,...QC_WOOL_CARPETS]],
@@ -16790,7 +16804,7 @@ function openInv(craftTab,table,pos){
    const [id,index]=records[row];
    shown++;
    const group=groups.find(o=>o[3].includes(id));
-   if(!surv&&group!==previousGroup&&group){const h=document.createElement('h4');h.className='inv-heading';h.textContent=cfg.lang==='es'?({'Weapons':'Armas','Tools':'Herramientas','Armor':'Armadura','Buckets':'Cubos','Food':'Comida','Terrain & ores':'Terreno y minerales','Glass & panes':'Cristales y paneles','Stonework':'Cantería','Concrete':'Hormigón','Building':'Construcción','Spawn eggs':'Huevos generadores','Creative tools':'Herramientas creativas','Plants':'Plantas','Wool & dyes':'Lana y tintes','Materials':'Materiales','Dimensions':'Dimensiones','Music':'Música','Music & lighting':'Música e iluminación','Fishing':'Pesca','Beds':'Camas','Springy & sticky':'Elásticos y pegajosos','Carpets':'Alfombras'}[group[0]]||group[0]):group[{en:0,ru:1,uk:2}[cfg.lang]];g.append(h);previousGroup=group}
+   if(!surv&&group!==previousGroup&&group){const h=document.createElement('h4');h.className='inv-heading';h.textContent=cfg.lang==='es'?({'Weapons':'Armas','Tools':'Herramientas','Armor':'Armadura','Buckets':'Cubos','Food':'Comida','Terrain & ores':'Terreno y minerales','Glass & panes':'Cristales y paneles','Stonework':'Cantería','Concrete':'Hormigón','Building':'Construcción','Doors & trapdoors':'Puertas y trampillas','Spawn eggs':'Huevos generadores','Creative tools':'Herramientas creativas','Plants':'Plantas','Wool & dyes':'Lana y tintes','Materials':'Materiales','Dimensions':'Dimensiones','Music':'Música','Music & lighting':'Música e iluminación','Fishing':'Pesca','Beds':'Camas','Springy & sticky':'Elásticos y pegajosos','Carpets':'Alfombras'}[group[0]]||group[0]):group[{en:0,ru:1,uk:2}[cfg.lang]];g.append(h);previousGroup=group}
    item(g,id,names[id],stack=>{
     if(spectate)return;
     if(QC_GEAR_ARMOR.has(id)&&(surv||gameMode==='creative'&&ownedOnly)){qcInvSelection=0;if(qcArmorEquip(id,true,index??0)){save();sfx('craft')}openInv(false);return}
@@ -20688,6 +20702,12 @@ function qcStepNaturalGrowth(dt){
  growSaplings(dt);qcStepCane(dt);qc14StepBamboo(dt);qcStepKelp(dt);updateVines(dt);
  qcStepGrass(dt);qcStepFarm(dt);qcStepSpikeGrowth(dt);qcStepWart(dt);qcStepBerryGrowth(dt);qcTickChorus(dt);
 }
+// Dedicated legacy door art reuses reserved, otherwise unreferenced atlas cells.
+for(const [id,tile,source] of [[58,328,4],[59,329,13],[60,392,15],[113,393,54]]){
+ qcPanelPaintTile(tile,source,true);
+ T[id]=T[DOOR_OPEN.get(id)]=[tile,tile,tile];
+}
+tex.needsUpdate=true;
 qcPackInit();
 let prevT=0;
 renderer.setAnimationLoop(t=>{

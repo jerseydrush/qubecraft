@@ -91,6 +91,7 @@ Download the example from Settings → Resource pack. Old texture-only packs sti
 
 ### 1.4.3
 
+- Doors and trapdoors share one Creative category. Doors have distinct two-block artwork, and neither doors nor trapdoors cast shadows.
 - The web game moved to [Cloudflare Pages](https://qubecraft.pages.dev/).
 - Four clay blocks craft one brick block. Use a pickaxe on brick blocks, stairs, slabs and walls.
 - Resource packs can now replace translations, menu music, records and supported sound effects. The downloadable example includes working examples of the new asset types.
