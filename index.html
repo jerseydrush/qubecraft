@@ -15,6 +15,7 @@
 *{box-sizing:border-box;margin:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 html,body{width:100%;height:100%;overflow:hidden;position:fixed;overscroll-behavior:none;touch-action:none;background:#1a293d;font:16px system-ui,sans-serif;color:#eef2f7}
 canvas{display:block}
+#qc-game-canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 @keyframes floatBg{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
 .menu-bg{background:radial-gradient(circle at 20% 25%,rgba(98,176,68,.35),transparent 45%),radial-gradient(circle at 80% 75%,rgba(53,117,214,.4),transparent 50%),linear-gradient(125deg,#132033,#1e3b2e,#192d4a,#253d34);background-size:250% 250%;animation:floatBg 12s ease infinite;backdrop-filter:blur(14px)}
 .screen{position:fixed;inset:0;display:flex;background:rgba(8,12,20,.6);overflow:auto;touch-action:pan-y;padding:var(--t) 16px var(--b);z-index:5}
@@ -50,6 +51,11 @@ input[type=range]{width:100%;touch-action:pan-x}
 .cnt{position:absolute;right:2px;bottom:1px;font:700 10px monospace;text-shadow:1px 1px 0 #000;pointer-events:none}
 #top-btns{position:fixed;top:calc(8px + var(--t));right:calc(8px + var(--r));display:flex;gap:6px}
 #top-btns button{background:var(--bg);padding:10px 12px;font-size:14px}
+#top-btns #qc-hud-toggle{min-width:40px;padding-inline:8px;touch-action:manipulation}
+#qc-hud-toggle[aria-pressed="true"]{background:rgba(18,24,34,.62);box-shadow:inset 0 0 0 1px #9fb0c7}
+#hud.qc-hud-hidden > :not(#top-btns):not(#chat-box):not(#touch),#hud.qc-hud-hidden #top-btns > :not(#qc-hud-toggle){display:none!important}
+/* Keep a captured touch gesture functional until release, but block new starts on the hidden controls. */
+#hud.qc-hud-hidden #touch{visibility:hidden;pointer-events:none}
 #joy{position:fixed;left:calc(18px + var(--l));bottom:calc(112px + var(--b));width:120px;height:120px;border-radius:50%;background:rgba(18,24,34,.45);touch-action:none}
 #knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.6);pointer-events:none}
 #acts{position:fixed;right:calc(14px + var(--r));bottom:calc(112px + var(--b));display:grid;grid-template-columns:72px 72px;gap:8px}
@@ -223,6 +229,7 @@ input[type=range]{width:100%;touch-action:pan-x}
   <button id="qc-mouse-toggle" class="hide" type="button" aria-pressed="true">🖱</button>
   <button id="qc-shot-button" class="hide" type="button">📷</button>
   <button id="pause" aria-label="Pause">❚❚</button>
+  <button id="qc-hud-toggle" type="button" aria-pressed="false" aria-label="Hide HUD">F1</button>
  </div>
  <div id="touch">
   <div id="joy"><div id="knob"></div><button id="sprint-btn" type="button" aria-pressed="false"></button></div>
@@ -477,7 +484,7 @@ const qcTouchSettings=['jx','jy','ax','ay'];
 const qcDefaultTouch=()=>({jx:0,jy:0,ax:0,ay:0});
 cfg.touchLayout=Object.fromEntries(qcTouchSettings.map(k=>[k,qcSettingNumber(cfg.touchLayout?.[k],0,k.endsWith('x')?0:-35,k.endsWith('x')?80:100)]));
 const qcBaseKeys={forward:'KeyW',backward:'KeyS',left:'KeyA',right:'KeyD',jump:'Space',crouch:'ShiftLeft',sprint:'ControlLeft',inventory:'KeyE',drop:'KeyQ',chat:'KeyT',debug:'F3',pause:'Escape',mouse:'KeyU',...Object.fromEntries(Array.from({length:9},(_,i)=>['slot'+(i+1),'Digit'+(i+1)]))};
-const qcValidCode=code=>code!=='F2'&&code!=='F5'&&typeof code==='string'&&/^(?:Key[A-Z]|Digit[0-9]|Numpad[0-9]|Arrow(?:Up|Down|Left|Right)|F(?:[1-9]|1[0-2])|Space|(?:Shift|Control|Alt)(?:Left|Right)|Enter|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Escape)$/.test(code);
+const qcValidCode=code=>code!=='F1'&&code!=='F2'&&code!=='F5'&&typeof code==='string'&&/^(?:Key[A-Z]|Digit[0-9]|Numpad[0-9]|Arrow(?:Up|Down|Left|Right)|F(?:[1-9]|1[0-2])|Space|(?:Shift|Control|Alt)(?:Left|Right)|Enter|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Escape)$/.test(code);
 const qcKeyNorm=c=>typeof c==='string'?c.replace(/^(Shift|Control|Alt)Right$/,'$1Left'):'';
 const qcSavedKeys=cfg.hotkeys;
 cfg.hotkeys={...qcBaseKeys};
@@ -4043,7 +4050,11 @@ function boxes(x,y,z,id){
  if(qcCrop(id))return [[1,0,1,15,QC_WHEAT_HEIGHT[qcCropInfo(id).stage],15]];
  if(id===QC_LILY_PAD)return [[1,0,1,15,1,15]];
  if(qcForgeParts.has(id))return qcForgeParts.get(id);
- if(id===QC_STRING)return [[0,13,7,16,14,9]];
+ if(id===QC_STRING){
+  const below=get(x,y-1,z);
+  if(below===77||below===102)return [[4,.05,7.8,12,.29,8.2],[7.8,.05,4,8.2,.29,12]];
+  return [[0,13,7,16,14,9]];
+ }
  if(qcStairs.has(id))return qcStairBoxes(qcStairs.get(id),x,y,z);
   if(qcWalls.has(id))return qcConnectedWall(x,y,z);
  if(id===QC_DRAGON_EGG)return[[5,0,5,11,2,11],[3,2,3,13,8,13],[4,8,4,12,12,12],[6,12,6,10,14,10]];
@@ -5964,7 +5975,7 @@ function updateVines(dt){
 /* Three.js scene */
 const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));document.body.prepend(renderer.domElement);
-const canvas=renderer.domElement,scene=new THREE.Scene();canvas.tabIndex=-1;
+const canvas=renderer.domElement,scene=new THREE.Scene();canvas.tabIndex=-1;canvas.id='qc-game-canvas';
 scene.background=new THREE.Color('#8fc7f0');scene.fog=new THREE.Fog('#8fc7f0',24,56);
 const camera=new THREE.PerspectiveCamera(cfg.fov,1,.08,220);camera.rotation.order='YXZ';
 const mats=[new THREE.MeshBasicMaterial({map:tex,vertexColors:true,alphaTest:.5}),
@@ -12454,6 +12465,9 @@ qcStoneRecipes.push({out:QC_DRIPSTONE_BLOCK,n:1,req:[[213,4]]},{out:QC_DRIPSTONE
  {out:QC_POLISHED_DRIPSTONE,n:4,req:[[QC_DRIPSTONE_BLOCK,4]]});
 const qcSpikeGrowthSeeds=new Set(),qcNaturalSpikeRoots=[];
 let qcSpikeGrowthClock=0,qcSpikeGrowthCursor=0;
+// Cave shapes are primarily set by world generation. Runtime extension is
+// deliberately rare, with a small nearby work budget and no offline catch-up.
+const QC_SPIKE_GROWTH_INTERVAL=15,QC_SPIKE_GROWTH_CHANCE=.006,QC_SPIKE_GROWTH_BUDGET=24;
 function qcTrackSpikeSeed(x,y,z,id=get(x,y,z)){
  if(!inside(x,y,z))return;
  const k=idx(x,y,z),form=QC_SPIKES.get(id);
@@ -12522,16 +12536,16 @@ function qcGrowSpikeChain(x,y,z,roll=Math.random()){
 }
 function qcStepSpikeGrowth(dt){
  if(!dt||!qcSpikeGrowthSeeds.size)return;
- qcSpikeGrowthClock+=dt;if(qcSpikeGrowthClock<5.5)return;qcSpikeGrowthClock%=5.5;
+ qcSpikeGrowthClock+=dt;if(qcSpikeGrowthClock<QC_SPIKE_GROWTH_INTERVAL)return;qcSpikeGrowthClock%=QC_SPIKE_GROWTH_INTERVAL;
  const keys=[];
  for(const k of qcSpikeGrowthSeeds){
   const x=k%N,y=qcIndexY(k),z=Math.floor(k/N)%N;
   if(Math.abs(P.y-y)<=24&&Math.hypot(P.x-x,P.z-z)<=24)keys.push([x,y,z]);
  }
- const n=Math.min(72,keys.length);
+ const n=Math.min(QC_SPIKE_GROWTH_BUDGET,keys.length);
  for(let i=0;i<n;i++){
   const [x,y,z]=keys[(qcSpikeGrowthCursor+i)%keys.length];
-  if(Math.random()<.22)qcGrowSpikeChain(x,y,z);
+  if(Math.random()<QC_SPIKE_GROWTH_CHANCE)qcGrowSpikeChain(x,y,z);
  }
  qcSpikeGrowthCursor=keys.length?(qcSpikeGrowthCursor+n)%keys.length:0;
 }
@@ -13516,6 +13530,12 @@ function qcPlaceBlock(id,h,target){
    }
    const replaceHere=h.water||qcReplaceableGrass(target)||isSnowLayer(target)&&id!==83;
    let p=replaceHere?h.c:h.prev;
+   if(id===QC_STRING&&(target===77||target===102)){
+    const [x,y,z]=h.c;let top=y;
+    while(top+1<H&&get(x,top+1,z)===target)top++;
+    p=[x,top+1,z];
+    if(!inside(...p)||get(...p))return;
+   }
    if(id===QC_STRING&&target===103){
     const [x,y,z]=h.c;let bottom=y;
     while(bottom>1&&get(x,bottom-1,z)===103)bottom--;
@@ -14491,7 +14511,7 @@ function qcToggleMouse(){
  else lock();
 }
 $('qc-mouse-toggle').onclick=qcToggleMouse;
-function resetControls(){qcBowCancel();qc14ResetMouseLook();qcForwardSprint=qcResumeSwim=qcSwimMoved=false;qcForwardTap=-Infinity;qcRestoredPose=0;qcSwimming=false;qcHeldBlock=0;mining=false;jumping=false;touchCrouch=false;crawlHeld=false;lastSneakTap=-Infinity;joy.x=joy.y=0;for(const k in keys)keys[k]=false;$('knob').style.translate='';}
+function resetControls(){qcCancelTouchControls();qcBowCancel();qc14ResetMouseLook();qcForwardSprint=qcResumeSwim=qcSwimMoved=false;qcForwardTap=-Infinity;qcRestoredPose=0;qcSwimming=false;qcHeldBlock=0;mining=false;jumping=false;touchCrouch=false;crawlHeld=false;lastSneakTap=-Infinity;joy.x=joy.y=0;for(const k in keys)keys[k]=false;$('knob').style.translate='';}
 let panoramaMenu=true;
 function show(game){
  if(game&&(qcHardcoreDead||P.hp===0)){panoramaMenu=false;playing=false;if(qcChatOpen())toggleChat(false,false);resetControls();$('menu').classList.add('hide');$('hud').classList.add('hide');$('dead').classList.remove('hide');qcRefreshDeathLabels();return}
@@ -14613,6 +14633,7 @@ function applyLang(){
  qcPackLanguage();
  qcSkinLanguage();
  qcShotLanguage();
+ qcHudButtonLanguage();
  qcRefreshDeathLabels();
  $('qc-difficulty-label').textContent=qc13Text('Difficulty','Сложность','Складність','Dificultad');
  $('qc-difficulty').options[0].textContent=qc13Text('Normal','Обычная','Звичайна','Normal');
@@ -14796,6 +14817,19 @@ qcSetupControls();view();applyLang();
 click('channel',()=>{const u='https://t.me/qubecraft';if(tg&&tg.initData)tg.openTelegramLink(u);else open(u,'_blank')});
 click('open-web',()=>{const u='https://jerseydrush.github.io/qubecraft/';if(tg&&tg.initData&&tg.openLink)tg.openLink(u);else open(u,'_blank')});
 $('pause').onclick=()=>{haptic();pause()};
+function qcHudHidden(){return $('hud').classList.contains('qc-hud-hidden')}
+function qcHudButtonLanguage(){
+ const hidden=qcHudHidden(),button=$('qc-hud-toggle');
+ const labels=qc13Text(['Hide HUD','Show HUD'],['Скрыть интерфейс','Показать интерфейс'],['Приховати інтерфейс','Показати інтерфейс'],['Ocultar interfaz','Mostrar interfaz']);
+ button.title=labels[+hidden];button.setAttribute('aria-label',labels[+hidden]);button.setAttribute('aria-pressed',String(hidden));
+}
+function qcToggleHud(){
+ if(!playing||!worldLoaded)return;
+ const nowHidden=$('hud').classList.toggle('qc-hud-hidden');
+ if(nowHidden&&touch)qcCancelChatDrop();
+ qcHudButtonLanguage();
+}
+$('qc-hud-toggle').onclick=()=>{qcToggleHud();haptic();if(qcDesktopPointer)canvas.focus({preventScroll:true})};
 
 /* Save the rendered world, not a screen-level capture. No remote storage or upload. */
 let qcShotQueued=false,qcShotBusy=false,qcShotFile=null,qcShotUrl=null;
@@ -14897,6 +14931,7 @@ addEventListener('keydown',e=>{
   if(i>=0&&gameMode!=='spectator'){e.preventDefault();if(!e.repeat)qcUseInventorySlot(i);return}
   if(e.code==='Escape'){e.preventDefault();qcCloseInventory();return}
  }
+ if(playing&&qcDesktopPointer&&e.code==='F1'){e.preventDefault();if(!e.repeat)qcToggleHud();return}
  if(playing&&qcDesktopPointer&&e.code==='F2'){e.preventDefault();if(!e.repeat)qcShotRequest();return}
  if(playing&&qcDesktopPointer&&qcIsKey('mouse',e.code)){e.preventDefault();if(!e.repeat)qcToggleMouse();return}
  if(e.code==='F3'){e.preventDefault();if(!e.repeat){qcF3Down=true;qcF3Used=false}return}
@@ -14983,17 +15018,83 @@ addEventListener('contextmenu',e=>{if(e.target!==$('qc-shot-preview'))e.preventD
 document.addEventListener('touchmove',e=>{if(!e.target.closest('.screen,#chat-box,#qc-enchanting-table'))e.preventDefault()},{passive:false});
 
 /* Touch controls */
-function drag(el,onDown,onMove,onUp){
- let id=null,last,epoch=-1;
- el.addEventListener('pointerdown',e=>{if(!qcLiveInput()||id!==null||!onDown(e))return;id=e.pointerId;epoch=qcChatInputEpoch;last=e;el.setPointerCapture(id);onMove(e,0,0)});
- el.addEventListener('pointermove',e=>{
-  if(e.pointerId!==id)return;
-  if(!qcLiveInput()||epoch!==qcChatInputEpoch){const stale=id;id=null;safe(()=>el.releasePointerCapture(stale));onUp();return}
-  onMove(e,e.clientX-last.clientX,e.clientY-last.clientY);last=e;
- });
- const end=e=>{if(e.pointerId!==id)return;id=null;onUp()};
- el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+// Mobile WebViews may drop pointer capture during a second touch or geometry change.
+// Keep a stable Touch.identifier for each drag; pointer events remain for mouse and pen.
+var qcTouchCancels;
+function qcCancelTouchControls(){
+ for(const stop of qcTouchCancels||[])stop();
 }
+const qcTouchBindStop=stop=>(qcTouchCancels||=new Set()).add(stop);
+function drag(el,onDown,onMove,onUp){
+ let id=null,last=null,epoch=-1,kind='';
+ const stop=()=>{
+  if(id===null)return;
+  const old=id,was=kind;id=null;last=null;kind='';
+  if(was==='pointer')safe(()=>{if(el.hasPointerCapture(old))el.releasePointerCapture(old)});
+  onUp();
+ };
+ qcTouchBindStop(stop);
+ const live=()=>qcLiveInput()&&!document.hidden;
+ function begin(e,key,source){
+  if(!live()||id!==null||!onDown(e))return false;
+  id=key;kind=source;epoch=qcChatInputEpoch;last=e;onMove(e,0,0);
+  return true;
+ }
+ function move(e){
+  if(!live()||epoch!==qcChatInputEpoch){stop();return}
+  const old=last;last=e;onMove(e,e.clientX-old.clientX,e.clientY-old.clientY);
+ }
+ el.addEventListener('touchstart',e=>{
+  for(const t of e.changedTouches){
+   // Materialize only the fields shared with PointerEvent.
+   const p={target:t.target,clientX:t.clientX,clientY:t.clientY,pointerType:'touch'};
+   if(begin(p,t.identifier,'touch')){if(e.cancelable)e.preventDefault();break}
+  }
+ },{passive:false});
+ addEventListener('touchmove',e=>{
+  if(kind!=='touch')return;
+  for(const t of e.changedTouches)if(t.identifier===id){if(e.cancelable)e.preventDefault();move(t);break}
+ },{capture:true,passive:false});
+ const touchEnd=e=>{
+  if(kind==='touch'&&([...e.changedTouches].some(t=>t.identifier===id)||![...e.touches].some(t=>t.identifier===id)))stop();
+ };
+ addEventListener('touchend',touchEnd,true);addEventListener('touchcancel',touchEnd,true);
+ el.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='touch'||!begin(e,e.pointerId,'pointer'))return;
+  safe(()=>el.setPointerCapture(id));
+ });
+ addEventListener('pointermove',e=>{
+  if(kind!=='pointer'||id!==e.pointerId)return;
+  if(e.pointerType==='mouse'&&!e.buttons){stop();return}
+  move(e);
+ },true);
+ const pointerEnd=e=>{if(kind==='pointer'&&id===e.pointerId)stop()};
+ addEventListener('pointerup',pointerEnd,true);addEventListener('pointercancel',pointerEnd,true);
+ el.addEventListener('lostpointercapture',pointerEnd);
+}
+function qcTouchHold(el,onDown,onUp){
+ let id=null;
+ const stop=()=>{
+  if(id===null)return;
+  const old=id;id=null;
+  safe(()=>{if(el.hasPointerCapture(old))el.releasePointerCapture(old)});
+  onUp();
+ };
+ qcTouchBindStop(stop);
+ el.addEventListener('pointerdown',e=>{
+  if(id!==null||!qcLiveInput()||document.hidden||(e.pointerType==='mouse'&&e.button!==0))return;
+  id=e.pointerId;safe(()=>el.setPointerCapture(id));onDown();
+ });
+ const end=e=>{if(e.pointerId===id)stop()};
+ addEventListener('pointerup',end,true);addEventListener('pointercancel',end,true);
+ el.addEventListener('lostpointercapture',end);
+}
+addEventListener('orientationchange',qcCancelTouchControls);
+addEventListener('qc-game-viewport-changed',qcCancelTouchControls);
+addEventListener('resize',qcCancelTouchControls);
+window.visualViewport?.addEventListener('resize',qcCancelTouchControls);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)qcCancelTouchControls()});
+
 $('sprint-btn').onclick=()=>{
  if(!qcLiveInput())return;
  touchSprint=!touchSprint;
@@ -15001,12 +15102,12 @@ $('sprint-btn').onclick=()=>{
 };
 drag($('joy'),e=>!e.target.closest('#sprint-btn'),e=>{
  const r=$('joy').getBoundingClientRect();
+ if(r.width<1||r.height<1)return;
  let x=(e.clientX-r.left-r.width/2)/(r.width*.375),y=(e.clientY-r.top-r.height/2)/(r.height*.375);const l=Math.max(1,Math.hypot(x,y));
  joy.x=x/l;joy.y=y/l;$('knob').style.translate=`${joy.x*r.width*.29}px ${joy.y*r.height*.29}px`;
 },()=>{joy.x=joy.y=0;$('knob').style.translate=''});
-drag(canvas,e=>touch&&e.pointerType!=='mouse'&&playing&&e.clientX>innerWidth*.35,(e,x,y)=>look(x,y,.006),()=>{});
-$('jump').onpointerdown=e=>{if(!qcLiveInput())return;e.target.setPointerCapture(e.pointerId);jumping=true;haptic()};
-$('jump').onpointerup=$('jump').onpointercancel=()=>jumping=false;
+drag(canvas,e=>touch&&e.pointerType!=='mouse',(e,x,y)=>look(x,y,.006),()=>{});
+qcTouchHold($('jump'),()=>{jumping=true;haptic()},()=>{jumping=false});
 const qcChatDrop=$('drop-btn');
 bindTapHold(qcChatDrop,all=>dropHeldItem(all));
 const qcChatDropDown=qcChatDrop.onpointerdown,qcChatDropClick=qcChatDrop.onclick;
@@ -15102,24 +15203,22 @@ function pickBlock(){
  dirty=true;renderBar();if(egg||target){save();haptic()}showItemName(id);
 }
 $('pick-btn').onpointerdown=pickBlock;
-$('crouch-btn').onpointerdown=e=>{if(!qcLiveInput()||touchCrouch)return;e.target.setPointerCapture(e.pointerId);pressSneak(performance.now());touchCrouch=true};
-$('crouch-btn').onpointerup=$('crouch-btn').onpointercancel=()=>{touchCrouch=false;releaseSneak()};
+qcTouchHold($('crouch-btn'),()=>{pressSneak(performance.now());touchCrouch=true},()=>{touchCrouch=false;releaseSneak()});
 addEventListener('blur',()=>{
   resetControls();qc14ReleaseMouse();
  });
  document.addEventListener('pointercancel',e=>{
   if(e.pointerType==='mouse'){qcBowCancel();mining=false;qcHeldBlock=0}
  });
-$('break').onpointerdown=e=>{if(!qcLiveInput())return;e.target.setPointerCapture(e.pointerId);mining=true;creativeMineT=0;act(false)};
-$('break').onpointerup=$('break').onpointercancel=()=>mining=false;
-addEventListener('mouseup',e=>{if(e.button===0)mining=false;if(e.button===2){qcHeldBlock=0;qcBowRelease("mouse")}});
-addEventListener('pointercancel',e=>{qcHeldBlock=0;if(qcBowDraw?.source===e.pointerId||qcBowDraw?.source==='mouse'&&e.pointerType==='mouse')qcBowCancel()});
+qcTouchHold($('break'),()=>{mining=true;creativeMineT=0;act(false)},()=>{mining=false});
+addEventListener('mouseup',e=>{if(e.sourceCapabilities?.firesTouchEvents)return;if(e.button===0)mining=false;if(e.button===2){qcHeldBlock=0;qcBowRelease("mouse")}});
+addEventListener('pointercancel',e=>{if(qcBowDraw?.source===e.pointerId||qcBowDraw?.source==='mouse'&&e.pointerType==='mouse')qcBowCancel()});
 $('place').onpointerdown=e=>{
  if(!qcLiveInput())return;
- if(hotbar[activeSlot]===92){e.currentTarget.setPointerCapture(e.pointerId);qcBowBegin(e.pointerId);return}
+ if(hotbar[activeSlot]===92){safe(()=>e.currentTarget.setPointerCapture(e.pointerId));qcBowBegin(e.pointerId);return}
  act(true);
 };
-$('place').onpointerup=e=>qcBowRelease(e.pointerId);
+addEventListener('pointerup',e=>qcBowRelease(e.pointerId),true);
 $('place').onlostpointercapture=e=>{if(qcBowDraw?.source===e.pointerId)qcBowCancel()};
 
 /* First-person arm and held-item overlay, rendered independently of world depth. */
@@ -15721,15 +15820,56 @@ function renderHand(t,dt){
  const activeMotion=!reducedMotion.matches;const stride=activeMotion&&P.ground?Math.min(1,Math.hypot(P.vx,P.vz)/4):0;
  handSwing=Math.max(0,handSwing-dt);
  const swing=activeMotion?Math.sin((1-handSwing/.24)*Math.PI):0;
- const width=innerWidth/innerHeight;
+ const width=handCam.aspect;
  handRoot.position.set(Math.min(.53,width*.34)+Math.sin(t*.011)*stride*.022-swing*.10,-.34+Math.abs(Math.sin(t*.011))*stride*.028-swing*.055,-.70);
  handRoot.rotation.set(-swing*.63,0,-swing*.28);
  renderer.autoClear=false;renderer.clearDepth();renderer.render(handScene,handCam);renderer.autoClear=true;
 }
 
 /* Main loop */
-function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=handCam.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();handCam.updateProjectionMatrix()}
-addEventListener('resize',resize);safe(()=>tg.onEvent('viewportChanged',resize));resize();
+// Telegram can deliver its rotation event while innerWidth/innerHeight still
+// describe portrait. The same CSS viewport that positions the controls is
+// authoritative; never let setSize write a stale pixel width onto the surface.
+let qcGameViewW=0,qcGameViewH=0,qcGameViewDpr=0,qcGameViewNext=0,qcGameViewFollowUntil=0,qcGameViewRequest=0;
+const qcGameGL=renderer.getContext();
+const qcGameLimit=qcGameGL.getParameter(qcGameGL.MAX_VIEWPORT_DIMS);
+function qcSyncGameViewport(now=performance.now()){
+ if(document.hidden||qcGameGL.isContextLost())return false;
+ const w=canvas.clientWidth,h=canvas.clientHeight;
+ if(w<4||h<4)return false;
+ const dpr=Math.min(window.devicePixelRatio||1,1.5,qcGameLimit[0]/w,qcGameLimit[1]/h);
+ const changed=w!==qcGameViewW||h!==qcGameViewH;
+ const expectedW=Math.floor(w*dpr),expectedH=Math.floor(h*dpr);
+ const stale=canvas.width!==expectedW||canvas.height!==expectedH||
+   qcGameGL.drawingBufferWidth!==expectedW||qcGameGL.drawingBufferHeight!==expectedH;
+ if(!changed&&dpr===qcGameViewDpr&&!stale)return false;
+ const hadSize=qcGameViewW>0;
+ qcGameViewW=w;qcGameViewH=h;qcGameViewDpr=dpr;
+ renderer.setDrawingBufferSize(w,h,dpr);
+ camera.aspect=handCam.aspect=w/h;
+ camera.updateProjectionMatrix();handCam.updateProjectionMatrix();
+ if(changed&&hadSize)window.dispatchEvent(new CustomEvent('qc-game-viewport-changed',{detail:{width:w,height:h}}));
+ if(stale)qcGameViewFollowUntil=Math.max(qcGameViewFollowUntil,now+240);
+ return true;
+}
+function qcTickGameViewport(now){
+ if(now<qcGameViewNext)return;
+ qcSyncGameViewport(now);
+ qcGameViewNext=now+(now<qcGameViewFollowUntil?34:125);
+}
+function qcQueueGameViewport(){
+ qcGameViewFollowUntil=performance.now()+550;
+ qcGameViewNext=0;
+ if(!qcGameViewRequest)qcGameViewRequest=requestAnimationFrame(t=>{qcGameViewRequest=0;qcTickGameViewport(t)});
+}
+qcSyncGameViewport();
+if(typeof ResizeObserver==='function')new ResizeObserver(qcQueueGameViewport).observe(canvas);
+for(const event of ['resize','orientationchange','pageshow','focus'])window.addEventListener(event,qcQueueGameViewport,{passive:true});
+window.visualViewport?.addEventListener('resize',qcQueueGameViewport,{passive:true});
+screen.orientation?.addEventListener?.('change',qcQueueGameViewport,{passive:true});
+canvas.addEventListener('webglcontextrestored',qcQueueGameViewport);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)qcQueueGameViewport()});
+for(const event of ['viewportChanged','fullscreenChanged','safeAreaChanged','contentSafeAreaChanged','activated'])safe(()=>tg?.onEvent(event,qcQueueGameViewport));
 setInterval(()=>{if(playing)save()},3000);
 addEventListener('beforeunload',save);safe(()=>tg.onEvent('deactivated',save));
 addEventListener('pagehide',save);
@@ -15824,6 +15964,7 @@ function qcTickSpyglass(dt){
 qcPackInit();
 let prevT=0;
 renderer.setAnimationLoop(t=>{
+ qcTickGameViewport(t);
  qcAnimateLiquids(t);qcAnimatePortals(t);
  const dt=Math.max(0,Math.min(.05,(t-prevT)/1000));prevT=t;qcBowUpdate();qc14TickPointer(dt);qcTickSpyglass(dt);
  if(dt>0)fps=Math.round(fps*.9+.1/dt);
@@ -15843,12 +15984,13 @@ renderer.setAnimationLoop(t=>{
  chunks.forEach((ms,i)=>{
   const near=Math.hypot(i%CHUNKS*C+8-P.x,(i/CHUNKS|0)*C+8-P.z)<cfg.dist+12;ms.forEach(m=>m.visible=near);
  });
- qcUpdateChunkBorders(!inMenu);qcUpdateEntityBounds(!inMenu);
- qcSpecialMarkers(playing&&!inMenu);
+ const hudShown=!qcHudHidden();
+ qcUpdateChunkBorders(!inMenu&&hudShown);qcUpdateEntityBounds(!inMenu&&hudShown);
+ qcSpecialMarkers(playing&&!inMenu&&hudShown);
  const hit=playing&&ray(false,gameMode==='creative'&&qcIsLightTool(hotbar[activeSlot]));
  qcUpdateFrameLight(dt);
  const h=hit&&get(...hit.c)===QC_BARRIER&&!(gameMode==='creative'&&hotbar[activeSlot]===QC_BARRIER)?null:hit;
- mark.visible=!!h&&gameMode!=='spectator';
+ mark.visible=hudShown&&!!h&&gameMode!=='spectator';
  if(mark.visible)mark.position.set(h.c[0]+.5,h.c[1]+.5,h.c[2]+.5);
  qcProjectCrosshair(h,inMenu);
  if(showF3){
@@ -15865,7 +16007,7 @@ renderer.setAnimationLoop(t=>{
  if(lightningFrame)scene.background.copy(qc14SkyWithoutFlash);}
  };
  if(qcHeatVisual(inMenu))qcRenderWithLavaFog(renderWorld);else renderWorld();
- renderHand(t,dt);
+ if(hudShown)renderHand(t,dt);
 });
 </script>
 </body>
