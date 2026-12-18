@@ -91,6 +91,13 @@ Download the example from Settings → Resource pack. Old texture-only packs sti
 
 ### 1.4.4
 
+- Live coral fans and plants emit a dim light. Coral blocks and dead corals stay unlit. Drowned zombies and skeletons swim a little slower.
+- Mob attacks have distinct sounds, including skeleton bow shots. Knockback I–III is available on swords and as enchanted books in loot chests or Creative. The /enchant command supports any held item with levels up to 255.
+- Getting buried under falling blocks can cause suffocation; their texture blocks the camera instead of showing through the terrain.
+- New pixel art for diamonds and rotten flesh.
+- Stuck projectiles fall when their support breaks without resetting their lifetime. Skeleton arrows cannot be picked up and last a minute on the ground or three minutes on the player model. Undead transformations take 48 or 60 seconds per stage.
+- Heart of the Sea and Nautilus Shell appear in Creative Materials and inventory search.
+- Right-click rotates the item in a frame, while left-click removes it. The English name is now Drowned Zombie.
 - Arrows and thrown tridents stick visibly in blocks and react to world lighting. Survival projectiles can be recovered unless they came from Infinity or mobs; Loyalty still returns the trident. Land mobs move more slowly in water, and drowned swim up and down with a horizontal pose. Bone meal spreads sea pickles over living coral underwater. The HUD shows the highest buildable Y at the ceiling.
 - Original background tracks rotate in the menus and occasionally play in the world, with smoother pause transitions. Rain has softer transients and desert sandstorms have distinct gusts.
 - Using an item while aiming at a normal or glow item frame interacts with the frame first.
