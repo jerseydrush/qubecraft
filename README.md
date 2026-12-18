@@ -91,6 +91,14 @@ Download the example from Settings → Resource pack. Old texture-only packs sti
 
 ### 1.4.3
 
+- Portals place players in a safe spot near the linked exit, not at their previous location in the dimension. Explicit teleport coordinates are unchanged.
+- Crimson vines grow down from Nether canopies, and Warped vines twist up from the ground. All vines and wall ladders are climbable. Nine woods have ladder recipes.
+- Clear ice and all glass let light through. Smooth lighting softens block-shadow edges, and the player model responds to local light.
+- F3+B shows the player hitbox and blue look-direction arrows for the player and mobs.
+- A day now lasts five real minutes at the default tick speed, with smoother sunrise and sunset.
+- Luminous blocks glow in first-person hands. Underwater ambience differs between regular and pearlescent water, and magma and soul sand bubble columns have distinct sounds.
+- Nearby mobs call out at random, and exposed water and lava are audible nearby. Ripe cave vines have larger clusters of glowing berries.
+
 - Unwaxed copper takes three to five in-game days per oxidation stage. Progress persists between play sessions.
 - Powder snow blocks close-up clipping and shows its texture while the camera is inside instead of a black screen.
 - The /effect help now shows optional arguments. Without a level and duration, timed effects default to level I for 30 seconds.
