@@ -91,6 +91,9 @@ Download the example from Settings → Resource pack. Old texture-only packs sti
 
 ### 1.4.4
 
+- Arrows and thrown tridents stick visibly in blocks and react to world lighting. Survival projectiles can be recovered unless they came from Infinity or mobs; Loyalty still returns the trident. Land mobs move more slowly in water, and drowned swim up and down with a horizontal pose. Bone meal spreads sea pickles over living coral underwater. The HUD shows the highest buildable Y at the ceiling.
+- Original background tracks rotate in the menus and occasionally play in the world, with smoother pause transitions. Rain has softer transients and desert sandstorms have distinct gusts.
+- Using an item while aiming at a normal or glow item frame interacts with the frame first.
 - Monsters spawn more reliably in dark connected caves and on the surface at night.
 - Land mobs try to go around water. Magma and soul sand bubble columns move land mobs without affecting aquatic creatures.
 - Added drowned zombies and skeletons, bows for all skeleton variants, and reversible cold and water transformations for both undead families.
