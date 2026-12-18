@@ -11394,7 +11394,7 @@ function qcApplyPoison(duration){
  P.qcPoison=duration;qcPoisonHud();
 }
 function qcStepPoison(dt){
- if(!(P.qcPoison>0))return;
+ if(gameMode==='spectator'||!(P.qcPoison>0))return;
  const active=Math.min(dt,P.qcPoison);
  P.qcPoison=Math.max(0,P.qcPoison-dt);
  if(gameMode==='survival'&&P.hp>0){
