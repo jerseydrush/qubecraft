@@ -1163,7 +1163,7 @@ function qcMobVoice(m){
 }
 const QC_ATTACK_FOLEY={
  bow:[['n',2250,680,.105],['triangle',272,138,.095,0,.62],['n',3610,2120,.095,.026,.43]],
- trident:[['n',545,1550,.17],['sine',295,455,.17,0,.40]],
+ trident:[['n',780,2240,.18],['triangle',210,106,.13,.015,.49],['n',3300,1430,.14,.045,.50]],
  ice:[['n',3060,1690,.105],['sine',1190,803,.14,0,.57]],
  projectile:[['n',1350,255,.23],['triangle',186,74,.18,0,.51]],
  sonic:[['sine',57,42,.39],['triangle',163,76,.22,.045,.37]],
@@ -2100,7 +2100,7 @@ for(const [i,t] of [[65,0],[66,0],[67,0],[68,0],[71,13],[72,4],[73,13],[74,15]])
 Object.assign(ITEM_EMOJI,{65:'🪖',66:'👕',67:'👖',68:'🥾'});
 for(const [l,n] of [['en','Helmet,Chestplate,Leggings,Boots'],['uk','Шолом,Нагрудник,Поножі,Чоботи'],['ru','Шлем,Нагрудник,Поножи,Ботинки']]){const it=I18N[l].items;n.split(',').forEach((v,i)=>it[65+i]=v);it[71]=it[54];for(let i=72;i<75;i++)it[i]=it[i-14]}
 T[75]=[42,42,42];T[76]=[43,43,43];
-for(const [l,a,b] of [['en','Oak sapling','Birch sapling'],['uk','Саджанець дуба','Саджанець берези'],['ru','Саженец дуба','Саженец берёзы']])Object.assign(I18N[l].items,{75:a,76:b,87:'Lava',88:'Diamond Ore',89:'Diamond',90:'Iron Pickaxe',91:'Blue Flower',92:'Bow',93:'Arrow',94:'Feather',95:'Flint',96:'String',98:'Gunpowder',99:'Bone Block'});
+for(const [l,a,b] of [['en','Oak sapling','Birch sapling'],['uk','Саджанець дуба','Саджанець берези'],['ru','Саженец дуба','Саженец берёзы']])Object.assign(I18N[l].items,{75:a,76:b,87:'Lava',88:{en:'Diamond Ore',ru:'Алмазная руда',uk:'Діамантова руда'}[l],89:{en:'Diamond',ru:'Алмаз',uk:'Діамант'}[l],90:'Iron Pickaxe',91:'Blue Flower',92:'Bow',93:'Arrow',94:'Feather',95:'Flint',96:'String',98:'Gunpowder',99:'Bone Block'});
 Object.assign(T,{29:[44,45,4],30:[47,94,47],77:[50,50,50],78:[49,48,49]});ITEM_EMOJI[79]='🔥';
 for(const [l,a,b,c] of [['en','Sugar cane','TNT','Flint and steel'],['uk','Цукрова тростина','Динаміт','Запальничка'],['ru','Сахарный тростник','Динамит','Зажигалка']])Object.assign(I18N[l].items,{77:a,78:b,79:c});
 Object.assign(T,{80:[52,52,52],81:[51,51,51],83:[36,36,36]});Object.assign(ITEM_EMOJI,{82:'✨',84:'⚪',85:'🧊',86:'🦴'});
@@ -9048,6 +9048,9 @@ function makeMobMesh(tp){
  if(tp.kind==='panda'){for(const x of [-.17,.17]){add(new THREE.BoxGeometry(.14,.14,.12),0x212121,x,.78,.79);add(new THREE.BoxGeometry(.18,.16,.16),0x212121,x,.99,.58)}}
  if(tp.kind==='zombie'||tp.kind==='skeleton'){
   const bones=tp.kind==='skeleton';
+  g.userData.qcHumanoidLegs=g.children.slice(2,4).map(leg=>{
+   const hip=new THREE.Group();hip.position.set(leg.position.x,.445,leg.position.z);g.add(hip);hip.add(leg);leg.position.set(0,-.225,0);return hip;
+  });
   g.userData.qcHumanoidArms=[-1,1].map(side=>{
    const arm=new THREE.Group();arm.position.set(side*(bones?.34:.35),1.23,.01);
    arm.rotation.set(bones?-.15:-1.14,side*.04,side*(bones?.09:.11));g.add(arm);
@@ -9074,10 +9077,16 @@ function qcUpdateHumanoidArms(m,dt,close){
  const wave=motion?Math.sin(m.qcArmPhase)*speed*(bones?.32:.093):0;
  m.qcIceGesture=Math.max(0,(m.qcIceGesture||0)-dt);
  const throwPose=motion?Math.sin(Math.PI*m.qcIceGesture/.34)*.92:0;
- const striking=close&&m.cd>.80;
+ const striking=close&&m.cd>.80,drawing=m.qcUndeadWindup>0;
+ const progress=drawing?1-m.qcUndeadWindup/m.qcUndeadDrawTime:0;
  for(let i=0;i<arms.length;i++){
-  const arm=arms[i],target=(bones?(striking?-.85:-.15):close?-1.46:-1.14)+(i===0?wave:-wave)-(i===1?throwPose:0);
+  const arm=arms[i],base=(bones?(striking?-.85:-.15):close?-1.46:-1.14)+(i===0?wave:-wave)-(i===1?throwPose:0);
+  const target=drawing?(bones?(i===0?-1.46:-1.12-progress*.48):(i===0?-.88:-1.48-progress*.90)):base;
   arm.rotation.x+=(target-arm.rotation.x)*Math.min(1,dt*13);
+ }
+ for(const [i,leg] of (m.mesh.userData.qcHumanoidLegs||[]).entries()){
+  const target=motion?(i?-1:1)*(m.qcSwimmer?Math.sin((m.phase||0)*8.5)*.26:Math.sin(m.qcArmPhase)*speed*.55):0;
+  leg.rotation.x+=(target-leg.rotation.x)*Math.min(1,dt*13);
  }
 }
 function styleSheep(m){
@@ -9252,12 +9261,12 @@ function spawnEggMob(id,x,y,z,saved=null,naturalSpawn=false,variant=null){
  if(egg[0]==='bat')return !saved&&qcBatSpace(x,y,z)&&!!qcAddMob('bat',[x,y,z],{...variant,egg:id,naturalSpawn});
  if(QC_TYPES[egg[0]]){
   const b=get(x|0,Math.floor(y),z|0),aquatic=egg[0]==='axolotl'||qcIsSquid(egg[0]);
-  if(saved||isLava(b)||(aquatic?!isWater(b):qcSolid(b)||qcSolid(get(x|0,Math.floor(y+1),z|0))||isWater(b)))return false;
+  if(saved||isLava(b)||qcSolid(b)||(aquatic?naturalSpawn&&!isWater(b):qcSolid(get(x|0,Math.floor(y+1),z|0))||isWater(b)))return false;
   return !!qcAddMob(egg[0],[x,y,z],{...variant,egg:id,naturalSpawn});
  }
  const [key,,,,body,spot,drop]=egg,kind=key.split(':').at(-1),hostile=['zombie','skeleton','creeper'].includes(kind),fish=kind==='fish';
  const feet=get(Math.floor(x),Math.floor(y),Math.floor(z)),head=get(Math.floor(x),Math.floor(y+1),Math.floor(z));
- if(!saved&&(fish?!isWater(feet):key.startsWith('drowned:')?qcSolid(feet)||qcSolid(head)||isLava(feet):!soft(feet)||!soft(head)||isWater(feet)||isLava(feet)))return false;
+ if(!saved&&(fish?qcSolid(feet)||isLava(feet)||naturalSpawn&&!isWater(feet):key.startsWith('drowned:')?qcSolid(feet)||qcSolid(head)||isLava(feet)||naturalSpawn&&!isWater(feet):!soft(feet)||!soft(head)||isWater(feet)||isLava(feet)))return false;
  const wool=kind==='sheep'?(QC_BED_WOOL.includes(variant?.wool)?variant.wool:saved?(QC_BED_WOOL.includes(saved.wool)?saved.wool:38):QC_BED_WOOL[Math.floor(Math.random()*QC_BED_WOOL.length)]):null;
  const tp={kind,body:wool?COL[T[wool][1]]:body,head:wool?0xd8c3b0:kind==='panda'?0xffffff:body,leg:spot,hostile,drop:wool||drop};
  const requestedCoat=saved?.coat??variant?.coat;
@@ -10072,6 +10081,7 @@ function updateMobs(dt){
    }
   }else{
    if(m.qcFuse>0)m.qcFuse=0;
+   qcCancelUndeadShot(m);
    m.timer-=dt;if(m.timer<=0){m.timer=1.5+Math.random()*3;m.walk=Math.random()<.7;m.yaw+=(Math.random()-.5)*2.4}
   }
   const underMob=get(m.x|0,Math.floor(m.y-.1),m.z|0);
@@ -10247,10 +10257,12 @@ function qcStepUndeadConversion(m,dt){
 }
 function qcUndeadShot(m,dt,dist){
  const bow=m.kind==='skeleton',trident=qcIsDrowned(m)&&m.kind==='zombie'&&m.qcHasTrident;
- if(!(bow||trident)||gameMode!=='survival')return false;
- if(dist>14||!qcMobVisible(m,1.1*qcMobAgeScale(m))){m.qcVolley=Math.max(.45,m.qcVolley||0);return false}
- m.qcVolley=(m.qcVolley??.85)-dt;
- if(m.qcVolley<=0&&qcMobShots.length<35){
+ if(!(bow||trident)||gameMode!=='survival'||dist>=14||!qcMobVisible(m,(m.qcSwimmer?.63:1.1)*qcMobAgeScale(m))){qcCancelUndeadShot(m);return false}
+ if(m.qcUndeadWindup>0){
+  m.qcUndeadWindup=Math.max(0,m.qcUndeadWindup-dt);
+  if(m.qcUndeadWindup>0)return true;
+  m.qcVolley=bow?1.25+Math.random()*.55:1.95+Math.random()*.65;
+  if(qcMobShots.length>=35)return true;
   const mesh=bow?qcArrowModel():qcUndeadTridentModel(),a=qcMobAgeScale(m);
   mesh.position.set(m.x,m.y+(m.qcSwimmer?.50:1.17)*a,m.z);
   const dy=Math.min(playerHeight()*.58,1),to=new THREE.Vector3(P.x,P.y+dy,P.z).sub(mesh.position);
@@ -10258,9 +10270,14 @@ function qcUndeadShot(m,dt,dist){
   to.y+=.5*g*t*t;const v=to.normalize().multiplyScalar(speed);
   mesh.position.addScaledVector(v,.018);qcOrientArrow(mesh,v);scene.add(mesh);
   qcMobShots.push({mesh,v,dmg:(bow?3.5:6)+2*qcEffectLevel(m,'strength'),t:3.3,gravity:g,qcUndead:true,qcTrident:trident,owner:m});
-  m.qcVolley=bow?1.8+Math.random()*.6:2.7+Math.random()*.7;m.qcIceGesture=.34;qcMobAttackSound(m,bow?'bow':'trident');
+  m.qcIceGesture=.34;qcMobAttackSound(m,bow?'bow':'trident');
+ }else if((m.qcVolley=(m.qcVolley??.2)-dt)<=0){
+  m.qcUndeadDrawTime=bow?.58:.76;m.qcUndeadWindup=m.qcUndeadDrawTime;
  }
  return true;
+}
+function qcCancelUndeadShot(m){
+ if(m.qcUndeadWindup>0){m.qcUndeadWindup=0;m.qcVolley=Math.max(.32,m.qcVolley||0)}
 }
 function qcStepUndeadProjectile(o,dt){
  const p=o.mesh.position,steps=Math.max(1,Math.ceil(o.v.length()*dt/.16)),d=dt/steps;
@@ -10282,8 +10299,8 @@ function qcDrownedSwim(m,dt){
   const fx=Math.floor(x),fy=Math.floor(y),fz=Math.floor(z),id=qcAquaticFluid(get(fx,fy,fz));
   return inside(fx,fy,fz)&&isWater(id)&&y-fy<waterHeight(fx,fy,fz)/16;
  };
- if(!water(m.x,m.y+.20,m.z)&&!water(m.x,m.y-.06,m.z)){
-  m.qcSwimmer=false;m.mesh.rotation.x=0;return false;
+ if(!water(m.x,m.y+.24,m.z)&&!water(m.x,m.y+.04,m.z)){
+  m.qcSwimmer=false;m.mesh.rotation.set(0,m.yaw,0);return false;
  }
  const d=Math.hypot(P.x-m.x,P.y-m.y,P.z-m.z),hunt=gameMode==='survival'&&d<16,a=qcMobAgeScale(m);
  m.air=6;m.fallPeak=null;m.vy=0;m.qcSwimmer=true;
@@ -10296,12 +10313,22 @@ function qcDrownedSwim(m,dt){
  const freshTarget=hunt?[P.x,P.y+playerHeight()*.33-.36*a,P.z]:m.qcSwimGoal;
  const dx=freshTarget[0]-m.x,dy=freshTarget[1]-m.y,dz=freshTarget[2]-m.z,h=Math.hypot(dx,dz);
  if(h>.06)m.yaw=Math.atan2(dx,dz);
+ if(!hunt)qcCancelUndeadShot(m);
  const firing=hunt&&qcUndeadShot(m,dt,d);
  if(hunt&&!firing&&d<1.3&&m.cd<=0){m.cd=1.25;damagePlayer(2+2*qcEffectLevel(m,'strength'),false,m)}
  const speed=(firing&&d<3.0?.52:hunt?2.95:1.48)*qcMobElixirSpeed(m),pace=speed*dt;
  const pitch=Math.atan2(dy,Math.max(.18,h)),len=Math.max(.18,Math.hypot(dx,dy,dz));
  const x=dx/len*pace,y=dy/len*pace,z=dz/len*pace;
  const room=(u,v,w)=>water(u,v+.18,w)&&!qcSolid(get(Math.floor(u),Math.floor(v+.65*a),Math.floor(w)));
+ // A nearby dry bank is a land route, not a wall for a swimmer chasing the player.
+ if(hunt&&h>.12&&!water(P.x,P.y+.27,P.z)){
+  const nx=m.x+dx/h*Math.max(.14,pace),nz=m.z+dz/h*Math.max(.14,pace),aX=Math.floor(nx),aZ=Math.floor(nz);
+  const ledge=Math.ceil(m.y+.05),floor=get(aX,ledge-1,aZ),feet=get(aX,ledge,aZ),head=get(aX,ledge+1,aZ);
+  if(ledge-m.y<=1&&inside(aX,ledge+1,aZ)&&qcSolid(floor)&&!qcSolid(feet)&&!qcSolid(head)&&!isLava(feet)&&!isLava(head)&&!water(nx,ledge+.04,nz)){
+   m.x=nx;m.y=ledge;m.z=nz;m.walk=true;m.qcSwimmer=false;m.mesh.rotation.set(0,m.yaw,0);qcUpdateHumanoidArms(m,dt,hunt);
+   m.mesh.position.set(m.x,m.y,m.z);return true;
+  }
+ }
  if(room(m.x+x,m.y+y,m.z+z)){m.x+=x;m.y+=y;m.z+=z}
  else{
   if(room(m.x,m.y+y,m.z))m.y+=y;
@@ -13420,7 +13447,7 @@ function validateWorld(s){
   const [rem]=qcGearClip(k,[s.armorWear?.[k]],1);if(rem)armorWear[k]=rem;
  }
  const invWear=qcWearForSave(s.invWear,inv);
- return {...s,edits:e,inv,ar:armor,invWear,armorWear,worldConfig:wc,gamerules:rules,hardcore:s.hardcore===true,hardcoreDead:s.hardcore===true&&(s.hardcoreDead===true||s.hp===0),mode:s.hardcore===true?'survival':(['creative','survival','spectator'].includes(s.mode)?s.mode:'survival'),p:pos(s.p)?[...s.p.slice(0,3),clamp(s.p[3],-1e9,1e9,0),clamp(s.p[4],-1.55,1.55,0)]:null,sp:pos(s.sp)?s.sp.slice(0,3):null,hp:clamp(s.hp,0,20,20),hg:clamp(s.hg,0,20,20),wt:clamp(s.wt,0,179.999,0),wtr:clamp(s.wtr,0,100,45),wl:Array.isArray(s.wl)?s.wl.filter(v=>Array.isArray(v)&&Number.isInteger(v[0])&&v[0]>=0&&v[0]<maxCells&&Number.isInteger(v[1])&&v[1]>=0&&v[1]<=6):[]};
+ return {...s,edits:e,inv,ar:armor,invWear,armorWear,worldConfig:wc,gamerules:rules,hardcore:s.hardcore===true,hardcoreDead:s.hardcore===true&&(s.hardcoreDead===true||s.hp===0),mode:s.hardcore===true?'survival':(['creative','survival','spectator'].includes(s.mode)?s.mode:'survival'),p:pos(s.p)?[...s.p.slice(0,3),clamp(s.p[3],-1e9,1e9,0),clamp(s.p[4],-1.55,1.55,0)]:null,sp:pos(s.sp)?s.sp.slice(0,3):null,hp:clamp(s.hp,0,20,20),hg:clamp(s.hg,0,20,20),wt:clamp(s.wt,0,179.999,0),wtr:clamp(s.wtr,0,Number.MAX_SAFE_INTEGER/QC_WEATHER_TICKS_PER_SECOND,45),wl:Array.isArray(s.wl)?s.wl.filter(v=>Array.isArray(v)&&Number.isInteger(v[0])&&v[0]>=0&&v[0]<maxCells&&Number.isInteger(v[1])&&v[1]>=0&&v[1]<=6):[]};
 }
 function worldPayload(){const invStacks=qcStackSave();return{invStacks,hotStacks:qcHotStackRefs.map(r=>r?.slice()||null),qcHives:Object.fromEntries(qcHives),qcSiftCoralsEnabled,...qcOrchardSave(),qcCreativeLights:[...qcLightRows].map(([k,q])=>[k,q.level]),...qcDimensionSave(),...qcSaveChests(),...qcCopperSave(),qcBoats:qcBoatPayload(),bedColors:Object.fromEntries(qcBedColors),coveredWater:[...qcWaterUnderBlocks],qcLilyDirs:[...qc14LilyDirs],qcBlockAxes:[...qcBlockAxes],cauldrons:qcSaveCauldrons(),qcDeepSurfaceClassic,qcOceanRuinsEnabled,qcOceanRuinClusters,qcWarmOceansEnabled,qcSparseCaveLavaEnabled,qcDirtPocketsEnabled,qcFancyOakEnabled,qcMountainOresEnabled,qcDeepPowderEnabled,qcFrostWalkIce:[...qcFrostWalkIce],qcSigns:[...qcSignEntries].map(([k,[a,b]])=>[k,a,b]),qcFrames:[...qcFrames.values()].map(({k,face,item,wear,glow,copied,turn})=>[k,face,item,wear,!!glow,!!copied,turn||0]),...qcSpawnerSave(),v:'1.4.4',generatorVersion,mode:gameMode,hardcore:qcHardcore,hardcoreDead:qcHardcoreDead,qcDeathCause:P.hp<=0?qcDeathCause:null,seed,edits,worldConfig,gamerules,p:[P.x,P.y,P.z,P.yaw,P.pitch],posture:playerHeight(),hp:P.hp,hg:P.hg,qcElixirs:qcElixirState(P,QC_SELF_ELIXIRS),qcPoison:[P.qcPoison||0,P.qcPoisonBeat||0],qcBurn:[P.qcFireTime||0,P.qcFireBeat||0,!!P.qcSoulBurn],inv:P.inv,invWear:qcInvWear,armorWear:qcArmorWear,hotbar,activeSlot,wt:worldTime,nt:isNight,rn:isRaining,th:isThunder,wtr:weatherTimer,wl:[...wl],sp:P.spawn,ar:P.armor,audioBlocks:qcSaveAudioBlocks(),eggMobs:mobs.filter(m=>(m.placedEgg||m.qcCharged||m.qcPortalSaved||m.qcBaby>0&&m.qcNaturalHostile)&&!m.qcType&&!m.qcName&&!qcFarmResident(m.kind)&&!m.dead&&m.hp>0).sort((a,b)=>Number(!!b.qcCharged)-Number(!!a.qcCharged)).map(m=>({id:pickedEgg(m),qcCharged:m.qcCharged===true,portal:m.qcPortalSaved===true,qcNaturalHostile:m.qcNaturalHostile,qcBaby:m.qcBaby,qcBabyUntil:m.qcBabyUntil,coat:m.fish?m.coat:undefined,x:m.x,y:m.y,z:m.z,hp:m.hp,yaw:m.yaw,elixirs:qcElixirState(m,QC_MOB_ELIXIRS),wool:m.kind==='sheep'?m.drop:undefined,sheared:m.sheared,shearTime:m.shearTime,qcHasTrident:m.qcHasTrident,qcIceCarrier:m.qcIceCarrier===true})),drops:drops.map(d=>({id:d.id,count:d.count,x:d.x,y:d.y,z:d.z,age:d.age,wear:d.wear})).concat(qcTridentSaveDrops(),qcStuckSave()),falling:falling.map(f=>({x:f.x,y:f.y,z:f.z,id:f.id})),leafQueue,qcFarmMobs:qcSaveFarmMobs(),...qcMobSave()}}
 // Keep the exact former autosave before replacing it with the new layout.
@@ -16448,6 +16475,13 @@ function qcPaintItem(c,id){
  }else if(id===15||id===18){
   orb(id===15?'#e65039':'#db436f','#95243e','#ffc274');
   block(8,2,2,3,'#57402d');block(9,1,4,2,'#7db854');if(id===18){paint(6,8,'#ffc983');paint(9,10,'#f5bd91')}
+ }else if(id===QC_SUGAR){
+  cut([
+   '................','..........w.....','......h.........','........wh......',
+   '........hhw.....','.......whhww....','.....whhwwhwl...','....whhwwhhwls..',
+   '...hhwwhwhlwlss.','...hwhhwhhwlsss.','..hwhlwwlhlslss.','..whlwhlhlsssl..',
+   '.slhhlshlsssls..','...llslsssls....','.....ssssss..w..','..l.............'
+  ],{w:'#ffffff',h:'#f8fcff',l:'#e0e9f1',s:'#b6c5d7'});
  }else if(id===QC_ROTTEN_FLESH){
   cut([
    '................','..........##....','........##rs#...','.......#prvrs#..',
@@ -18895,14 +18929,10 @@ function act(put,done,frameChecked=false){
   }
  }
  // Water is a placement target, but remains transparent to mining and bucket selection.
- const eggType=put?EGGS.get(id)?.[0]:null,aquaticEgg=qcIsAquaticEgg(eggType);
+ const eggType=put?EGGS.get(id)?.[0]:null,aquaticEgg=qcIsAquaticEgg(eggType)||eggType==='turtle';
  const h=ray(put&&id!==81&&(placeable(id)||QC_BEDS.has(id)||aquaticEgg));if(!h)return;
  if(put&&eggType){
-  let p=aquaticEgg&&isWater(get(...h.c))?h.c:h.prev;
-  if(aquaticEgg&&p&&!isWater(get(...p))&&isWater(get(...h.c)))p=h.c;
-  if(aquaticEgg&&(!p||!isWater(get(...p)))){
-   showItemToast(qc13Text('Use this egg in water.','Используй это яйцо в воде.','Використай це яйце у воді.','Usa este huevo en el agua.'));return;
-  }
+  const p=aquaticEgg&&isWater(get(...h.c))?h.c:h.prev;
   if(!p||!inside(...p))return;
   if(spawnEggMob(id,p[0]+.5,p[1],p[2]+.5)){
    if(gameMode==='survival'){qcTakeInvStack(id,qcHeldStack(id),1);renderBar()}dirty=true;sfx('plc');haptic();
@@ -19042,6 +19072,7 @@ for(let i=0;i<18;i++){
 }
 // Keep the saved clock in its original units, so old worlds keep the same time of day.
 const QC_DAY_TIME=180,QC_DAY_TICKS=24000,QC_DAY_RATE=QC_DAY_TIME/300;
+const QC_WEATHER_TICKS_PER_SECOND=QC_DAY_TICKS*QC_DAY_RATE/QC_DAY_TIME;
 const QC_TIME_PRESETS=new Map([['morning',0],['day',1000],['noon',6000],['evening',12000],['night',13000],['midnight',18000],['dawn',0],['sunrise',0],['dusk',12000],['sunset',12000],['утро',0],['день',1000],['вечер',12000],['ночь',13000],['полночь',18000]]);
 function qcNormalizeWorldTime(value){return Number.isFinite(value)?(value%QC_DAY_TIME+QC_DAY_TIME)%QC_DAY_TIME:0}
 function qcWorldTick(value=worldTime){return Math.floor(qcNormalizeWorldTime(value)*QC_DAY_TICKS/QC_DAY_TIME+1e-8)%QC_DAY_TICKS}
@@ -19873,7 +19904,10 @@ function qcCommandMoreSuggestions(raw){
   }
   return matches([...qcMobSuggestions('/tp ').map(text=>text.slice(4)),'mob',...QC_DIMENSIONS,'~ ~ ~']);
  }
- if(command==='weather')return matches(['clear','rain','thunder']);
+ if(command==='weather'){
+  const modes=['clear','rain','thunder'],parts=typed.split(/\s+/u);
+  return parts.length===2&&modes.includes(parts[0])?matches([1000,6000,10000,24000].map(n=>parts[0]+' '+n),parts.join(' ')):matches(modes);
+ }
  if(command==='time')return qcTimeSuggestions(arg);
  if(command==='gamemode')return matches(['creative','survival','spectator']);
  if(command==='dimension')return matches(QC_DIMENSIONS);
@@ -19944,6 +19978,16 @@ function qcCompleteChatInput(){
  const first=qcChatChoices()[0];if(!first)return false;qcApplyChatChoice(first);return true;
 }
 
+function qcWeatherCommand(args){
+ const [mode,count]=args,n=count===undefined?null:/^\d+$/u.test(count)?Number(count):NaN;
+ if(args.length>2||!['clear','rain','thunder'].includes(mode)||n!==null&&(!Number.isSafeInteger(n)||n<=0)){
+  addChat('Usage: /weather clear|rain|thunder [ticks]');return;
+ }
+ isRaining=mode!=='clear';isThunder=mode==='thunder';weatherTimer=n===null?40:n/QC_WEATHER_TICKS_PER_SECOND;
+ updateRainSound();dirty=true;save();
+ const name=({clear:['clear','ясно','ясно','despejado'],rain:['rain','дождь','дощ','lluvia'],thunder:['thunder','гроза','гроза','tormenta']})[mode];
+ addChat(qc13Text('Weather: ','Погода: ','Погода: ','Tiempo: ')+qc13Text(...name)+(n===null?'':qc13Text(' for ',' на ',' на ',' durante ')+n+qc13Text(' ticks',' тиков',' тіків',' ticks')));
+}
 function runCmd(raw){
  const txt=raw.trim();if(!txt)return;
  if(!txt.startsWith('/')){addChat(txt);return}
@@ -19951,6 +19995,7 @@ function runCmd(raw){
  if(p[0]==='enchant'){qcEnchantCommand(txt.slice('/enchant'.length));return}
  if(p[0]==='effect'){qcEffectCommand(p.slice(1));return}
  if(p[0]==='time'){qcSetTimeCommand(p.slice(1));return}
+ if(p[0]==='weather'){qcWeatherCommand(p.slice(1));return}
  if(p[0]==='clear'){qcClearCommand(txt.slice(6));return}
  if(p[0]==='tp'){qcTeleportCommand(p.slice(1),txt.slice('/tp'.length));return}
  if(p[0]==='summon'){qcSummonCommand(p.slice(1));return}
@@ -19964,10 +20009,7 @@ function runCmd(raw){
  if(p[0]==='dimension'&&gameMode==='creative'&&QC_DIMENSIONS.includes(p[1])){qcTravel(p[1]);return}
 
  setTimeout(()=>{dirty=true;save()},0);
- if(p[0]==='weather'){
-  isRaining=p[1]==='rain'||p[1]==='thunder';isThunder=p[1]==='thunder';weatherTimer=40;updateRainSound();
-  addChat(`Weather set to ${isThunder?'thunder':isRaining?'rain':'clear'}`);
- }else if(p[0]==='gamemode'){
+ if(p[0]==='gamemode'){
   const m={survival:'survival',s:'survival',0:'survival',creative:'creative',c:'creative',1:'creative',spectator:'spectator',sp:'spectator',2:'spectator'}[p[1]];
   if(m){qcSetMode13(m,true)}
   else addChat('Usage: /gamemode survival|creative|spectator');
@@ -19984,7 +20026,7 @@ function runCmd(raw){
  }else if(p[0]==='seed'){
   addChat(`Seed: ${seed}`);
  }else if(p[0]==='help'){
-  addChat('Commands: /enchant <enchantment> [level], /effect [mob-id] <effect> [level [seconds [hideParticles]]], /effect clear [mob-id] [effect], /tp [dimension] [x y z], /tp <mob-id> @s | /tp mob name <name> | /tp mob nearest <type>, /summon <entity> [x y z] [variant=name], /time set morning|day|noon|evening|night|midnight|0-23999, /weather clear|rain|thunder, /gamemode s|c|sp, /gamerule, /give <id> [n], /clear [item] [count|all], /seed');
+  addChat('Commands: /enchant <enchantment> [level], /effect [mob-id] <effect> [level [seconds [hideParticles]]], /effect clear [mob-id] [effect], /tp [dimension] [x y z], /tp <mob-id> @s | /tp mob name <name> | /tp mob nearest <type>, /summon <entity> [x y z] [variant=name], /time set morning|day|noon|evening|night|midnight|0-23999, /weather clear|rain|thunder [ticks], /gamemode s|c|sp, /gamerule, /give <id> [n], /clear [item] [count|all], /seed');
  }else if(p[0]==='give'){
   if(qcHardcore||gameMode==='spectator'){addChat(qc13Text('Command unavailable in this mode.','Команда недоступна в этом режиме.','Команда недоступна в цьому режимі.','Comando no disponible en este modo.'));return}
   const gid=+p[1],gn=Math.max(1,+p[2]||1);

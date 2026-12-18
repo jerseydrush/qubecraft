@@ -91,6 +91,8 @@ Download the example from Settings → Resource pack. Old texture-only packs sti
 
 ### 1.4.4
 
+- The /weather command accepts an optional duration in world ticks. Sugar has a new white, granular item texture.
+- Drowned undead walk upright on land and can come ashore. Skeletons draw their bows before firing, and armed drowned wind up with an audible trident throw. Aquatic spawn eggs also work on land. Diamond and diamond ore are searchable in Russian.
 - Live coral fans and plants emit a dim light. Coral blocks and dead corals stay unlit. Drowned zombies and skeletons swim a little slower.
 - Mob attacks have distinct sounds, including skeleton bow shots. Knockback I–III is available on swords and as enchanted books in loot chests or Creative. The /enchant command supports any held item with levels up to 255.
 - Getting buried under falling blocks can cause suffocation; their texture blocks the camera instead of showing through the terrain.
