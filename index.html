@@ -2132,6 +2132,18 @@ const qcEffectMobToken=s=>/^#?(m[1-9]\d*)$/u.exec(String(s||'').toLowerCase())?.
 function qcEffectMobById(id){
  return id?mobs.find(m=>qcLiveTeleportMob(m)&&qcMobIds.get(m)===id):undefined;
 }
+function qcRemoveEffects(t,key){
+ for(const name of key?[key]:Object.keys(QC_EFFECTS)){
+  const prop=qcEffectProp(t,name);if(prop)t[prop]=0;
+  if(t.qcEffectsMeta)delete t.qcEffectsMeta[name];
+  if(name==='absorption')t.qcAbsorb=0;
+  if(name==='poison')t[t===P?'qcPoisonBeat':'qcPotionPoisonBeat']=0;
+  if(name==='regeneration')t.qcRegenBeat=0;
+  if(name==='freezing')t.qcFrozenBeat=0;
+ }
+ if(t===P&&!key)t.qcRot=0;
+ dirty=true;
+}
 function qcEffectCommand(args){
  const cmd=args[0],clearing=cmd==='clear',id=qcEffectMobToken(args[clearing?1:0]);
  if(cmd==='list'){addChat(Object.keys(QC_EFFECTS).join(', '));return}
@@ -2147,14 +2159,7 @@ function qcEffectCommand(args){
  const key=qcEffectKey(params[0]),tail=id?' · '+id:'';
  if(clearing){
   if(params.length>1||params[0]&&!key){addChat(usage);return}
-  for(const name of key?[key]:Object.keys(QC_EFFECTS)){
-   const prop=qcEffectProp(t,name);if(prop)t[prop]=0;
-   if(t.qcEffectsMeta)delete t.qcEffectsMeta[name];
-   if(name==='absorption')t.qcAbsorb=0;
-   if(name==='poison')t[t===P?'qcPoisonBeat':'qcPotionPoisonBeat']=0;
-   if(name==='regeneration')t.qcRegenBeat=0;
-   if(name==='freezing')t.qcFrozenBeat=0;
-  }
+  qcRemoveEffects(t,key);
   dirty=true;if(t===P)updateStatsUI();save();addChat(qcBrewLang('Effects cleared.','Эффекты сняты.','Ефекти знято.','Efectos eliminados.')+tail);return;
  }
  const level=params[1]===undefined?1:Number(params[1]),seconds=params[2]===undefined?30:Number(params[2]),hide=params[3]??'false';
@@ -7238,7 +7243,8 @@ const qcAONormals=qcMeshFaces.map(([n,,corners])=>{
 });
 const qcAOShade=[1,.92,.83,.73];
 function qcAmbientSolid(id){
- return id!==QC_BARRIER&&!soft(id)&&!SHAPED.has(id)&&!QC_GLASS.has(id)&&!isLeaf(id)&&!isWater(id);
+ // Ice already has its own blending pass; never classify it as an opaque AO solid.
+ return id!==56&&id!==QC_BARRIER&&!soft(id)&&!SHAPED.has(id)&&!QC_GLASS.has(id)&&!isLeaf(id)&&!isWater(id);
 }
 function qcSoftSourceCell(x,y,z){
  if(!inside(x,y,z))return 0;
@@ -14359,7 +14365,8 @@ function qcCauldronUse(id){
  const incoming=bucket||(flaskDye?QC_WATER_FLASK:qcCauldronBottles.has(id)?id:0);
  if(incoming){
   if(n&&(kind!==incoming||flaskDye&&d&&d!==flaskDye)||n>=3)return true;
-  if(!qcCauldronSwap(id,bucket?QC_BUCKET:QC_BOTTLE))return true;
+  if(bucket&&gameMode==='creative'){sfx('plc');haptic()}
+  else if(!qcCauldronSwap(id,bucket?QC_BUCKET:QC_BOTTLE))return true;
   qcCauldronSet(p,{n:bucket?3:n+1,id:incoming,d:d||flaskDye||0});return true;
  }
  if(id===QC_BOTTLE&&n){
@@ -14962,6 +14969,11 @@ function qcCakeIcon(c,id){
 function qcStepChickenEgg(m,dt){if(m.kind!=='chicken'||m.qcBaby>0||Math.hypot(m.x-P.x,m.z-P.z)>36)return;m.qcEggDelay=(m.qcEggDelay??(45+Math.random()*70))-dt;if(m.qcEggDelay>0)return;m.qcEggDelay=50+Math.random()*60;dirty=true;spawnDrop(m.x,m.y+.15,m.z,QC_TABLE_EGG,0,1.15,0,.25);}
 const qcEggShotGeometry=new THREE.SphereGeometry(.09,6,5);
 function qcUseCakeAndMilk(id){
+ if(id===QC_MILK_BUCKET&&P.hp>0){
+  qcRemoveEffects(P);
+  if(gameMode==='survival')qcExchangeBucket(id,QC_BUCKET,false);
+  updateStatsUI();sfx('eat');haptic();save();return true;
+ }
  const h=ray();
  if(h&&qcCakeBlock(get(...h.c))&&!sneakDown()){
   if(gameMode==='survival'&&P.hg>=20)return true;
@@ -17191,7 +17203,7 @@ function qcBucketRay(){
  if(h&&get(...h.c)===LAVA_SOURCE)return [...h.c,LAVA_SOURCE];
  return null;
 }
-function qcExchangeBucket(from,to){
+function qcExchangeBucket(from,to,feedback=true){
  if(gameMode==='survival'){
   qcTakeInvStack(from,qcHeldStack(from),1);
   if(qcInventoryRoom(to)){P.inv[to]=(P.inv[to]||0)+1;hotbar[activeSlot]=to;showItemName(to)}
@@ -17201,7 +17213,7 @@ function qcExchangeBucket(from,to){
   if(!(P.inv[to]>0)&&!qcCreativeAcquire(to,1))return;
   hotbar[activeSlot]=to;renderBar();showItemName(to);
  }
- dirty=true;sfx('plc');haptic();
+ dirty=true;if(feedback){sfx('plc');haptic()}
 }
 function qcUseBucket(put,id){
  if(!put||![QC_BUCKET,QC_WATER_BUCKET,QC_PEARL_BUCKET,QC_LAVA_BUCKET].includes(id))return false;
