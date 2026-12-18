@@ -1996,7 +1996,9 @@ const I_MAGMA_CREAM=1150, QC_WART=1151,QC_WART_RIPE=1152,QC_BREWER=1153,
  QC_SUGAR=1158,QC_AWKWARD=1159,QC_HEAL_POTION=1160,QC_SWIFT_POTION=1161,QC_FIRE_POTION=1162,
  QC_NIGHT_POTION=1163,QC_POWER_POTION=1164,QC_POISON_POTION=1165;
 const QC_FREEZE_POTION=6400,QC_REGEN_POTION=6408,QC_ABSORB_POTION=6409,QC_RESIST_POTION=6410;
+const QC_RABBIT_FOOT=6428,QC_LEAP_POTION=6429,QC_LEAP_SPLASH=6430,QC_LEAP_STRONG=6431,QC_LEAP_STRONG_SPLASH=6432;
 const QC_SPLASH_POTIONS=new Map([
+ [QC_LEAP_SPLASH,[QC_LEAP_POTION,0x8be971,'Splash Potion of Leaping','Взрывное зелье прыгучести','Вибухове зілля стрибучості','Poción arrojadiza de salto']],
  [6401,[QC_HEAL_POTION,0xff779c,'Splash Potion of Healing','Взрывное зелье лечения','Вибухове зілля зцілення','Poción arrojadiza de curación']],
  [6402,[QC_SWIFT_POTION,0x60f1ee,'Splash Potion of Swiftness','Взрывное зелье скорости','Вибухове зілля швидкості','Poción arrojadiza de rapidez']],
  [6403,[QC_FIRE_POTION,0xffc166,'Splash Potion of Fire Resistance','Взрывное зелье огнестойкости','Вибухове зілля вогнестійкості','Poción arrojadiza de resistencia al fuego']],
@@ -2009,6 +2011,7 @@ const QC_SPLASH_POTIONS=new Map([
  [6413,[QC_RESIST_POTION,0xa7acdc,'Splash Potion of Resistance','Взрывное зелье сопротивления','Вибухове зілля опору','Poción arrojadiza de resistencia']]
 ]);
 const QC_STRONG_POTIONS=new Map([
+ [QC_LEAP_STRONG,[QC_LEAP_POTION,QC_LEAP_STRONG_SPLASH,0x65de58,38]],
  [6414,[QC_HEAL_POTION,6421,0xff536f,0]],[6415,[QC_SWIFT_POTION,6422,0x31f4fa,38]],
  [6416,[QC_POWER_POTION,6423,0xff573e,33]],[6417,[QC_POISON_POTION,6424,0x6ed541,12]],
  [6418,[QC_REGEN_POTION,6425,0xff55a8,14]],[6419,[QC_ABSORB_POTION,6426,0xffbe46,42]],
@@ -2020,8 +2023,8 @@ for(const [strong,[base,splash,color]] of QC_STRONG_POTIONS){
  QC_SPLASH_POTIONS.set(splash,[strong,color,...def.slice(2).map(t=>t+' II')]);
 }
 const QC_SPLASH_BY_BASE=new Map([...QC_SPLASH_POTIONS].map(([id,[base]])=>[base,id]));
-const QC_MOB_ELIXIRS=['qcFireRes','qcSwift','qcStrength','qcNightVision','qcPotionPoison','qcFrozen','qcResistance','qcRegen','qcGoldenTime'];
-const QC_SELF_ELIXIRS=['qcFireRes','qcSwift','qcStrength','qcNightVision','qcFrozen','qcResistance'];
+const QC_MOB_ELIXIRS=['qcJumpBoost','qcFireRes','qcSwift','qcStrength','qcNightVision','qcPotionPoison','qcFrozen','qcResistance','qcRegen','qcGoldenTime'];
+const QC_SELF_ELIXIRS=['qcJumpBoost','qcFireRes','qcSwift','qcStrength','qcNightVision','qcFrozen','qcResistance'];
 const QC_EFFECT_LIMIT=3600;
 const qcSplashShots=[];
 function qcElixirState(target,keys){
@@ -2050,6 +2053,7 @@ function qcLoadElixirState(target,state,keys){
 const QC_EFFECTS={
  healing:{prop:null,max:2,color:'#ff779c',names:['Healing','Лечение','Зцілення','Curación'],aliases:['instant_health','лечение']},
  speed:{prop:'qcSwift',max:4,color:'#60f1ee',names:['Speed','Скорость','Швидкість','Rapidez'],aliases:['swiftness','скорость']},
+ jump_boost:{prop:'qcJumpBoost',max:4,color:'#8be971',names:['Jump Boost','Прыгучесть','Стрибучість','Salto mejorado'],aliases:['jump','jumpboost','leaping','прыгучесть','стрибучість','salto']},
  strength:{prop:'qcStrength',max:4,color:'#ff7956',names:['Strength','Сила','Сила','Fuerza'],aliases:['power','сила']},
  fire_resistance:{prop:'qcFireRes',max:1,color:'#ffc166',names:['Fire Resistance','Огнестойкость','Вогнестійкість','Resistencia al fuego'],aliases:['fire','огнестойкость']},
  night_vision:{prop:'qcNightVision',max:1,color:'#95abff',names:['Night Vision','Ночное зрение','Нічне бачення','Visión nocturna'],aliases:['night','ночное_зрение']},
@@ -2060,6 +2064,7 @@ const QC_EFFECTS={
  resistance:{prop:'qcResistance',max:4,color:'#a7acdc',names:['Resistance','Сопротивление','Опір','Resistencia'],aliases:['damage_resistance','сопротивление']}
 };
 const QC_BASIC_POTION_EFFECTS=new Map([
+ [QC_LEAP_POTION,['jump_boost',75]],
  [QC_HEAL_POTION,['healing',0]],[QC_PEARL_FLASK,['healing',0]],[QC_SWIFT_POTION,['speed',75]],[QC_POWER_POTION,['strength',65]],
  [QC_FIRE_POTION,['fire_resistance',90]],[QC_NIGHT_POTION,['night_vision',75]],[QC_POISON_POTION,['poison',22]],
  [QC_FREEZE_POTION,['freezing',14]],[QC_REGEN_POTION,['regeneration',25]],[QC_ABSORB_POTION,['absorption',80]],[QC_RESIST_POTION,['resistance',75]]
@@ -2090,8 +2095,9 @@ function qcPotionDisplay(id){
 }
 function qcRegenEvery(t){return 1/Math.max(1,qcEffectLevel(t,'regeneration'))}
 function qcPoisonEvery(t){return 1.6/Math.max(1,qcEffectLevel(t,'poison'))}
+const qcSpectatorEffects=new Set(['night_vision','speed']);
 function qcApplyEffect(t,key,level,seconds,hidden=false,force=false,scale=1,base=0){
- const d=QC_EFFECTS[key],self=t===P;if(!d||(self&&gameMode==='spectator')||!(t.hp>0)||t.dead)return false;
+ const d=QC_EFFECTS[key],self=t===P;if(!d||(self&&gameMode==='spectator'&&(!force||!qcSpectatorEffects.has(key)))||!(t.hp>0)||t.dead)return false;
  level=Math.max(1,Math.min(d.max,level|0));
  if(key==='healing'){
   t.hp=Math.min(self?20:qcPotionMaxHP(t),t.hp+Math.max(1,Math.round((base===QC_PEARL_FLASK?4:level===1?7:13)*scale)));
@@ -2126,7 +2132,7 @@ function qcEffectCommand(args){
  const cmd=args[0];
  if(cmd==='list'){addChat(Object.keys(QC_EFFECTS).join(', '));return}
  const usage='/effect <effect> <level> <seconds> [true|false] · /effect list · /effect clear [effect]';
- if(qcHardcore||gameMode==='spectator'||!worldLoaded||P.hp<=0){addChat(qcBrewLang('Command unavailable in this mode.','Команда недоступна в этом режиме.','Команда недоступна в цьому режимі.','Comando no disponible en este modo.'));return}
+ if(qcHardcore||gameMode==='spectator'&&cmd!=='clear'&&!qcSpectatorEffects.has(qcEffectKey(cmd))||!worldLoaded||P.hp<=0){addChat(qcBrewLang('Command unavailable in this mode.','Команда недоступна в этом режиме.','Команда недоступна в цьому режимі.','Comando no disponible en este modo.'));return}
  if(cmd==='clear'){
   const key=qcEffectKey(args[1]);
   if(args.length>2||args[1]&&!key){addChat(usage);return}
@@ -2276,6 +2282,8 @@ function qcStepSplashes(dt){
  }
 }
 const QC_BREW_LABELS=[
+ [QC_RABBIT_FOOT,'✿','Rabbit’s Foot','Кроличья лапка','Кроляча лапка','Pata de conejo'],
+ [QC_LEAP_POTION,'◌','Potion of Leaping','Зелье прыгучести','Зілля стрибучості','Poción de salto'],
  [I_MAGMA_CREAM,'🟠','Magma Cream','Магмовый сгусток','Магмовий згусток','Crema de magma'],
  [QC_WART,'🍄','Nether Wart','Незерский нарост','Незерський наріст','Verruga del Nether'],
  [QC_BREWER,'🧪','Brewing Stand','Зельеварка','Варильна стійка','Soporte para pociones'],
@@ -2305,6 +2313,7 @@ for(const [l,name] of Object.entries({en:'Gunpowder',ru:'Порох',uk:'Пор�
 for(const [l,name] of Object.entries({en:'Ice Shard',ru:'Ледышка',uk:'Крижинка',es:'Fragmento de hielo'}))I18N[l].items[85]=name;
 T[QC_WART]=[240,240,240];T[QC_WART_RIPE]=[135,135,135];T[QC_BREWER]=[140,140,140];
 const QC_BREW_RECIPES=new Map([
+ [QC_RABBIT_FOOT,[QC_AWKWARD,QC_LEAP_POTION]],
  [QC_WART,[QC_WATER_FLASK,QC_AWKWARD]],
  [QC_SUGAR,[QC_AWKWARD,QC_SWIFT_POTION]],
  [I_MAGMA_CREAM,[QC_AWKWARD,QC_FIRE_POTION]],
@@ -2744,27 +2753,29 @@ qcRegisterPlantArt(QC_DESERT_GRASS,QC_DESERT_GRASS_TILE,['Desert Grass','Пус�
 const QC_SUNFLOWER=8220,QC_SUNFLOWER_TOP=8221;
 const qcSunflower=id=>id===QC_SUNFLOWER||id===QC_SUNFLOWER_TOP;
 const qcSunflowerSoil=id=>[1,2,55,106,229,235].includes(id);
+const QC_SUN_STALK_TILE=435,QC_SUN_HEAD_TILE=436;
 const qcSunflowerNames=['Sunflower','Подсолнух','Соняшник','Girasol'];
-qcRegisterPlantArt(QC_SUNFLOWER,508,qcSunflowerNames);
-qcRegisterPlantArt(QC_SUNFLOWER_TOP,509,qcSunflowerNames);
-COL[508]='#638d33';COL[509]='#e7ab25';
-qcPaintPlantTile(508,(x,y)=>{
- if(x===7||x===8)return x===7?'#79a041':'#456829';
- const left=(x>=2&&x<=7&&Math.abs(y-7-(x-2)*.61)<1.7);
- const right=(x>=8&&x<=14&&Math.abs(y-13+(x-8)*.55)<1.45);
- return left||right?((x+y)%5===0?'#809c36':'#547c30'):'';
+qcRegisterPlantArt(QC_SUNFLOWER,QC_SUN_STALK_TILE,qcSunflowerNames);
+qcRegisterPlantArt(QC_SUNFLOWER_TOP,QC_SUN_HEAD_TILE,qcSunflowerNames);
+COL[QC_SUN_STALK_TILE]='#668b32';COL[QC_SUN_HEAD_TILE]='#f3b72a';
+const QC_SUNFLOWER_PIXELS=[
+ '....yyy....','..oyyyyyo..','..yyyyyyy..','.yyydddyyy.',
+ 'yyydsssdyoy','yyydsssdyyy','oyydsssdyyo',
+ '.yyydddyyy.','..yyyyyyy..','..oyyyyyo..','....yyy....'
+];
+const QC_SUNFLOWER_PALETTE=['#396326','#5b8c31','#83a937','#abc449','#916018','#c9871a','#f6bd23','#ffe262','#ab6e29','#7d4c27','#513125'];
+qcPaintPlantTile(QC_SUN_STALK_TILE,(x,y)=>{
+ const stem=x===7||x===8;if(stem)return QC_SUNFLOWER_PALETTE[x===7?2:0];
+ const left=x>=2&&x<=7&&y>=5+((x-2)>>1)&&y<=7+((x-2)>>1);
+ const right=x>=8&&x<=14&&y>=10-((x-8)>>1)&&y<=12-((x-8)>>1);
+ return left||right?QC_SUNFLOWER_PALETTE[(x+y)%4===0?2:1]:'';
 });
-qcPaintPlantTile(509,(x,y)=>{
- const a=x-7.5,b=y-6.5,r=Math.hypot(a,b);
- if(r<3.55){const n=(x*5+y*9+x*y)%11;return n<3?'#65402b':n<6?'#a66c38':n<9?'#8b5029':'#b47b41'}
- if(r<6.3+Math.cos(9*Math.atan2(b,a))*.73)return r<4.5?'#d89429':(x+y)%5===0?'#ffe284':'#f5bd3b';
- if(y>6&&(x===7||x===8))return x===7?'#79a041':'#456829';
- return '';
+qcPaintPlantTile(QC_SUN_HEAD_TILE,(x,y)=>{
+ const g=QC_SUNFLOWER_PIXELS[y-2]?.[x-2];if(!g||g==='.')return '';
+ const p=QC_SUNFLOWER_PALETTE,n=(x*7+y*11+x*y)%9;
+ return g==='s'?p[n<2?10:n<5?9:8]:g==='d'?p[n<3?9:8]:g==='o'?p[n<3?4:5]:p[n<3?7:6];
 });
-// The bottom atlas row holds a tiny material palette for the modeled sunflower.
-['#41632c','#5e853a','#86a747','#b2ba58','#8e511c','#c68623','#ffc842','#ffde6c','#a06c32','#794623','#583723'].forEach((c,i)=>{
- cx.fillStyle=c;cx.fillRect(508*16+i,15,1,1);
-});
+for(const [i,c] of QC_SUNFLOWER_PALETTE.entries()){cx.fillStyle=c;cx.fillRect(QC_SUN_STALK_TILE*16+i,15,1,1)}
 qcRegisterPlantArt(QC_CACTUS_FLOWER,455,['Cactus Flower','Цветок кактуса','Квітка кактуса','Flor de cactus']);
 COL[455]='#da64aa';
 qcPaintPlantTile(455,(x,y)=>{
@@ -7054,47 +7065,61 @@ function qcOccludesVoxelFace(id,neighbor,shaped){
   !((QC_GLASS.has(neighbor)||neighbor===9||neighbor===210||isLeaf(neighbor)||neighbor===56)&&neighbor!==id);
 }
 const qcSunflowerGeometry=(()=>{
- const lower=[],upper=[],palette=(c,p)=>[...p,(c+.5)/16,.5/16];
- const panel=(dst,pts,c,shade=1,both=false)=>dst.push([pts.map(p=>palette(c,p)),508,shade,both]);
- const box=(dst,min,max,colors)=>{
-  for(const [i,[normal,l,cs]] of FACES.entries()){
-   const points=cs.split(' ').map(p=>[...p.slice(0,3)].map((v,k)=>v==='1'?max[k]:min[k]));
-   panel(dst,points,Array.isArray(colors)?colors[i]:colors,l);
+ const lower=[],upper=[];
+ const quads=(dst,min,max,colors,faces=[0,1,2,3,4,5],image=null)=>{
+  for(const i of faces){
+   const [,light,pattern]=FACES[i];
+   const color=Array.isArray(colors)?colors[i]:colors,k=(color+.5)/16;
+   const pts=pattern.split(' ').map(p=>{
+    const q=[...p.slice(0,3)].map((v,a)=>v==='1'?max[a]:min[a]);
+    if(image){
+     const u=(2+(q[2]-image[0])/image[2])/16,v=1-(2+(image[1]-q[1])/image[2])/16;
+     return [...q,u,v];
+    }
+    return [...q,k,.5/16];
+   });
+   dst.push([pts,image?QC_SUN_HEAD_TILE:QC_SUN_STALK_TILE,light,false]);
   }
  };
- const field=[0,1,0,2,0,1];
- box(lower,[.43,0,.44],[.56,.56,.56],field);
- box(lower,[.47,.52,.44],[.59,1,.56],field);
- box(upper,[.49,0,.445],[.60,.49,.555],field);
- function leaf(dst,h,dx,dz,len){
-  const x=.52,z=.50,tip=[x+dx*len,h+.108,z+dz*len],base=[x,h,z],
-   a=[x+dx*len*.47+dz*.143,h+.045,z+dz*len*.47-dx*.143],
-   b=[x+dx*len*.47-dz*.143,h+.064,z+dz*len*.47+dx*.143],
-   ridge=[x+dx*len*.52,h+.123,z+dz*len*.52];
-  panel(dst,[base,a,ridge,tip],2,1,true);
-  panel(dst,[b,base,tip,ridge],1,.92,true);
-  const tip2=[tip[0]-dx*.032,tip[1]-.01,tip[2]-dz*.032];
-  panel(dst,[[x-.013,h+.008,z-.013],[x+.013,h+.008,z+.013],ridge,tip2],3,1,true);
+ const stem=[0,2,2,0,1,1],leaf=[0,2,2,0,1,1];
+ quads(lower,[7/16,0,7/16],[9/16,.625,9/16],stem,[0,1,2,4,5]);
+ quads(lower,[7/16,.625,7/16],[10/16,.6875,9/16],stem);
+ quads(lower,[8/16,.6875,7/16],[10/16,1,9/16],stem,[0,1,4,5]);
+ quads(upper,[8/16,0,7/16],[10/16,.5625,9/16],stem,[0,1,4,5]);
+ // Staggered voxel leaves: no diagonal planes, even side-on.
+ for(const [dst,x,y,z,which] of [[lower,8,4,7,-1],[lower,8,9,9,1],[upper,8,2,7,-1]]){
+  for(let step=0;step<4;step++){
+   const half=step===0||step===3?1:2,lift=step>>1,long=z+which*step;
+   const lo=[x-half+1,y+lift,long],hi=[x+half+1,y+lift+1,long+1];
+   quads(dst,lo.map(n=>n/16),hi.map(n=>n/16),leaf);
+  }
  }
- leaf(lower,.26,-.70,-.72,.45);leaf(lower,.54,-.57,.82,.49);leaf(upper,.045,-1,0,.40);
- const cy=.56,cz=.50;
- // Petals have thickness, with staggered gold tips and darker rear faces.
- for(let i=0;i<10;i++){
-  const a=i*Math.PI/5,si=Math.sin(a),co=Math.cos(a),r=.389+(i%2)*.035;
-  const point=(depth,rad,t)=>[depth,cy+co*rad-si*t,cz+si*rad+co*t];
-  const front=[point(.703,.115,-.064),point(.703,.115,.064),point(.744,r,-.059),point(.744,r,.059)];
-  const back=front.map(([x,y,z])=>[x-.065,y,z]);
-  panel(upper,front,i%3===0?7:6,1,true);
-  panel(upper,back,5,.84,true);
-  for(const [p,q] of [[0,2],[1,3],[2,3]])panel(upper,[front[p],front[q],back[p],back[q]],i%3===0?6:5,.92,true);
- }
- box(upper,[.528,.411,.358],[.716,.709,.642],[0,4,4,5,4,4]);
- box(upper,[.585,.383,.393],[.744,.737,.607],[0,4,4,5,4,4]);
- // Tile 509 contributes a pixel-textured seed head facing east.
- const uv=(x,y)=>[x/16,1-y/16];
- upper.push([[[.793,cy-.19,cz+.192,...uv(3.2,11.2)],[.793,cy-.19,cz-.192,...uv(12.8,11.2)],
-              [.793,cy+.19,cz+.192,...uv(3.2,1.8)],[.793,cy+.19,cz-.192,...uv(12.8,1.8)]],509,1,false]);
- box(upper,[.74,cy-.112,cz-.123],[.791,cy+.112,cz+.123],[9,9,10,8,9,9]);
+ const step=1/16,u0=2.5/16,top=15/16;
+ const mask=(y,z,seed)=>{const p=QC_SUNFLOWER_PIXELS[y]?.[z];return !!p&&p!=='.'&&(!seed||p==='d'||p==='s')};
+ const extrude=(a,b,seed)=>{
+  for(let y=0;y<11;y++){
+   for(let z=0;z<11;z++){
+    if(!mask(y,z,seed))continue;
+    const lo=[a,top-(y+1)*step,u0+z*step],hi=[b,top-y*step,u0+(z+1)*step];
+    const side=[];
+    if(!mask(y-1,z,seed))side.push(3);
+    if(!mask(y+1,z,seed))side.push(2);
+    if(!mask(y,z+1,seed))side.push(5);
+    if(!mask(y,z-1,seed))side.push(4);
+    if(side.length)quads(upper,lo,hi,seed?9:5,side);
+    const first=z===0||!mask(y,z-1,seed);
+    if(!first)continue;
+    let end=z+1;while(end<11&&mask(y,end,seed))end++;
+    const span=[b,hi[1],u0+end*step];
+    // Flat pixel faces on an extruded rim, with a visibly raised center toward +X.
+    if(!seed)quads(upper,lo,span,4,[0]);
+    quads(upper,lo,span,6,[1],[u0,top,step]);
+   }
+  }
+ };
+ quads(upper,[.53,.36,.35],[.676,.70,.65],[0,1,2,0,1,1]);
+ extrude(.61,.743,false);
+ extrude(.744,.856,true);
  return [lower,upper];
 })();
 const qcMeshFaces=FACES.map(([n,l,pattern])=>[n,l,pattern.split(' ').map(p=>Array.from(p,Number))]);
@@ -9311,6 +9336,11 @@ function qcMobLoot(m,rand=Math.random){
  if(qcIsSquid(m.qcType))return [[QC_TYPES[m.qcType].drop,1+Math.floor(rand()*3)]];
  if(m.qcType==='slime')return [[571,1+(rand()<.55?1:0)]];
  const burned=m.qcBurn>0||m.sunExposure>0||m.fireTicks>0;
+ if(m.kind==='rabbit'){
+  const meat=burned?105:m.drop,out=validItem(meat)?[[meat,1]]:[];
+  if(!(m.qcBaby>0)&&rand()<.20)out.push([QC_RABBIT_FOOT,1]);
+  return out;
+ }
  if(m.kind==='chicken'||m.kind==='cow'){
   const item=m.kind==='chicken'?94:QC_LEATHER,meat=burned?105:m.drop;
   return [...(validItem(meat)?[[meat,1]]:[]),[item,1+(rand()<.52?1:0)]];
@@ -10317,7 +10347,7 @@ function qcHopSlime(m,dt,dist){
  if(m.wander<=0){
   m.wander=active?.78+Math.random()*.32:1.4+Math.random()*1.1;
   const a=Math.random()*6.28;m.target=[m.x+Math.cos(a)*5,m.z+Math.sin(a)*5];
-  if(ground||wet)m.vy=active?4.35:3.45;
+  if(ground||wet){const kick=active?4.35:3.45;m.vy=wet?kick:qcMobGroundJump(m,kick,15)}
  }
  if(!ground||m.vy>0||wet)qcMoveMob(m,...(active?[P.x,P.z]:m.target||[m.x,m.z]),active?2.75:1.47,dt);
  m.vy=Math.max(qcPowderAt(m.x,m.y+Math.max(-.55,m.vy*dt)-.012,m.z)?-.72:-12,m.vy-(wet?6:15)*dt);
@@ -10427,6 +10457,14 @@ function qcFenceStopsMob(x,y,z){
  const here=get(a,b,c),below=get(a,b-1,c);
  return FENCE.has(here)||GATE.has(here)||(y<b+.5&&(FENCE.has(below)||GATE.has(below)));
 }
+function qcMobGroundJump(m,kick,gravity,x=m.x,z=m.z){
+ const level=qcEffectLevel(m,'jump_boost');if(!level)return kick;
+ const h=(QC_TYPES[m.qcType]?.h??(m.hostile?1.72:1))*qcMobAgeScale(m),boosted=kick+.63*level;
+ const origin=m.y+h,maxY=origin+boosted*boosted/(2*gravity),cells=[[Math.floor(m.x),Math.floor(m.z)],[Math.floor(x),Math.floor(z)]];
+ let cap=boosted;
+ for(let iy=Math.ceil(origin);iy<=Math.floor(maxY);iy++)if(cells.some(([ix,iz])=>qcSolid(get(ix,iy,iz)))){cap=Math.sqrt(2*gravity*Math.max(0,iy-origin-.06));break}
+ return Math.max(kick,Math.min(boosted,cap));
+}
 function qcJumpLedge(m,x,z,height,gravity,dt){
  if(qcFenceStopsMob(x,m.y,z))return false;
  const y=Math.floor(m.y+.001);
@@ -10434,7 +10472,7 @@ function qcJumpLedge(m,x,z,height,gravity,dt){
  for(let j=1;j<=Math.ceil(height+1.22)-1;j++){
   if(qcSolid(get(m.x|0,y+j,m.z|0))||qcSolid(get(x|0,y+j,z|0)))return false;
  }
- m.vy=Math.sqrt(2*gravity*1.22)+gravity*dt*.5;
+ m.vy=qcMobGroundJump(m,Math.sqrt(2*gravity*1.22),gravity,x,z)+gravity*dt*.5;
  return true;
 }
 function qcMoveMob(m,tx,tz,s,dt){
@@ -11271,6 +11309,8 @@ function qcStepPlayerFire(dt){
 let hgTimer=0;
 function updateSurvival(dt){
  qcStepOrchard(dt);qcStepPoison(dt);
+ if(P.hp>0&&gameMode==='spectator')for(const k of ['qcSwift','qcNightVision'])P[k]=Math.max(0,(P[k]||0)-dt);
+ if(P.hp>0&&gameMode!=='spectator'&&P.qcJumpBoost>0)P.qcJumpBoost=Math.max(0,P.qcJumpBoost-dt);
  if(P.hp>0&&gameMode!=='spectator')for(const k of ['qcFireRes','qcSwift','qcStrength','qcNightVision','qcResistance'])P[k]=Math.max(0,(P[k]||0)-dt);
  if(gameMode!=='survival'||P.hp<=0){qcQuenchPlayer();if(gameMode==='creative'&&P.hp>0)qcStepPlayerFreeze(dt);return}
  qcStepPlayerFire(dt);qcPowderPlayerContact(dt);qcStepPlayerFreeze(dt);
@@ -11931,7 +11971,8 @@ function qcEffectPotionInfo(id){return typeof qcPotionDisplay==='function'?qcPot
 function qcEffectPotionLine(p){return p.label+' '+qcEffectUiRoman(p.level)+' · '+qcEffectClock(p.time)}
 function qcEffectUiRender(now,visible){
  if(now&&now<qcEffectUiNext)return;if(now)qcEffectUiNext=now+150;
- const effects=visible&&gameMode!=='spectator'&&P.hp>0&&typeof qcActiveEffects==='function'?qcActiveEffects(P):[];
+ let effects=visible&&P.hp>0&&typeof qcActiveEffects==='function'?qcActiveEffects(P):[];
+ if(gameMode==='spectator')effects=effects.filter(e=>qcSpectatorEffects.has(e.key));
  const chips=effects.filter(e=>e&&e.time>0).map(e=>({...e,text:e.label+' '+qcEffectUiRoman(e.level),clock:qcEffectClock(e.time)}));
  for(const id of ['qc-effect-hud','qc-inv-effects']){
   const root=$(id);if(!root)continue;
@@ -13413,7 +13454,7 @@ function qcHoneyWall(){
    const vertical=qcHeld('jump')||jumping?5.8:spd*f*Math.sin(P.pitch)/len;
    P.vy+=(vertical-P.vy)*(1-Math.exp(-14*dt/4));
   }else{
-   if((qcHeld('jump')||jumping)&&(P.ground&&!crawl||water||lava)){P.vy=lava?3.8:water?5.8:8;if(P.ground)sfx('jump')}
+   if((qcHeld('jump')||jumping)&&(P.ground&&!crawl||water||lava)){P.vy=lava?3.8:water?5.8:8+1.35*qcEffectLevel(P,'jump_boost');if(P.ground)sfx('jump')}
    P.vy=Math.max(lava?-3.2:water?-2.2:-18,P.vy-(lava?12:water?10:24)*dt/4);
   }
   if(column>0){
@@ -13441,7 +13482,7 @@ function qcHoneyWall(){
    qcFluidContact(P,Math.max(0,-impact));
    if(!P.fly&&impact<-3&&!wasWet&&P.ground&&!wetFeet&&!lava){qcSoundStep(-impact);stepT=0}
    if(P.ground){
-     let damage=track?fallDamage(P.fallPeak,P.y):0;P.fallPeak=null;
+     let damage=track?Math.max(0,fallDamage(P.fallPeak,P.y)-qcEffectLevel(P,'jump_boost')):0;P.fallPeak=null;
      if(track&&impact<-4.5&&!wetFeet){
       const y=Math.floor(P.y-.1),cx=Math.floor(P.x),cz=Math.floor(P.z);
       for(let x=cx-1;x<=cx+1;x++)for(let z=cz-1;z<=cz+1;z++){
@@ -14123,7 +14164,7 @@ for(const tile of [456,457,458]){
  }
 }
 tex.needsUpdate=true;
-const qcCauldronBottles=new Set([QC_WATER_FLASK,QC_PEARL_FLASK,QC_LAVA_FLASK,QC_DRAGON_FLASK,QC_AWKWARD,QC_HEAL_POTION,QC_SWIFT_POTION,QC_FIRE_POTION,QC_NIGHT_POTION,QC_POWER_POTION,QC_POISON_POTION,QC_FREEZE_POTION,QC_REGEN_POTION,QC_ABSORB_POTION,QC_RESIST_POTION]);
+const qcCauldronBottles=new Set([QC_LEAP_POTION,QC_WATER_FLASK,QC_PEARL_FLASK,QC_LAVA_FLASK,QC_DRAGON_FLASK,QC_AWKWARD,QC_HEAL_POTION,QC_SWIFT_POTION,QC_FIRE_POTION,QC_NIGHT_POTION,QC_POWER_POTION,QC_POISON_POTION,QC_FREEZE_POTION,QC_REGEN_POTION,QC_ABSORB_POTION,QC_RESIST_POTION]);
 const qcCauldronBuckets=new Map([[QC_WATER_BUCKET,QC_WATER_FLASK],[QC_PEARL_BUCKET,QC_PEARL_FLASK],[QC_LAVA_BUCKET,QC_LAVA_FLASK]]);
 const qcCauldronBucketByFlask=new Map([...qcCauldronBuckets].map(([a,b])=>[b,a]));
 const qcArmorDye=(id,row)=>QC_LEATHER_ARMOR.includes(+id)&&qcCauldronDyes.has(row?.d)?row.d:0;
@@ -14186,7 +14227,7 @@ function qcCauldronUse(id){
  if(n)showItemToast(qc13Text('Cauldron','Котёл','Казан','Caldero')+' · '+(tr().items[qcCauldronDyes.get(d)?.flask??kind]||'')+' '+n+'/3');
  return true;
 }
-const qcCauldronFluidTint=(id,d)=>qcCauldronDyes.get(d)?.hex??(id===QC_PEARL_FLASK?'#82c3c7':id===QC_DRAGON_FLASK?'#ac66cb':id===QC_AWKWARD?'#9180b8':id===QC_HEAL_POTION?'#dc5784':id===QC_SWIFT_POTION?'#5ddcdd':id===QC_FIRE_POTION?'#ef8f37':id===QC_NIGHT_POTION?'#6f76e0':id===QC_POWER_POTION?'#e44d68':id===QC_POISON_POTION?'#79bc4e':id===QC_FREEZE_POTION?'#a9eef9':id===QC_REGEN_POTION?'#f68dbf':id===QC_ABSORB_POTION?'#f9cf61':id===QC_RESIST_POTION?'#a7acdc':'#629ad0');
+const qcCauldronFluidTint=(id,d)=>qcCauldronDyes.get(d)?.hex??(id===QC_PEARL_FLASK?'#82c3c7':id===QC_DRAGON_FLASK?'#ac66cb':id===QC_AWKWARD?'#9180b8':id===QC_HEAL_POTION?'#dc5784':id===QC_SWIFT_POTION?'#5ddcdd':id===QC_LEAP_POTION?'#78b765':id===QC_FIRE_POTION?'#ef8f37':id===QC_NIGHT_POTION?'#6f76e0':id===QC_POWER_POTION?'#e44d68':id===QC_POISON_POTION?'#79bc4e':id===QC_FREEZE_POTION?'#a9eef9':id===QC_REGEN_POTION?'#f68dbf':id===QC_ABSORB_POTION?'#f9cf61':id===QC_RESIST_POTION?'#a7acdc':'#629ad0');
 function qcCauldronIcon(c,id){
  if(id===QC_CAULDRON){
   c.fillStyle='#232930';c.fillRect(4,5,24,22);c.fillRect(6,25,4,4);c.fillRect(22,25,4,4);
@@ -14799,6 +14840,7 @@ function qcItemDropTexture(id){
 }
 // Distinct silhouettes as well as color, shared by slots, held items and drops.
 const qcPotionArt=new Map([
+ [QC_LEAP_POTION,[[4,4,2,2,2,4,6,8,8,8,6,6],'#bee8a9','#41933f','#8be971',5]],
  [QC_BOTTLE,[[4,4,2,2,4,6,8,8,8,8,6,4],'#9ebbc8',null,null,12]],
  [QC_WATER_FLASK,[[4,4,2,2,4,6,8,8,8,8,6,4],'#94c8ea','#245db9','#5ec1ff',6]],
  [QC_PEARL_FLASK,[[4,4,2,4,6,10,10,8,8,6,6,4],'#daf0ed','#458f9b','#b5f8ec',6]],
@@ -14948,8 +14990,8 @@ function qcPaintItem(c,id){
  if(qcCakeIcon(c,id))return;
  if(qcIsoBucket(c,id)||qcIsoPaint(c,id))return;
  if(id===QC_SUNFLOWER){
-  c.drawImage(atlas,509*16,0,16,16,6,1,20,20);
-  c.drawImage(atlas,508*16,0,16,15,6,21,20,10);return;
+  c.drawImage(atlas,QC_SUN_HEAD_TILE*16,0,16,16,6,1,20,20);
+  c.drawImage(atlas,QC_SUN_STALK_TILE*16,0,16,15,6,21,20,10);return;
  }
  if(qcKelpPaint(c,id))return;
  if(qcCauldronIcon(c,id))return;
@@ -14970,6 +15012,11 @@ function qcPaintItem(c,id){
   c.drawImage(atlas,offset+7,3,2,10,14,16,4,12);c.drawImage(atlas,offset,0,16,12,4,4,24,14);return;
  }
  if(qcPaintPotion(c,id))return;
+ if(id===QC_RABBIT_FOOT){
+  const art=['.....11.','....1221','...12321','..12341.','.12341..','12341...','1221....','.11.....'];
+  const palette={1:'#634735',2:'#d4aa87',3:'#f6dcc4',4:'#edacaa'};
+  art.forEach((row,y)=>[...row].forEach((pixel,x)=>{if(palette[pixel]){c.fillStyle=palette[pixel];c.fillRect(4+x*3,4+y*3,3,3)}}));return;
+ }
  if(id===QC_REDSTONE_DUST||id===QC_BREWER||id===453||id===QC_REDSTONE_TORCH){
   const masks={
    [QC_REDSTONE_DUST]:['........','..0.....','.012.0..','.123012.','..01231.','.02121..','..010...','........'],
@@ -15934,7 +15981,7 @@ const RECIPES=[
  for(const [ids,labels] of oakLabels)for(const id of ids)qcNameItem(id,labels);
 }
 const STACK_SIZE=64, QC_INVENTORY_CAP=36;
-const QC_STACK_SINGLES=new Set([QC_SPYGLASS,300,84,85,QC_AWKWARD,QC_HEAL_POTION,QC_SWIFT_POTION,QC_FIRE_POTION,QC_NIGHT_POTION,QC_POWER_POTION,QC_POISON_POTION,QC_FREEZE_POTION,QC_REGEN_POTION,QC_ABSORB_POTION,QC_RESIST_POTION,...QC_STRONG_POTIONS.keys(),...QC_SPLASH_POTIONS.keys()]);
+const QC_STACK_SINGLES=new Set([QC_LEAP_POTION,QC_SPYGLASS,300,84,85,QC_AWKWARD,QC_HEAL_POTION,QC_SWIFT_POTION,QC_FIRE_POTION,QC_NIGHT_POTION,QC_POWER_POTION,QC_POISON_POTION,QC_FREEZE_POTION,QC_REGEN_POTION,QC_ABSORB_POTION,QC_RESIST_POTION,...QC_STRONG_POTIONS.keys(),...QC_SPLASH_POTIONS.keys()]);
 const QC_STACK_BOTTLES=new Set([QC_BOTTLE,QC_HONEY_BOTTLE,QC_WATER_FLASK,QC_PEARL_FLASK,QC_DRAGON_FLASK,QC_LAVA_FLASK,...qcCauldronFlaskDyes.keys()]);
 function qcStackLimit(id){
  if(id===QC_TABLE_EGG)return 16;
@@ -18917,7 +18964,7 @@ function qcSafeOverworldSpawn(){
 function qcResetRespawnPosition(){
  const q=qcSafeOverworldSpawn();if(!q)return false;
  const [x,y,z]=q;qcDeathCause=null;P.qcEffectsMeta=Object.create(null);
- Object.assign(P,{x,y,z,vx:0,vy:0,vz:0,hp:20,hg:20,air:10,fallPeak:null,lavaBurn:0,ground:false,fly:false,qcAbsorb:0,qcGoldenTime:0,qcRegen:0,qcRegenBeat:0,qcPoison:0,qcPoisonBeat:0,qcFireRes:0,qcResistance:0,qcSwift:0,qcStrength:0,qcNightVision:0,qcFrozen:0,qcFrozenBeat:0,qcFireTime:0,qcFireBeat:0,qcSoulBurn:false,qcRot:0});
+ Object.assign(P,{x,y,z,vx:0,vy:0,vz:0,hp:20,hg:20,air:10,fallPeak:null,lavaBurn:0,ground:false,fly:false,qcAbsorb:0,qcGoldenTime:0,qcRegen:0,qcRegenBeat:0,qcPoison:0,qcPoisonBeat:0,qcFireRes:0,qcResistance:0,qcSwift:0,qcJumpBoost:0,qcStrength:0,qcNightVision:0,qcFrozen:0,qcFrozenBeat:0,qcFireTime:0,qcFireBeat:0,qcSoulBurn:false,qcRot:0});
  bodyHeight=STAND_HEIGHT;qcPortalDelay=1.6;qcPortalMustLeave=true;dirty=true;updateStatsUI();return true;
 }
 click('respawn',async()=>{
@@ -20271,7 +20318,7 @@ renderer.setAnimationLoop(t=>{
  for(const b of qcBoats)qcShadeBoat(b);
  for(const f of falling)qcShadeFalling(f,dt);
  for(const d of drops)if(QC_BOAT_TYPES.has(d.id))d.m.material.color.setScalar(qcEntityLight(d.x,d.y,d.z));
- if(!inMenu){stepFurnaces(dt);qc14StepOreGlow(dt);renderer.domElement.style.filter=P.qcNightVision>0&&gameMode==='survival'&&P.hp>0?'brightness(1.55) contrast(.86)':'';qcStepBrewing(dt);qcStepCopper(dt)}
+ if(!inMenu){stepFurnaces(dt);qc14StepOreGlow(dt);renderer.domElement.style.filter=P.qcNightVision>0&&P.hp>0?'brightness(1.55) contrast(.86)':'';qcStepBrewing(dt);qcStepCopper(dt)}
  flushChunks();if(!inMenu){updateParticles(dt);qcStepEffectBubbles(dt)}
  hurtFlash=Math.max(0,hurtFlash-dt);$('hurt-overlay').style.background='rgba(255,0,0,'+hurtFlash+')';const targetEye=qcRidingBoat ? .94 : playerHeight()-.2;eyeOffset=mix(eyeOffset,targetEye,1-Math.exp(-dt*18));if(eyeOffset>targetEye)eyeOffset=targetEye;qcRenderPlayerView(inMenu,t,dt);
  chunks.forEach((ms,i)=>{
