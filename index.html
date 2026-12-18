@@ -832,7 +832,7 @@ function qcMobFoley(dt,inMenu){
  const now=performance.now();
  let selected=null,score=Infinity;
  for(const m of mobs){
-  if(m.dead||m.hp<=0||!qcCanPlayMobVoice(m)||now<(qcFoleyMobLast.get(m)||0))continue;
+  if(m.dead||m.hp<=0||m.qcFuse>0||!qcCanPlayMobVoice(m)||now<(qcFoleyMobLast.get(m)||0))continue;
   const k=qcFoleyMobKey(m),d=Math.hypot(P.x-m.x,P.y-m.y,P.z-m.z),range=qcFoleyRange(k);
   const rank=d/range+Math.random()*.65;if(d<range&&rank<score){selected=m;score=rank}
  }
@@ -1162,6 +1162,7 @@ const QC_CAPTIONS={
  zombie:['Zombie groans','Стон зомби','Стогін зомбі','Gemido de zombi'],
  skeleton:['Skeleton rattles','Гремят кости скелета','Гримлять кістки скелета','Traqueteo de esqueleto'],
  creeper:['Creeper hisses','Шипит крипер','Шипить кріпер','Siseo de creeper'],
+ 'creeper-fuse':['Creeper fuse hisses','Шипит запал крипера','Шипить ґніт кріпера','Sisea la mecha del creeper'],
  blab:['Blab squeaks','Блаб пищит','Блаб пищить','El Blab gorjea'],
  'blab-pet':['Blab trills happily','Блаб радостно пищит','Блаб радісно пищить','El Blab gorjea feliz'],
  rabbit:['Rabbit chirps','Звук кролика','Звук кролика','Chirrido de conejo'],
@@ -1683,7 +1684,7 @@ for(const [lang,name] of Object.entries({en:'Spruce sapling',ru:'Саженец 
 const qcSaplingWood=new Map([[75,8],[76,19],[117,100],[QC_SPRUCE_SAPLING,21]]);
 const LEAF_IDS=[10,63,168,169,170,171,172,173],LEAF_SET=new Set(LEAF_IDS);
 const isLeaf=id=>LEAF_SET.has(id);
-const leavesForWood=(wood,frost)=>wood===19?(frost?171:168):wood===21?(frost?172:169):wood===100?(frost?173:170):(frost?63:10);
+const leavesForWood=(wood,frost)=>wood===243?244:wood===19?(frost?171:168):wood===21?(frost?172:169):wood===100?(frost?173:170):(frost?63:10);
 for(let i=0;i<6;i++){const tile=85+i;T[168+i]=[tile,tile,tile]}
 for(const [lang,names] of Object.entries({
  en:['Oak Leaves','Snowy Oak Leaves','Birch Leaves','Spruce Leaves','Jungle Leaves','Snowy Birch Leaves','Snowy Spruce Leaves','Snowy Jungle Leaves'],
@@ -2658,6 +2659,9 @@ function qcMiningProfile(id){
  if(id===QC_MAGMA_BLOCK)return ['pick',2.5,1];
  const slab=SLAB_VARIANTS.get(id)||qcStairs.get(id)||qcWalls.get(id);
  if(slab)id=slab.block;
+ if(id===39)return ['hoe',.85,0];
+ if(id===QC_MELON||id===QC_PUMPKIN||qcFruitFacings.has(id))return ['axe',1.15,0];
+ if(id>=5522&&id<=5525||id===QC_DRIED_KELP_BLOCK)return ['axe',1.35,0];
  if(id===QC_PEARL_ORE)return ['pick',7,4];
  if(id===197||id===QC_DEBRIS)return ['pick',14,4];
  if(id===469)return ['pick',4.0,2];
@@ -6648,6 +6652,7 @@ const qcFlammablePlants=new Set([43,44,45,75,76,77,91,102,103,117,158,237,242,25
 function qcFireFuel(id){
  if(qcFlammableLogs.has(id))return 11;
  if(isLeaf(id)||id===244)return 4.5;
+ if(qcHugeMushroomMaterial.has(id))return id===QC_HUGE_MUSHROOM_STEM?6:4;
  const material=(qcStairs.get(id)||SLAB_VARIANTS.get(id)||qcWalls.get(id))?.block??id;
  if(qcFlammablePlanks.has(material)||[54,71,112,114,7612].includes(id)||QC_BAMBOO_GATE_FORMS.has(id))return 7.5;
  if(material===39)return 5;
@@ -6795,18 +6800,85 @@ function qcCrystalStartFires(x,y,z){
   setBlock(a,b,c,qcSoulGround(base)?QC_SOUL_FIRE:QC_FIRE);
  }
 }
+function qcBlastEraseOldDrops(x,y,z,radius){
+ // Only items already present are swept away. Container loot and blocks
+ // broken by this blast are ejected afterward and can survive this blast.
+ const r2=radius*radius;
+ for(let i=drops.length-1;i>=0;i--){
+  const d=drops[i];
+  if((d.x-x)**2+(d.y-y)**2+(d.z-z)**2>r2)continue;
+  disposeMesh(d.m,true);drops.splice(i,1);
+ }
+}
+function qcBlastDropBlock(id,x,y,z,add){
+ if(qcCreativeOnly(id)||qcIsFire(id)||id===452||id===78)return;
+ if(qcCrop(id)){
+  const {family:[seed,produce],stage}=qcCropInfo(id);
+  if(seed!==produce||stage<3)add(seed,stage===3?2:1,x,y,z);
+  if(produce&&stage===3)add(produce,seed===produce?2+Math.floor(Math.random()*3):1,x,y,z);
+  return;
+ }
+ let drop=canonical(id),count=1;
+ const ore=qcDeepOreById.get(id);
+ if(qcRawOreDrops.has(id))drop=qcRawOreDrops.get(id);
+ else if(ore)drop=ore[2];
+ else if(id===88)drop=89;
+ else if(id===24)drop=33;
+ else if(id===QC_EMERALD_ORE)drop=QC_EMERALD;
+ else if(id===QC_REDSTONE_ORE)drop=QC_REDSTONE_DUST;
+ else if(id===QC_LAPIS_ORE)drop=QC_LAPIS;
+ else if(id===QC_PEARL_ORE)drop=QC_PEARLESCENT;
+ else if(id===467)drop=QC_GLOW_DUST;
+ else if(id===1||id===106||id===52||id===QC_FARM_RECOVERY)drop=2;
+ else if(id===3)drop=23;
+ else if(id===QC_DEEPSLATE)drop=QC_COBBLED_DEEPSLATE;
+ else if(id===228)drop=349;
+ else if(id===QC_BOOKSHELF)drop=QC_TABLE_BOOK_REFERENCE;
+ else if(id===QC_MELON)drop=QC_MELON_SLICE;
+ else if(id===QC_CHORUS_FLOWER)drop=QC_CHORUS_FRUIT;
+ else if(id===QC_UNRIPE_BUSH||id===214)drop=0;
+ else if(id===56)drop=85;
+ else if(isSnowLayer(id))drop=84;
+ else if(isLeaf(id)||id===62)drop=57;
+ else if(id===43||qcTallGrass(id))drop=Math.random()<.30?QC_WHEAT_SEEDS:0;
+ else if(id===64&&Math.random()<.20)drop=95;
+ else if(id===48||id===116)drop=qcBedColors.get(idx(x,y,z))||48;
+ if(id===QC_LAPIS_ORE||id===7907)count=3+Math.floor(Math.random()*3);
+ else if(id===467||qcDeepRedOre(id))count=2+Math.floor(Math.random()*3);
+ else if(id===QC_BOOKSHELF)count=3;
+ else if(id===QC_MELON)count=3+Math.floor(Math.random()*5);
+ add(drop,count,x,y,z);
+}
 function qcGameBlast(x,y,z,cause,owner=null,mobTriggered=false){
  const spec=QC_BLAST_SPECS[cause==='creeper'&&owner?.qcCharged?'charged':cause];
  const grief=cause==='tnt'?gamerules.tntGriefing!==false:!(cause==='creeper'||mobTriggered)||gamerules.mobGriefing!==false;
+ qcBlastEraseOldDrops(x,y,z,spec.blocks);
+ if(cause==='tnt'){const a=Math.floor(x),b=Math.floor(y),c=Math.floor(z);if(get(a,b,c)===78)setBlock(a,b,c,0)}
+ // Stack common crater debris by item rather than creating hundreds of meshes.
+ const loot=new Map(),add=(id,n,a,b,c)=>{
+  if(!validItem(id)||qcCreativeOnly(id))return;
+  const v=loot.get(id);if(v){v.n+=n;return}
+  loot.set(id,{n,a,b,c});
+ };
  if(grief)for(let a=Math.floor(x-spec.blocks);a<=Math.floor(x+spec.blocks);a++)
   for(let b=Math.floor(y-spec.blocks);b<=Math.floor(y+spec.blocks);b++)
    for(let c=Math.floor(z-spec.blocks);c<=Math.floor(z+spec.blocks);c++){
     if(!inside(a,b,c)||Math.hypot(a+.5-x,b+.5-y,c+.5-z)>spec.blocks)continue;
     const id=get(a,b,c);if(qcBlastProtected(id))continue;
     if(id===78){ignite(a,b,c,.3+Math.random()*.4);continue}
-    setBlock(a,b,c,0);if([8,19,21,100].includes(id))queueLeaves(a,b,c);
+    qcBlastDropBlock(id,a,b,c,add);
+    // Legacy beds and doors use two cells for one item; modern panels and
+    // paired foliage already clear their mates through setBlock hooks.
+    if(id===48&&get(a,b,c+1)===116)setBlock(a,b,c+1,0,true);
+    if(id===116&&get(a,b,c-1)===48)setBlock(a,b,c-1,0,true);
+    if(!QC_PANEL_FORMS.has(id)&&DOOR.has(id)){
+     const dy=get(a,b-1,c)===id?-1:get(a,b+1,c)===id?1:0;
+     if(dy)setBlock(a,b+dy,c,0,true);
+    }
+    setBlock(a,b,c,0);if(qcLeafTreeTrunks.has(id))queueLeaves(a,b,c);
    }
  if(grief&&cause==='crystal')qcCrystalStartFires(x,y,z);
+ for(const [id,{n,a,b,c}] of loot)spawnDrop(a+.5,b+.32,c+.5,id,(Math.random()-.5)*1.2,2.1,(Math.random()-.5)*1.2,.5,n);
  spawnParticles(x-.5,y-.5,z-.5,spec.color,spec.count);
  spawnParticles(x-.5,y-.5,z-.5,'#777777',cause==='tnt'?30:14);breakSound(3);
  if(cause==='tnt')breakSound(1);
@@ -6822,44 +6894,41 @@ function qcGameBlast(x,y,z,cause,owner=null,mobTriggered=false){
  dirty=true;
 }
 function explode(x,y,z){
- if(get(x,y,z)===78)setBlock(x,y,z,0);
  qcGameBlast(x+.5,y+.5,z+.5,'tnt');
 }
 let growT=0;
 function growSaplings(dt,only){
- if(only===undefined){growT+=dt;if(growT<2)return;growT=0}
+ if(only===undefined){growT+=dt;if(growT<2)return false;growT=0}
  for(const k in only===undefined?edits:{[only]:1}){
-  const id=data[k];
-  // Only planted fungi are eligible for slow natural growth. Naturally
-  // generated forest fungi remain where they spawned until bonemealed.
+  const id=data[k],i=+k,x=i%N,z=Math.floor(i/N)%N,y=qcIndexY(i);
   if(qcFungusWood.has(id)){
    if(only!==undefined||Math.random()<1/180){
-    const key=+k;qcGrowNetherFungus(key%N,qcIndexY(key),Math.floor(key/N)%N);
+    const didGrow=qcGrowNetherFungus(x,y,z);
+    if(only!==undefined)return didGrow;
    }
    continue;
   }
   if(!qcSaplingWood.has(id)||only===undefined&&Math.random()>1/30)continue;
-  const i=+k,x=i%N,z=(i/N|0)%N,y=qcIndexY(i);
-  const wood=qcSaplingWood.get(id),spruce=wood===21,length=spruce?5+Math.floor(qcCaveRandom(x,y,z)*3):4;
-  if(y+length>=H||!inside(x,y-1,z)||![1,2,55,106,229,235].includes(get(x,y-1,z)))continue;
-  let blocked=false;
-  for(let d=1;d<=length;d++)if(get(x,y+d,z))blocked=true;
-  if(blocked)continue;
-  const put=(a,b,c,v)=>{data[idx(a,b,c)]=edits[idx(a,b,c)]=v};
-  for(let d=0;d<length;d++)put(x,y+d,z,wood);
+  const wood=qcSaplingWood.get(id),spruce=wood===21,sl=qcCaveRandom(x,y,z),length=spruce?5+Math.floor(sl*3):wood===243?4+Math.floor(sl*2):4;
+  const soils=wood===243?qcSiftSaplingSoils:[1,2,55,106,229,235,QC_ROOTED_DIRT,QC_COARSE_DIRT];
+  if(y+length>=H||!inside(x,y-1,z)||!soils.includes(get(x,y-1,z)))continue;
+  const core=[],canopy=[];
+  for(let d=0;d<length;d++)core.push([x,y+d,z,wood]);
   const biome=getBiome(x,z),frost=biome==='Winter'||spruce&&(biome==='Taiga'||biome==='Mountains')&&y>=32;
   for(let d=spruce?1:2;d<=length;d++){
    const r=spruce?(d===length?0:d===length-1?1:d%2?2:1):2;
    for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++){
     const distance=Math.abs(a)+Math.abs(b);
     if(spruce?distance>r+1:distance+Math.max(0,d-3)*2>=4)continue;
-    if(inside(x+a,y+d,z+b)&&!get(x+a,y+d,z+b))put(x+a,y+d,z+b,leavesForWood(wood,frost));
+    canopy.push([x+a,y+d,z+b,leavesForWood(wood,frost)]);
    }
   }
-  dirty=true;
-  const chunk=new Set();for(const a of [-3,3])for(const b of [-3,3])if(inside(x+a,0,z+b))chunk.add(((x+a)/C|0)+((z+b)/C|0)*CHUNKS);
-  chunk.add((x/C|0)+(z/C|0)*CHUNKS);chunk.forEach(c=>build(c%CHUNKS,c/CHUNKS|0));
+  const plan=qcPlanRoomyGrowth(core,canopy);
+  if(!plan)continue;
+  for(const [a,b,c,v] of plan)setBlock(a,b,c,v,true);
+  if(only!==undefined)return true;
  }
+ return false;
 }
 const loose=id=>id===5||id===64||qcConcreteByPowder.has(id);
 const falling=[],leafQueue=[];
@@ -6872,12 +6941,14 @@ function queueLeaves(x,y,z){
 function decayLeaves(dt){
  for(let i=leafQueue.length-1;i>=0;i--){
   const q=leafQueue[i];q.t-=dt;if(q.t>0)continue;leafQueue.splice(i,1);
-  const {x,y,z}=q;if(!isLeaf(get(x,y,z)))continue;
-  let linked=false;for(let a=-3;a<=3&&!linked;a++)for(let b=-4;b<=3&&!linked;b++)for(let c=-3;c<=3;c++)if([8,19,21,100].includes(get(x+a,y+b,z+c))){linked=true;break}
+  const {x,y,z}=q,leaf=get(x,y,z);if(!isLeaf(leaf))continue;
+  const expected=qcLeafSpecies.get(leaf)?.[1];let linked=false;
+  for(let a=-3;a<=3&&!linked;a++)for(let b=-4;b<=3&&!linked;b++)for(let c=-3;c<=3;c++){
+   const v=get(x+a,y+b,z+c);
+   if(expected?v===expected:qcLeafTreeTrunks.has(v)){linked=true;break}
+  }
   if(linked)continue;
-  const spruce=[169,172].includes(get(x,y,z));setBlock(x,y,z,0);
-  if(spruce&&Math.random()<.05)spawnDrop(x+.5,y,z+.5,QC_SPRUCE_SAPLING);
-  else if(Math.random()<.09)spawnDrop(x+.5,y,z+.5,Math.random()<.2?15:57);
+  setBlock(x,y,z,0);qcDropOrdinaryLeafLoot(x,y,z,leaf,false,true);
  }
 }
 function qcDropIcicle(x,y,z,id=219){
@@ -7604,20 +7675,21 @@ function qcMarkMobHurt(m,seconds=.35){
 // Apply the flash after multiplying the texture/vertex color. A red material
 // multiplier alone cannot make green texels red, and has little effect on black ones.
 function qcTintMobMaterial(mat){
- const clone=mat.clone(),strength={value:0},light={value:1};
+ const clone=mat.clone(),strength={value:0},light={value:1},white={value:0};
  const before=mat.onBeforeCompile,key=mat.customProgramCacheKey();
- clone.userData.qcDamageTint={strength,light};
- clone.customProgramCacheKey=()=>key+'|qc-mob-hit-1';
+ clone.userData.qcDamageTint={strength,light,white};
+ clone.customProgramCacheKey=()=>key+'|qc-mob-hit-2';
  clone.onBeforeCompile=function(shader,renderer){
   before.call(this,shader,renderer);
   const at=shader.fragmentShader.includes('#include <color_fragment>')?'#include <color_fragment>':'#include <map_fragment>';
   if(!shader.fragmentShader.includes(at)){clone.userData.qcDamageTint.fallback=true;return}
   shader.uniforms.qcMobFlash=strength;
-  shader.uniforms.qcMobLight=light;
-  shader.fragmentShader='uniform float qcMobFlash;\nuniform float qcMobLight;\n'+shader.fragmentShader.replace(at,at+`
+  shader.uniforms.qcMobLight=light;shader.uniforms.qcMobFuseWhite=white;
+  shader.fragmentShader='uniform float qcMobFlash;\nuniform float qcMobLight;\nuniform float qcMobFuseWhite;\n'+shader.fragmentShader.replace(at,at+`
    float qcHitValue=max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b);
    vec3 qcHitRed=vec3(0.86,0.132,0.15)*max(qcHitValue,0.115*qcMobLight);
    diffuseColor.rgb=mix(diffuseColor.rgb,qcHitRed,qcMobFlash);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.0),qcMobFuseWhite);
   `);
  };
  return clone;
@@ -7635,8 +7707,8 @@ function qcRenderMobTint(m){
  const ambient=qcEntityLight(m.x,m.y+.21,m.z);
  // Blazes emit light themselves, but still darken compared with full daylight.
  const light=m.qcType==='glow_squid'?Math.max(ambient,.78):m.qcType==='blaze'?Math.max(ambient,.46+.028*Math.sin((m.phase||0)*3.2)):ambient;
- const flash=Math.max(0,m.qcHitFlash??m.hurt??0);
- if(!flash&&light===1){qcRestoreMobTint(m);return}
+ const flash=Math.max(0,m.qcHitFlash??m.hurt??0),white=qcCreeperFlash(m);
+ if(!flash&&!white&&light===1){qcRestoreMobTint(m);return}
  if(!m.qcHurtParts)m.qcHurtParts=new Map();
  const amount=.42*Math.min(1,flash/.18);
  m.mesh.traverse(node=>{
@@ -7655,7 +7727,7 @@ function qcRenderMobTint(m){
    const base=Array.isArray(record[1])?source[i].color:node.userData.base||source[i].color;
    clone.color.copy(base).multiplyScalar(light);
    const tint=clone.userData.qcDamageTint;
-   tint.strength.value=amount;tint.light.value=light;
+   tint.strength.value=amount;tint.light.value=light;tint.white.value=white;
    if(tint.fallback&&amount){
     const strength=Math.max(clone.color.r,clone.color.g,clone.color.b,.115*light);
     clone.color.multiplyScalar(1-amount);
@@ -7663,9 +7735,36 @@ function qcRenderMobTint(m){
     clone.color.g+=.132*strength*amount;
     clone.color.b+=.15*strength*amount;
    }
+   if(tint.fallback&&white)clone.color.lerp(qcFusePureWhite,white);
   }
  });
 }
+const qcFusePureWhite=new THREE.Color(0xffffff);
+const QC_CREEPER_FUSE_SECONDS=2.05,QC_CREEPER_ARM_RANGE=1.7,QC_CREEPER_CANCEL_RANGE=3.25;
+function qcStepCreeperFuse(m,dt,distance){
+ if(gameMode!=='survival'||P.hp<=0||m.hp<=0||m.dead
+     ||distance>(m.qcFuse>0?QC_CREEPER_CANCEL_RANGE:QC_CREEPER_ARM_RANGE)){
+  m.qcFuse=0;return false;
+ }
+ const body=new THREE.Vector3(m.x,m.y+.78,m.z),target=new THREE.Vector3(P.x,P.y+playerHeight()*.52,P.z);
+ if(!qcSplashClear(body,target)){m.qcFuse=0;return false}
+ if(!(m.qcFuse>0)){
+  m.qcFuse=QC_CREEPER_FUSE_SECONDS;
+  qcCaption('creeper-fuse',m);
+  qcFoleyVoice([['n',2680,1340,.79],['n',1640,2870,.43,.17,.48]],.19*cfg.vol);
+ }
+ m.walk=false;
+ m.qcFuse=Math.max(0,m.qcFuse-dt);
+ return m.qcFuse<=0;
+}
+function qcCreeperFlash(m){
+ if(m.dead||m.hp<=0||!(m.qcFuse>0))return 0;
+ if(reducedMotion.matches)return .39;
+ const elapsed=QC_CREEPER_FUSE_SECONDS-m.qcFuse;
+ const wave=Math.cos(2*Math.PI*(2.25*elapsed+1.05*elapsed*elapsed));
+ return wave>.1?.36+.56*Math.pow(wave,.85):0;
+}
+
 function updateMobs(dt){
  qcStepMobs(dt);qcStepSpawners(dt);
  if(qcMobDim()==='overworld'&&isNight&&gameMode==='survival'){nightSpawnT+=dt;if(nightSpawnT>9){nightSpawnT=0;if(mobs.filter(m=>m.hostile&&!m.dead).length<9)spawnSurfaceHostile()}}else nightSpawnT=0;
@@ -7705,14 +7804,15 @@ function updateMobs(dt){
   const dist=Math.hypot(P.x-m.x,P.y-m.y,P.z-m.z);
   if(m.hostile&&gameMode==='survival'&&dist<(m.qcNightVision>0?14:10)){
    m.yaw=Math.atan2(P.x-m.x,P.z-m.z);m.walk=!qcFrostThrow(m,dt,dist);
-   if(dist<1.5&&m.cd<=0){
-    if(m.creeper){
-     sfx('hiss');spawnParticles(m.x-.5,m.y+.5,m.z-.5,'#aaffaa',12);
+   if(m.creeper||m.kind==='creeper'){
+    if(qcStepCreeperFuse(m,dt,dist)){
      qcGameBlast(m.x,m.y+.55,m.z,'creeper',m);qcRestoreMobTint(m);disposeMesh(m.mesh);mobs.splice(i,1);continue;
     }
+   }else if(dist<1.5&&m.cd<=0){
     m.cd=1.1+(m.qcFrozen>0?.7:0);damagePlayer(2+(m.qcStrength>0?2:0));
    }
   }else{
+   if(m.qcFuse>0)m.qcFuse=0;
    m.timer-=dt;if(m.timer<=0){m.timer=1.5+Math.random()*3;m.walk=Math.random()<.7;m.yaw+=(Math.random()-.5)*2.4}
   }
   const underMob=get(m.x|0,Math.floor(m.y-.1),m.z|0);
@@ -10274,8 +10374,8 @@ const qcAzaleaPlants=new Set([QC_AZALEA_GREEN,QC_AZALEA]);
 const qcAzaleaGround=new Set([1,2,106,211,229,235,QC_ROOTED_DIRT,QC_COARSE_DIRT]);
 for(const [id,tile,names] of [
  [QC_AZALEA_GREEN,498,['Azalea','Азалия','Азалія','Azalea']],
- [QC_AZALEA_LEAVES,499,['Azalea Leaves','Листва азалии','Листя азалії','Hojas de azalea']],
- [QC_FLOWERING_AZALEA_LEAVES,500,['Flowering Azalea Leaves','Цветущая листва азалии','Квітуче листя азалії','Hojas de azalea florecida']],
+ [QC_AZALEA_LEAVES,357,['Azalea Leaves','Листва азалии','Листя азалії','Hojas de azalea']],
+ [QC_FLOWERING_AZALEA_LEAVES,358,['Flowering Azalea Leaves','Цветущая листва азалии','Квітуче листя азалії','Hojas de azalea florecida']],
  [QC_ROOTED_DIRT,501,['Rooted Dirt','Корнистая земля','Корениста земля','Tierra enraizada']],
  [QC_COARSE_DIRT,502,['Coarse Dirt','Каменистая земля','Кам’яниста земля','Tierra estéril']]
 ]){
@@ -10289,14 +10389,39 @@ qcPaintPlantTile(498,(x,y)=>{
  if(left<16||right<21)return ['#52782e','#92aa4c','#657d35'][(x*7+y*5+x*y)%3];
  if(y>=9&&Math.abs(x-7-(y<12?1:0))<=1)return x===7?'#a5865e':'#684632';
 });
-for(const [j,tile] of [499,500].entries()){
- cx.clearRect(tile*16,0,16,16);COL[tile]='#627d39';
+// Dense, rounded azalea leaves with pierced shade pockets. Flowers share
+// the same foliage rather than replacing it with a wall of pink pixels.
+const qcAzaleaFronds=[
+ [1,2,3,2,-1],[7,2,4,2,1],[12,1,3,2,-1],[14,6,4,3,1],
+ [4,6,4,3,1],[9,7,3,2,-1],[0,10,4,3,1],[6,11,4,3,-1],
+ [12,12,3,3,1],[2,15,3,2,-1],[10,15,4,2,1]
+];
+const qcAzaleaBlossoms=[[3,4,0],[11,9,1],[5,13,2]];
+for(const [flower,tile] of [357,358].entries()){
+ cx.clearRect(tile*16,0,16,16);
+ COL[tile]=flower?'#78825a':'#54794b';
  for(let y=0;y<16;y++)for(let x=0;x<16;x++){
-  const grain=(x*17+y*29+x*y*7)%43;
-  if(grain<4)continue;
-  const detail=((x+3*(y>>2))%7-3)**2+((y+2*(x>>3))%6-3)**2;
-  cx.fillStyle=j&&detail<3?(detail===0?'#f9c6b1':'#d87da4'):['#3b5d30','#647d39','#89a449','#50743b'][grain%4];
-  cx.fillRect(tile*16+x,y,1,1);
+  const n=(x*13+y*23+x*y*11)%37;
+  let closest=Infinity,di=0,du=0,dv=0;
+  for(const [j,[ax,ay,w,h,slant]] of qcAzaleaFronds.entries()){
+   const v=(y-ay+24)%16-8,u=(x-ax+24)%16-8 + v*slant*.34;
+   const f=(u/w)**2+(v/h)**2;
+   if(f<closest){closest=f;di=j;du=u;dv=v}
+  }
+  let color;
+  if(closest<=1.12){
+   const midrib=Math.abs(dv-du*.30)<.44&&Math.abs(du)>1.2;
+   color=closest>.81?'#304d38':midrib||n<5?'#8caa61':
+    dv<-1?'#668f50':n>28||di%3===0?'#547e49':'#416441';
+  }else if(closest<1.8&&n%5!==0)color=n<7?'#33523e':'#243b32';
+  if(closest>.63&&n<6)color=null;
+  if(flower)for(const [a,b,i] of qcAzaleaBlossoms){
+   const u=x-a,v=y-b;
+   if(u===0&&v===0){color='#f0d9ac';break}
+   if(Math.abs(u)+Math.abs(v)===1){color=v<0||u<0?'#cf9feb':'#a972cf';break}
+   if((i%2?u===1:u===-1)&&v===-1||Math.abs(u)===1&&v===1){color='#7953a5';break}
+  }
+  if(color){cx.fillStyle=color;cx.fillRect(tile*16+x,y,1,1)}
  }
 }
 COL[498]='#657d35';COL[501]='#81563d';COL[502]='#795b48';
@@ -10310,6 +10435,86 @@ for(let y=0;y<16;y++)for(let x=0;x<16;x++){
  cx.fillRect(502*16+x,y,1,1);
 }
 tex.needsUpdate=true;
+const QC_HUGE_MUSHROOM_STEM=8460,QC_BROWN_MUSHROOM_CAP=8461,QC_RED_MUSHROOM_CAP=8462;
+const qcHugeMushroomTypes=new Map([[158,QC_BROWN_MUSHROOM_CAP],[255,QC_RED_MUSHROOM_CAP]]);
+const qcHugeMushroomMaterial=new Map([[QC_HUGE_MUSHROOM_STEM,0],[QC_BROWN_MUSHROOM_CAP,158],[QC_RED_MUSHROOM_CAP,255]]);
+const qcHugeMushroomSoils=new Set([1,2,106,211,229,235,QC_ROOTED_DIRT,QC_COARSE_DIRT]);
+for(const [id,t,names] of [
+ [QC_HUGE_MUSHROOM_STEM,[353,352,353],['Mushroom Stem','Грибная ножка','Грибна ніжка','Tallo de champiñón']],
+ [QC_BROWN_MUSHROOM_CAP,[354,354,356],['Brown Mushroom Cap','Шляпка коричневого гриба','Шапинка коричневого гриба','Sombrero de champiñón marrón']],
+ [QC_RED_MUSHROOM_CAP,[355,355,356],['Red Mushroom Cap','Шляпка красного гриба','Шапинка червоного гриба','Sombrero de champiñón rojo']]
+]){
+ T[id]=t;QC_AXE_BLOCKS.add(id);qcNameItem(id,names);
+}
+const qcHugeSpots=[[3,3,2],[11,2,2],[7,7,1],[2,12,1],[12,11,3],[8,15,1]];
+for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+ const n=(x*17+y*13+x*y*7)%29;
+ const stem=['#ae947c','#c4ad91','#ddc8aa','#eadbc1'];
+ const brown=['#704b38','#a4714d','#b07e54','#c89563'];
+ const red=['#982f34','#b83e38','#d25345','#f0d3a3'];
+ const pale=['#8e7060','#a78770','#c0a086','#e3c6a1'];
+ const spot=qcHugeSpots.some(([a,b,r])=>(x-a)**2+(y-b)**2<r*r+1);
+ const ring=Math.floor(Math.hypot(x-7.5,y-7.5)*1.1)%4;
+ for(const [tile,color] of [
+  [352,stem[x%5===1?0:n<4?3:x%4===0?1:2]],
+  [353,stem[ring===0?0:n<5?3:2]],
+  [354,brown[x===0||y===15?0:n<5?3:n>17?1:2]],
+  [355,red[spot?3:x===0||y===15?0:n<8?1:2]],
+  [356,pale[Math.abs((Math.atan2(y-7.5,x-7.5)*11)%1)<.24?0:n<5?3:2]]
+ ]){cx.fillStyle=color;cx.fillRect(tile*16+x,y,1,1)}
+}
+Object.assign(COL,{352:'#d2b99b',353:'#d4bda2',354:'#a87651',355:'#c2453d',356:'#bd9c84'});
+tex.needsUpdate=true;
+const qcGrowthTouchesPlayer=(x,y,z)=>P.x+.3>x&&P.x-.3<x+1&&P.z+.3>z&&P.z-.3<z+1&&P.y+playerHeight()>y&&P.y<y+1;
+const qcGrowthDirections=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+function qcPlanRoomyGrowth(core,canopy){
+ // The first cell holds the sapling/mushroom. The player intentionally
+ // planted it here, so clear trunk air can be reused after harvesting a tree.
+ if(core.some(([x,y,z],i)=>!inside(x,y,z)||(i>0&&get(x,y,z)!==0)||qcGrowthTouchesPlayer(x,y,z)))return null;
+ const body=new Set(core.map(([x,y,z])=>idx(x,y,z))),free=new Map();
+ let wanted=0;
+ for(const [x,y,z,id] of canopy){
+  const k=inside(x,y,z)?idx(x,y,z):-1;
+  if(body.has(k))continue;
+  wanted++;
+  // Air is available even after a previous harvest; real blocks stay.
+  if(k>=0&&get(x,y,z)===0&&!qcGrowthTouchesPlayer(x,y,z))free.set(k,[x,y,z,id]);
+ }
+ const plan=core.slice();
+ for(let i=0;i<plan.length;i++){
+  const [x,y,z]=plan[i];
+  for(const [a,b,c] of qcGrowthDirections){
+   if(!inside(x+a,y+b,z+c))continue;
+   const k=idx(x+a,y+b,z+c),part=free.get(k);
+   if(part){plan.push(part);free.delete(k)}
+  }
+ }
+ return plan.length-core.length>=Math.max(3,Math.ceil(wanted*.34))?plan:null;
+}
+function qcGrowHugeMushroom(x,y,z){
+ const type=get(x,y,z),cap=qcHugeMushroomTypes.get(type);
+ if(!cap||!qcHugeMushroomSoils.has(get(x,y-1,z)))return false;
+ const h=4+Math.floor(qcCaveRandom(x,8612+y,z)*2),core=[],canopy=[];
+ for(let d=0;d<h;d++)core.push([x,y+d,z,QC_HUGE_MUSHROOM_STEM]);
+ core.push([x,y+h,z,cap]);
+ if(type===158){
+  for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++)
+   if(Math.abs(a)+Math.abs(b)<6)canopy.push([x+a,y+h,z+b,cap]);
+ }else{
+  for(let d=h-2;d<=h+1;d++)for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
+   const radius=Math.max(Math.abs(a),Math.abs(b)),distance=Math.abs(a)+Math.abs(b);
+   if(d===h+1?distance<=1:d===h?radius<=1||distance===2:d===h-1?radius===2&&distance<4:distance===2&&radius===2)
+    canopy.push([x+a,y+d,z+b,cap]);
+  }
+  // Back the overhanging lower skirt with a connected inner rim.
+  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)if(a||b)canopy.push([x+a,y+h-1,z+b,cap]);
+ }
+ const plan=qcPlanRoomyGrowth(core,canopy);
+ if(!plan)return false;
+ for(const [a,b,c,id] of plan)setBlock(a,b,c,id,true);
+ return true;
+}
+
 let qcAzaleaSurfaceHeights=null;
 function qcAzaleaTree(x,y,z,natural=false){
  const start=get(x,y,z),ground=get(x,y-1,z);
@@ -10321,12 +10526,13 @@ function qcAzaleaTree(x,y,z,natural=false){
   const variation=qcCaveRandom(x+a,8114+y+d,z+c);
   parts.push([x+a,y+d,z+c,flowering&&variation<.32?QC_FLOWERING_AZALEA_LEAVES:QC_AZALEA_LEAVES]);
  }
- if(parts.some(([a,b,c],i)=>!inside(a,b,c)||(i>0&&get(a,b,c)!==0)||
-   !natural&&P.x+.3>a&&P.x-.3<a+1&&P.z+.3>c&&P.z-.3<c+1&&P.y+1.8>b&&P.y<b+1))return false;
+ const plan=natural?parts:qcPlanRoomyGrowth(parts.slice(0,h),parts.slice(h));
+ if(!plan||natural&&parts.some(([a,b,c],i)=>!inside(a,b,c)||(i>0&&get(a,b,c)!==0)))return false;
  const put=(a,b,c,id)=>{if(natural)qcBuild(a,b,c,id);else setBlock(a,b,c,id,true)};
- for(const [a,b,c,id] of parts)put(a,b,c,id);
- if(ground!==211)put(x,y-1,z,QC_ROOTED_DIRT);
- for(let d=2;d<=4&&[2,QC_COARSE_DIRT].includes(get(x,y-d,z));d++)put(x,y-d,z,QC_ROOTED_DIRT);
+ for(const [a,b,c,id] of plan)put(a,b,c,id);
+ if(ground!==211&&!Object.hasOwn(edits,idx(x,y-1,z)))put(x,y-1,z,QC_ROOTED_DIRT);
+ for(let d=2;d<=4&&[2,QC_COARSE_DIRT].includes(get(x,y-d,z));d++)
+  if(!Object.hasOwn(edits,idx(x,y-d,z)))put(x,y-d,z,QC_ROOTED_DIRT);
  return true;
 }
 function qcAzaleaSurface(){
@@ -12587,6 +12793,39 @@ for(const [tile,palette] of [
 }
 tex.needsUpdate=true;
 
+// Turquoise trees get a real matching seedling, not a mislabeled oak drop.
+const QC_SIFT_SAPLING=8463,QC_SIFT_SAPLING_TILE=359;
+const qcSiftSaplingSoils=[209,230,250];
+T[QC_SIFT_SAPLING]=Array(3).fill(QC_SIFT_SAPLING_TILE);
+PLANT.add(QC_SIFT_SAPLING);qcSaplingWood.set(QC_SIFT_SAPLING,243);
+qcNameItem(QC_SIFT_SAPLING,['Turquoise Sift Sapling','Саженец бирюзового дерева Сифта','Саджанець бірюзового дерева Сіфту','Brote turquesa de Sift']);
+COL[QC_SIFT_SAPLING_TILE]='#489a95';
+qcPaintPlantTile(QC_SIFT_SAPLING_TILE,(x,y)=>{
+ if(y>=8&&Math.abs(x-7-(y<12?1:0))<=1)return x===7?'#755960':'#9a776d';
+ const left=(x-5)**2+(y-7)**2,right=(x-10)**2+(y-5)**2;
+ if(left<15||right<18)return ['#2e6872','#4a9fa1','#72c8b9'][(x*7+y*5+x*y)%3];
+});
+tex.needsUpdate=true;
+const qcLeafSpecies=new Map([
+ [10,[75,8,true]],[63,[75,8,true]],
+ [168,[76,19]],[171,[76,19]],
+ [169,[QC_SPRUCE_SAPLING,21]],[172,[QC_SPRUCE_SAPLING,21]],
+ [170,[117,100]],[173,[117,100]],
+ [QC_AZALEA_LEAVES,[QC_AZALEA_GREEN,8]],[QC_FLOWERING_AZALEA_LEAVES,[QC_AZALEA,8]],
+ [205,[240,203]],[206,[241,204]],[244,[QC_SIFT_SAPLING,243]]
+]);
+const qcLeafTreeTrunks=new Set([...qcLeafSpecies.values()].map(v=>v[1]));
+function qcDropOrdinaryLeafLoot(x,y,z,id,hoe=false,decay=false){
+ const species=qcLeafSpecies.get(id),seed=species?.[0],apple=species?.[2];
+ if(Math.random()<(decay?.08:hoe?.6:.35))spawnDrop(x+.5,y+.35,z+.5,57);
+ if(seed&&Math.random()<(decay?.055:hoe?.35:.15))spawnDrop(x+.5,y+.38,z+.5,seed);
+ if(apple&&Math.random()<(decay?.019:hoe?.09:.035))spawnDrop(x+.5,y+.40,z+.5,15);
+}
+function qcHarvestLeaf(x,y,z,leaf,tool,silk){
+ if(silk||tool===37)spawnDrop(x+.5,y+.35,z+.5,leaf);
+ else qcDropOrdinaryLeafLoot(x,y,z,leaf,qcToolType(tool,'hoe'));
+}
+
 const RECIPES=[
  {out:QC_SANDSTONE,n:1,req:[[5,4]]},
  {out:QC_SMOOTH_SANDSTONE,n:1,req:[[QC_SANDSTONE,1],[33,1]],furnace:true},
@@ -13146,7 +13385,7 @@ function openInv(craftTab,table,pos){
   ...(gameMode==='creative'?[['Creative tools','Инструменты креатива','Інструменти креативу',[QC_BARRIER,...qcLightTools]]]:[]),
   ['Brewing','Зельеварение','Зіллєваріння',[QC_CAULDRON,QC_LAVA_FLASK,...QC_BREW_LABELS.map(a=>a[0]),...qcCauldronFlaskDyes.keys()]],
    ['Anvil & tags','Зачарования и бирки','Зачарування та бирки',[QC_ENCHANT_TABLE,QC_BOOKSHELF,453,481,...QC_ENCHANT_BOOKS.keys()]],
-  ['Plants','Растения','Рослини',[QC_SUNFLOWER,QC_AZALEA_GREEN,QC_AZALEA_LEAVES,QC_FLOWERING_AZALEA_LEAVES,240,241,...qcRegionalPlantRows.map(a=>a[0]),QC_KELP,QC_TALL_GRASS,QC_FERN,QC_CACTUS_FLOWER,...QC_DYE_FLOWERS.map(v=>v[0]),...QC_FARM14_SEEDS.map(a=>a[0]),QC_WHEAT_SEEDS,QC_WHEAT,QC_LILY_PAD,567,43,44,45,91,...LEAF_IDS,61,62,75,76,QC_SPRUCE_SAPLING,77,81,102,103,117,237,255,158,556,QC_BERRY_VINE,QC_GLOW_BERRY]],
+  ['Plants','Растения','Рослини',[QC_SIFT_SAPLING,...qcHugeMushroomMaterial.keys(),QC_SUNFLOWER,QC_AZALEA_GREEN,QC_AZALEA_LEAVES,QC_FLOWERING_AZALEA_LEAVES,240,241,...qcRegionalPlantRows.map(a=>a[0]),QC_KELP,QC_TALL_GRASS,QC_FERN,QC_CACTUS_FLOWER,...QC_DYE_FLOWERS.map(v=>v[0]),...QC_FARM14_SEEDS.map(a=>a[0]),QC_WHEAT_SEEDS,QC_WHEAT,QC_LILY_PAD,567,43,44,45,91,...LEAF_IDS,61,62,75,76,QC_SPRUCE_SAPLING,77,81,102,103,117,237,255,158,556,QC_BERRY_VINE,QC_GLOW_BERRY]],
   ['Glass & panes','Стекло и панели','Скло й панелі',[7,QC_CLEAR_PANE,...QC_STAINED_BLOCKS,...QC_STAINED_PANES]],
   ['Wool & dyes','Шерсть и красители','Вовна й барвники',[38,40,41,42,46,47,405,406,...colorNames.map((_,i)=>120+i),...colorNames.map((_,i)=>140+i)]],
   ['Materials','Материалы','Матеріали',[QC_GLISTERING_MELON,...qcRawMetalChunkColors.keys(),QC_INK_SAC,QC_GLOW_INK_SAC,323,QC14_GOLD_NUGGET,QC_REDSTONE_DUST,QC_LAPIS,570,571,572,57,31,32,33,39,82,84,85,86,89,QC_EMERALD,94,95,96,98,QC_NETHERITE_SCRAP,QC_NETHERITE_INGOT,349,QC_CHARCOAL,QC_PEARLESCENT,QC_GLOW_DUST]]];
@@ -13218,7 +13457,8 @@ const QC_NATIVE_PLANT_SOILS=new Map([[QC_WART,[198]],
  [QC_CHORUS_FLOWER,[207,208]],
  [240,[201,199,198]], [241,[202,199,198]],
  [242,[209,230,250]], [455,[209,230,250]], [456,[209,230,250]], [457,[209,230,250]],
- [556,[...qcAzaleaGround]],[QC_AZALEA_GREEN,[...qcAzaleaGround]]
+ [556,[...qcAzaleaGround]],[QC_AZALEA_GREEN,[...qcAzaleaGround]],
+ [158,[...qcHugeMushroomSoils]],[255,[...qcHugeMushroomSoils]],[QC_SIFT_SAPLING,qcSiftSaplingSoils]
 ]);
 // Sapling fungi and decorative mushrooms deliberately have separate blocks.
 const QC_CRIMSON_MUSHROOM=7940,QC_WARPED_MUSHROOM=7941;
@@ -13375,9 +13615,17 @@ function digTime(t,id){
  if(t===56&&!id)return .78;
  const [kind,time]=qcMiningProfile(t),tool=qcToolStats(id);
  const efficiency=qcEnchantLevel(id,'efficiency'),factor=1+efficiency*.23;
+ if(isLeaf(t)){
+  if(id===37)return .11;
+  if(tool?.kind==='hoe')return Math.max(.055,.44/(tool.speed*factor));
+  if(tool?.kind==='sword')return .26;
+ }
  if(kind===tool?.kind&&tool)return Math.max(.055,time/(tool.speed*factor));
  if(tool&&efficiency&&!kind)return Math.max(.055,time/factor);
- if(kind==='hoe'&&(id===37||tool?.kind==='sword'))return .22;
+ if(kind==='hoe'&&(id===37||tool?.kind==='sword')){
+  const material=(SLAB_VARIANTS.get(t)||qcStairs.get(t)||qcWalls.get(t))?.block??t;
+  if(material!==39)return .22;
+ }
  return time;
 }
 let qcEchoCooldown=0,qcMineVibration=0;
@@ -13787,11 +14035,12 @@ function act(put,done){
  if(put){
   if(id===82){
    const [x,y,z]=h.c,t=get(x,y,z);
-   if(qcAzaleaPlants.has(t)){if(!qcAzaleaTree(x,y,z))return}
+   if(qcHugeMushroomTypes.has(t)){if(!qcGrowHugeMushroom(x,y,z))return}
+   else if(qcAzaleaPlants.has(t)){if(!qcAzaleaTree(x,y,z))return}
    else if(qcFungusWood.has(t)){if(!qcGrowNetherFungus(x,y,z))return}
    else if(qcBoneMealRegional.has(t)||t===1||t===106||t===211){if(!qcPaintRegionalGround(x,y,z,t))return}
    else if(t===QC_BARE_VINE){setBlock(x,y,z,QC_BERRY_VINE,true);qcBerryTimers.delete(idx(x,y,z))}
-   else if(qcSaplingWood.has(t))growSaplings(0,idx(x,y,z));
+   else if(qcSaplingWood.has(t)){if(!growSaplings(0,idx(x,y,z)))return}
    else return;
    if(gameMode==='survival'){qcTakeInvStack(id,qcHeldStack(id),1);renderBar()}spawnParticles(x,y+1,z,'#9f9',10);sfx('plc');return;
   }
@@ -13853,26 +14102,24 @@ function act(put,done){
    if(gameMode==='survival'&&(up===61||up===77||up===102||up===103||up===556))spawnDrop(h.c[0]+.5,y,h.c[2]+.5,up);
   }
   spawnParticles(...h.c,COL[T[target]?.[1]||0]||'#aaa',8);
-  if([8,19,21,100].includes(target))queueLeaves(...h.c);
+  if(qcLeafTreeTrunks.has(target))queueLeaves(...h.c);
   if(gameMode==='survival'){
    if(!qcCanHarvest(target,id)){breakSound(target);return}
-   let drop=target===QC_REDSTONE_ORE?QC_REDSTONE_DUST:target===QC_CHORUS_FLOWER&&!qcToolType(id,'pick')?QC_CHORUS_FRUIT:target===QC_UNRIPE_BUSH?0:target===467?QC_GLOW_DUST:target===QC_PEARL_ORE?QC_PEARLESCENT:target===236||target===239?0:target===64&&Math.random()<.20?95:target===228?349:target===228?349:target===QC_EMERALD_ORE?QC_EMERALD:target===88?89:target===43?0:target===62?57:target===1||target===106?2:target===3?23:target===24?33:isLeaf(target)?57:canonical(target);
+   if(isLeaf(target)){qcHarvestLeaf(...h.c,target,id,silk);breakSound(target);haptic();return}
+   let drop=target===QC_REDSTONE_ORE?QC_REDSTONE_DUST:target===QC_CHORUS_FLOWER&&!qcToolType(id,'pick')?QC_CHORUS_FRUIT:target===QC_UNRIPE_BUSH?0:target===467?QC_GLOW_DUST:target===QC_PEARL_ORE?QC_PEARLESCENT:target===236||target===239?0:target===64&&Math.random()<.20?95:target===228?349:target===228?349:target===QC_EMERALD_ORE?QC_EMERALD:target===88?89:target===43?0:target===62?57:target===1||target===106?2:target===3?23:target===24?33:canonical(target);
    if(qcIsBerryVine(target))drop=id===37?QC_BERRY_VINE:target===QC_BERRY_VINE?QC_GLOW_BERRY:0;
    if(target===QC_LAPIS_ORE)drop=QC_LAPIS;
+   if(qcHugeMushroomMaterial.has(target))drop=qcHugeMushroomMaterial.get(target);
    const deepOre=qcDeepOreById.get(target);if(deepOre)drop=deepOre[2];
    if(qcRawOreDrops.has(target))drop=qcRawOreDrops.get(target);
    if(target===QC_DEEPSLATE)drop=QC_COBBLED_DEEPSLATE;
    if(target===QC_BOOKSHELF)drop=QC_TABLE_BOOK_REFERENCE;
-   if(id===37&&(isLeaf(target)||target===43||target===62))drop=target;else if(target===83)drop=qcToolType(id,'shovel')?84:0;else if(target===214)drop=0;else if(target===QC_MELON)drop=QC_MELON_SLICE;else if(target===56)drop=qcToolType(id,'pick')?85:0;
+   if(id===37&&(target===43||target===62))drop=target;else if(target===83)drop=qcToolType(id,'shovel')?84:0;else if(target===214)drop=0;else if(target===QC_MELON)drop=QC_MELON_SLICE;else if(target===56)drop=qcToolType(id,'pick')?85:0;
    else if(target===43&&Math.random()<.30)drop=QC_WHEAT_SEEDS;
    else if(target===52||target===QC_FARM_RECOVERY)drop=2;
-   if(silk&&(placeable(canonical(target))||placeable(target)))drop=target===81?0:isLeaf(target)||PLANT.has(target)?target:canonical(target);
+   if(silk&&(placeable(canonical(target))||placeable(target)))drop=target===81?0:PLANT.has(target)?target:canonical(target);
    if(qcBedDrop)drop=qcBedDrop;
-   if(drop&&(silk||id===37||!isLeaf(target)||Math.random()<.35))spawnDrop(h.c[0]+.5,h.c[1]+.35,h.c[2]+.5,drop,0,1.8,0,.15,target===QC_MELON&&!silk?3+Math.floor(Math.random()*5):silk?1:(target===QC_LAPIS_ORE||target===7907)?3+Math.floor(Math.random()*3):target===QC_BOOKSHELF?3:(target===467||qcDeepRedOre(target))?2+Math.floor(Math.random()*3):1);
-   if(isLeaf(target)&&!silk&&id!==37&&Math.random()<.15){
-    const sapling=target===QC_AZALEA_LEAVES?QC_AZALEA_GREEN:target===QC_FLOWERING_AZALEA_LEAVES?QC_AZALEA:target===169||target===172?QC_SPRUCE_SAPLING:(target===170||target===173)?117:(target===168||target===171)?76:75;
-    spawnDrop(h.c[0]+.5,h.c[1]+.35,h.c[2]+.5,sapling);
-   }
+   if(drop)spawnDrop(h.c[0]+.5,h.c[1]+.35,h.c[2]+.5,drop,0,1.8,0,.15,target===QC_MELON&&!silk?3+Math.floor(Math.random()*5):silk?1:(target===QC_LAPIS_ORE||target===7907)?3+Math.floor(Math.random()*3):target===QC_BOOKSHELF?3:(target===467||qcDeepRedOre(target))?2+Math.floor(Math.random()*3):1);
   }
   breakSound(target);
  }
