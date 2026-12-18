@@ -42,7 +42,15 @@ input[type=range]{width:100%;touch-action:pan-x}
 #f3{position:fixed;top:calc(64px + var(--t));left:calc(10px + var(--l));background:rgba(0,0,0,.65);padding:8px 10px;border-radius:8px;font:12px/1.4 ui-monospace,monospace;text-align:left;pointer-events:none;max-width:calc(100% - 20px);white-space:pre-wrap;z-index:4}
 #chat-log{position:fixed;bottom:calc(70px + var(--b));left:calc(10px + var(--l));width:min(320px,calc(100% - 20px));display:grid;gap:3px;pointer-events:none;font:13px/1.3 system-ui,sans-serif;text-shadow:1px 1px 2px #000}
 #chat-log div{background:rgba(0,0,0,.45);padding:4px 8px;border-radius:6px}
-#chat-box{position:fixed;bottom:calc(64px + var(--b));left:calc(10px + var(--l));width:min(320px,calc(100% - 20px));display:flex;gap:6px;z-index:6}
+#chat-box{position:fixed;bottom:calc(64px + var(--b));left:calc(10px + var(--l));width:min(380px,calc(100% - 20px - var(--l) - var(--r)));display:grid;gap:6px;z-index:6}
+.qc-chat-entry{display:flex;gap:6px}
+.qc-chat-panel{min-width:0;background:rgba(14,20,30,.93);border:1px solid #4a5a75;border-radius:10px;overflow:hidden}
+.qc-chat-head{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:5px 8px;border-bottom:1px solid #333f53;font:12px system-ui,sans-serif;color:#c7d5e9}
+#qc-chat-copy{padding:5px 8px;font-size:12px;border-radius:7px;touch-action:manipulation}
+#qc-chat-copy:disabled{opacity:.5}
+#qc-chat-history{max-height:min(36dvh,235px);overflow:auto;overscroll-behavior:contain;padding:4px 8px;color:#f3f7ff;font:13px/1.45 system-ui,sans-serif;touch-action:pan-y;user-select:text;-webkit-user-select:text}
+#qc-chat-history div{padding:3px 0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#qc-chat-history div+div{border-top:1px solid rgba(139,160,194,.14)}
 #chat-in{flex:1;min-width:0;background:rgba(18,24,34,.92);border:1px solid #4a5a75;border-radius:10px;padding:8px 10px;color:#fff;font:14px system-ui,sans-serif;touch-action:auto;user-select:text;-webkit-user-select:text}
 #bar{position:fixed;bottom:calc(8px + var(--b));left:50%;translate:-50%;display:flex;gap:4px;padding:5px;background:var(--bg);border-radius:12px;width:max-content;max-width:calc(100% - 12px);align-items:center}
 #bar button{position:relative;padding:3px;width:40px;min-width:0;flex-shrink:1;aspect-ratio:1;border:2px solid transparent;display:grid;place-items:center;font-size:18px;border-radius:9px}
@@ -237,10 +245,16 @@ input[type=range]{width:100%;touch-action:pan-x}
  <div id="chat-log"></div>
  <div id="qc-sound-captions" class="hide" role="status" aria-live="polite" aria-atomic="false"></div>
  <div id="chat-box" class="hide">
+  <div class="qc-chat-panel">
+   <div class="qc-chat-head"><span id="qc-chat-history-label" aria-live="polite">Chat history</span><button id="qc-chat-copy" type="button" disabled>Copy all</button></div>
+   <div id="qc-chat-history" role="region" tabindex="0" aria-labelledby="qc-chat-history-label"></div>
+  </div>
+  <div class="qc-chat-entry">
   <input id="chat-in" type="text" autocomplete="off" list="qc-command-suggestions" placeholder="/help | /clear [item] [n] | /tp x y z | /give &lt;id&gt; [n]">
   <datalist id="qc-command-suggestions"></datalist>
   <button id="chat-send" style="padding:8px 12px">➤</button>
   <button id="chat-close" type="button" aria-label="Close chat" style="padding:8px 10px">×</button>
+  </div>
  </div>
  <div id="bar"></div>
  <div id="top-btns">
@@ -2291,7 +2305,7 @@ for(const id of [208,QC_CHORUS_FLOWER,240,241,242,455,456,457,556])PLANT.add(id)
 for(const id of [...QC_PORTAL_BLOCKS,233,234,QC_CHORUS_FLOWER])SHAPED.add(id);
  SHAPED.add(QC_BREWER);
 // Qubecraft 1.4 foliage: independent voxel states and a curated flower-to-dye palette.
-const QC_TALL_GRASS=6600,QC_TALL_GRASS_TOP=6601,QC_FERN=6602,QC_CACTUS_FLOWER=6603,QC_DESERT_GRASS=6604,QC_DESERT_GRASS_TILE=347;
+const QC_TALL_GRASS=6600,QC_TALL_GRASS_TOP=6601,QC_FERN=6602,QC_CACTUS_FLOWER=6603,QC_DESERT_GRASS=6604,QC_DESERT_GRASS_TILE=417;
 const QC_DYE_FLOWERS=[
  [405,'Oxeye Daisy','Ромашка','Ромашка','Margarita','#fbf6e7','#c8d1d0',['Plains','Mountains']],
  [140,'Black Tulip','Чёрный тюльпан','Чорний тюльпан','Tulipán negro','#59334f','#2d2034',['Swamp','Plains']],
@@ -2322,9 +2336,9 @@ function qcGrassBlade(x,y,blades,green){
  return '';
 }
 const qcGrassGreen=['#a7ce65','#71a84c','#407a39'],qcFernGreen=['#9cbf61','#659447','#396233'];
-const qcDesertGrassColors=['#ead49a','#c3a569','#8c7447'];
+const qcDesertGrassColors=['#e0c38a','#c2a46c','#a78a55'];
 COL[QC_DESERT_GRASS_TILE]=qcDesertGrassColors[1];
-qcPaintPlantTile(QC_DESERT_GRASS_TILE,(x,y)=>qcGrassBlade(x,y,[[5,1,8,.46],[6,3,4,.42],[7,6,7,.42],[9,10,3,.45],[10,13,6,.53],[11,15,10,.48],[8,3,10,.5]],qcDesertGrassColors));
+qcPaintPlantTile(QC_DESERT_GRASS_TILE,(x,y)=>qcGrassBlade(x,y,[[5,1,9,.53],[6,4,6,.48],[8,8,5,.58],[9,11,7,.55],[11,14,10,.48],[8,3,11,.4]],qcDesertGrassColors));
 qcPaintPlantTile(32,(x,y)=>qcGrassBlade(x,y,[[5,1,7,.8],[6,4,5,.55],[8,8,4,.7],[9,11,6,.8],[11,15,9,.65],[8,2,10,.7]],qcGrassGreen));
 // Existing Dead Bush keeps its ID so saved shrubs become the shorter model too.
 qcPaintPlantTile(39,(x,y)=>{
@@ -2832,13 +2846,6 @@ function qcCanHarvest(block,id){
  if(!minimum)return true;
  const tool=qcToolStats(id);return tool?.kind===kind&&tool.harvest>=minimum;
 }
-const QC_TOOL_PIXELS={
- pick:['...######.....','..########....','..##....###...','.........###..','..........##..'],
- axe:['...######.....','..#######.....','..#######.....','...#####......'],
- shovel:['........###...','.......#####..','.......#####..','........###...'],
- sword:['...........###','..........####','.........####.','........####..','.......####...','......####....','.....####.....','....###.......'],
- hoe:['....#######...','...########...','...###........']
-};
 /* Each 32px sword shares the same readable diagonal, not a recolored mask.
    Material bevel, hilt and blade geometry are drawn in integral screen pixels. */
 const QC_SWORD_ART=[
@@ -2906,24 +2913,31 @@ function qcPaintSword32(ctx,t,size){
  ctx.restore();
 }
 
-function qcPaintTool(ctx,id,size=32){
- const t=qcToolStats(id);if(!t)return;
- if(t.kind==='sword'){qcPaintSword32(ctx,t,size);return;}
- ctx.save();ctx.scale(size/16,size/16);
- const x0=t.kind==='sword'?3:2,y0=t.kind==='sword'?14:14;
- ctx.fillStyle='#6d482e';
- for(let p=0;p<(t.kind==='sword'?5:10);p++)ctx.fillRect(x0+p,y0-p,2,2);
- ctx.fillStyle='#c58b53';
- for(let p=0;p<(t.kind==='sword'?5:10);p++)ctx.fillRect(x0+p,y0-p,1,1);
- const rows=QC_TOOL_PIXELS[t.kind],top=t.kind==='sword'?0:t.kind==='shovel'?1:2;
- for(const [y,row] of rows.entries())for(let x=0;x<row.length;x++)if(row[x]==='#'){
-  ctx.fillStyle=y===0||row[x-1]!== '#' ?t.shine:t.base;
-  ctx.fillRect(x,top+y,1,1);
+const QC_TOOL_HEAD_ART={
+ shovel:[[11,'dd'],[10,'dhbd'],[9,'dhbbd'],[9,'dhbsd'],[9,'dbsd'],[8,'dsdd'],[8,'dd']],
+ hoe:[[8,'ddddd'],[7,'dhhhbd'],[6,'dhdsbd'],[5,'dhbd d'],[5,'dsd'],[5,'dd']],
+ axe:[[6,'dddddd'],[5,'dhhbbbd'],[5,'dhbbbdsd'],[5,'dhbbsd d'],[5,'dsbsd'],[6,'dssd'],[7,'dd']],
+ pick:[[7,'ddd'],[6,'dhhbdd'],[5,'dhdbbsd'],[4,'dsd dhbd'],[4,'dd   dbsd'],[4,'d     dsd'],[11,'dd'],[12,'d']]
+};
+function qcPaintToolProfile(ctx,t,size){
+ const head=QC_TOOL_HEAD_ART[t.kind],pigments=QC_SWORD_ART[t.tier]||QC_SWORD_ART[0];
+ const p={d:pigments.o,s:pigments.sd,b:t.base,h:t.shine};
+ ctx.save();ctx.scale(size/16,size/16);ctx.imageSmoothingEnabled=false;
+ for(let y=5;y<=14;y++){
+  const x=16-y;ctx.fillStyle='#4c3327';ctx.fillRect(x-1,y,3,2);
  }
- if(t.kind==='sword'){
-  ctx.fillStyle=t.shine;for(let i=0;i<4;i++)ctx.fillRect(5+i,9+i,2,1);
+ for(let y=5;y<=14;y++){
+  const x=16-y;ctx.fillStyle=y%3===0?'#a46e43':'#b5814c';ctx.fillRect(x,y,1,1);
+ }
+ for(const [y,[start,row]] of head.entries())for(const [i,key] of [...row].entries())if(p[key]){
+  ctx.fillStyle=p[key];ctx.fillRect(start+i,y+1,1,1);
  }
  ctx.restore();
+}
+function qcPaintTool(ctx,id,size=32){
+ const t=qcToolStats(id);if(!t)return;
+ if(t.kind==='sword')qcPaintSword32(ctx,t,size);
+ else if(QC_TOOL_HEAD_ART[t.kind])qcPaintToolProfile(ctx,t,size);
 }
 
 const QC_CHARCOAL=375,QC_BUCKET=376,QC_WATER_BUCKET=377,QC_LAVA_BUCKET=378,QC_PEARL_BUCKET=499;
@@ -6323,7 +6337,7 @@ const canvas=renderer.domElement,scene=new THREE.Scene();canvas.tabIndex=-1;canv
 scene.background=new THREE.Color('#8fc7f0');scene.fog=new THREE.Fog('#8fc7f0',24,56);
 const camera=new THREE.PerspectiveCamera(cfg.fov,1,.08,220);camera.rotation.order='YXZ';
 const mats=[new THREE.MeshBasicMaterial({map:tex,vertexColors:true,alphaTest:.5}),
- new THREE.MeshBasicMaterial({map:tex,vertexColors:true,transparent:true,opacity:.65,depthWrite:false,side:THREE.DoubleSide}),
+ new THREE.MeshBasicMaterial({map:tex,vertexColors:true,transparent:true,opacity:.65,depthWrite:false,side:THREE.FrontSide}),
  new THREE.MeshBasicMaterial({map:tex,vertexColors:true,alphaTest:.5}),
  new THREE.MeshBasicMaterial({map:tex,vertexColors:true,transparent:true,opacity:.6,depthWrite:false}),
  new THREE.MeshBasicMaterial({map:tex,vertexColors:true,transparent:true,alphaTest:.012,depthWrite:false,side:THREE.DoubleSide}),
@@ -6861,13 +6875,22 @@ function qcBuildMesh(cxi,czi,targetScene,targetChunks,targetMats){
  targetChunks[k]=geo.flatMap((g,t)=>{
   if(!g.i.length)return [];
   const b=new THREE.BufferGeometry();
+  // Transparent water chunks must sort from their own centers, not the shared world origin.
+  const wx=t===1?(cxi+.5)*C:0,wz=t===1?(czi+.5)*C:0;
+  let wy=0;
+  if(t===1){
+   let lo=Infinity,hi=-Infinity;
+   for(let i=1;i<g.p.length;i+=3){lo=Math.min(lo,g.p[i]);hi=Math.max(hi,g.p[i])}
+   wy=(lo+hi)*.5;
+   for(let i=0;i<g.p.length;i+=3){g.p[i]-=wx;g.p[i+1]-=wy;g.p[i+2]-=wz}
+  }
   b.setAttribute('position',new THREE.Float32BufferAttribute(g.p,3));
   b.setAttribute('uv',new THREE.Float32BufferAttribute(g.u,2));
   b.setAttribute('color',new THREE.Float32BufferAttribute(g.c,3));
   if(t===6)b.setAttribute('qcSawPivot',new THREE.Float32BufferAttribute(g.saw,2));
   if(t===7)b.setAttribute('qcBookPivot',new THREE.Float32BufferAttribute(g.book,3));
   b.setIndex(g.i);b.computeBoundingSphere();
-  const m=new THREE.Mesh(b,t===7?qcTableBookMat:t===6?qcStoneSawMat:targetMats[t]);targetScene.add(m);return [m];
+  const m=new THREE.Mesh(b,t===7?qcTableBookMat:t===6?qcStoneSawMat:targetMats[t]);if(t===1)m.position.set(wx,wy,wz);targetScene.add(m);return [m];
  });
 }
 const buildAll=()=>{for(let i=0;i<CHUNKS*CHUNKS;i++)build(i%CHUNKS,i/CHUNKS|0)};
@@ -7691,6 +7714,37 @@ function regrowFleece(m,dt,ground){
  }
 }
 const mobMaxHp=(kind,hostile)=>kind==='zombie'?22:kind==='skeleton'?18:hostile?10:kind==='fish'?3:6;
+const QC_FISH_COATS=[
+ [0xe99239,0xf7c36c,0xffe1a1,0x965044],
+ [0x3695a0,0x80d9c9,0xd7eed4,0x27646c],
+ [0x8758ae,0xbc86da,0xefd0e9,0x614477],
+ [0x659acb,0x98c7df,0xe8edf0,0x465781]
+];
+function qcFishModel(coat){
+ const [body,ridge,belt,fin]=QC_FISH_COATS[coat]||QC_FISH_COATS[0],g=new THREE.Group();
+ const box=(s,p,c)=>qcPiece(g,s,p,c);
+ box([.255,.216,.36],[0,.112,.028],body);
+ box([.209,.167,.21],[0,.118,.213],ridge);
+ box([.174,.103,.065],[0,.081,.333],body);
+ box([.187,.038,.269],[0,.025,.058],belt);
+ box([.032,.079,.177],[0,.246,-.044],fin).rotation.x=-.21;
+ for(const sign of [-1,1]){
+  box([.012,.19,.051],[.124*sign,.118,-.042],belt);
+  box([.016,.055,.053],[.107*sign,.163,.239],0x222633);
+  box([.006,.014,.015],[.116*sign,.176,.250],0xf2f2eb);
+  box([.14,.027,.103],[.145*sign,.065,.109],fin).rotation.y=.33*sign;
+ }
+ const tail=new THREE.Group();tail.position.set(0,.113,-.146);g.add(tail);
+ qcPiece(tail,[.109,.108,.125],[0,0,-.052],ridge);
+ for(const dir of [-1,1])qcPiece(tail,[.038,.088,.135],[0,dir*.047,-.159],fin).rotation.x=dir*-.43;
+ g.userData.qcFishTail=tail;
+ return g;
+}
+function qcFishSwimLook(m,dt){
+ const tail=m.mesh.userData.qcFishTail;if(!tail)return;
+ m.qcFishPhase=((m.qcFishPhase||0)+dt*(m.stranded?16:10))%(Math.PI*2);
+ tail.rotation.y=Math.sin(m.qcFishPhase)*.45;
+}
 function findFishSpawn(){
  for(let i=0;i<144;i++){
   const x=2+Math.floor(Math.random()*(N-4)),z=2+Math.floor(Math.random()*(N-4));
@@ -7726,9 +7780,9 @@ function spawnMobs(){
  // Spawn fish only in actual water, not at a hard-coded altitude.
  for(let i=0;i<5;i++){
   const spot=findFishSpawn();if(!spot)break;
-  const [mx,my,mz]=spot,g=new THREE.Mesh(new THREE.BoxGeometry(.45,.25,.6),new THREE.MeshBasicMaterial({color:0xf28c28}));
+  const [mx,my,mz]=spot,coat=Math.floor(Math.random()*QC_FISH_COATS.length),g=qcFishModel(coat);
   g.position.set(mx,my,mz);scene.add(g);
-  mobs.push({mesh:g,kind:'fish',x:mx,y:my,z:mz,vx:0,vz:0,vy:0,yaw:Math.random()*6.28,timer:Math.random()*2,walk:true,hp:3,hostile:false,fish:true,drop:17,cd:0});
+  mobs.push({mesh:g,kind:'fish',coat,x:mx,y:my,z:mz,vx:0,vz:0,vy:0,yaw:Math.random()*6.28,timer:Math.random()*2,walk:true,hp:3,hostile:false,fish:true,drop:17,cd:0});
  }
 
 }
@@ -7773,11 +7827,12 @@ function spawnEggMob(id,x,y,z,saved=null){
  if(!saved&&(fish?!isWater(feet):!soft(feet)||!soft(head)||isWater(feet)||isLava(feet)))return false;
  const wool=kind==='sheep'?(saved?(QC_BED_WOOL.includes(saved.wool)?saved.wool:38):QC_BED_WOOL[Math.floor(Math.random()*QC_BED_WOOL.length)]):null;
  const tp={kind,body:wool?COL[T[wool][1]]:body,head:wool?0xd8c3b0:kind==='panda'?0xffffff:body,leg:spot,hostile,drop:wool||drop};
- const mesh=fish?new THREE.Mesh(new THREE.BoxGeometry(.45,.25,.6),new THREE.MeshBasicMaterial({color:body})):makeMobMesh(tp);
+ const coat=fish?(Number.isInteger(saved?.coat)&&QC_FISH_COATS[saved.coat]?saved.coat:Math.floor(Math.random()*QC_FISH_COATS.length)):undefined;
+ const mesh=fish?qcFishModel(coat):makeMobMesh(tp);
  if(kind==='chicken')mesh.scale.set(.65,.65,.65);
  mesh.position.set(x,y,z);scene.add(mesh);
  const hp=mobMaxHp(kind,hostile);
- mobs.push({mesh,tp,kind,x,y,z,vx:0,vy:0,vz:0,yaw:clamp(saved?.yaw,-1e9,1e9,Math.random()*6.28),timer:0,walk:true,hp:clamp(saved?.hp,1,hp,hp),hostile,fish,creeper:kind==='creeper',drop:tp.drop,cd:0,placedEgg:id,sheared:kind==='sheep'&&saved?.sheared===true,shearTime:clamp(saved?.shearTime,0,60,0)});
+ mobs.push({mesh,tp,kind,x,y,z,vx:0,vy:0,vz:0,yaw:clamp(saved?.yaw,-1e9,1e9,Math.random()*6.28),timer:0,walk:true,hp:clamp(saved?.hp,1,hp,hp),hostile,fish,coat,creeper:kind==='creeper',drop:tp.drop,cd:0,placedEgg:id,sheared:kind==='sheep'&&saved?.sheared===true,shearTime:clamp(saved?.shearTime,0,60,0)});
  const mob=mobs.at(-1);
  if(id===QC_CHARGED_CREEPER_EGG||saved?.qcCharged===true)qcCreeperCharge(mob);
  mob.biomeVariant=qcHostileVariant(key);
@@ -8401,13 +8456,13 @@ function updateMobs(dt){
     if(!soft(get(m.x|0,ground,m.z|0))){m.y=ground+1.12;m.vy=0}
     else{m.y=ny;m.vy=Math.max(-12,m.vy-20*dt)}
     m.stranded=(m.stranded||0)+dt;if(m.stranded>=6){m.hp=0;m.dead=.45}
-    m.mesh.position.set(m.x,m.y,m.z);continue;
+    m.mesh.position.set(m.x,m.y,m.z);qcFishSwimLook(m,dt);continue;
    }
    m.vy=0;m.stranded=0;
    m.timer-=dt;if(m.timer<=0){m.timer=1.5+Math.random()*2;m.yaw+=(Math.random()-.5)*2.5}
    const pace=1.6*dt*qcMobElixirSpeed(m),nx=m.x+Math.sin(m.yaw)*pace,nz=m.z+Math.cos(m.yaw)*pace;
    if(isWater(get(nx|0,Math.floor(m.y),nz|0))){m.x=nx;m.z=nz}else m.yaw+=Math.PI*.8;
-   m.mesh.position.set(m.x,m.y,m.z);m.mesh.rotation.y=m.yaw;continue;
+   m.mesh.position.set(m.x,m.y,m.z);m.mesh.rotation.y=m.yaw;qcFishSwimLook(m,dt);continue;
   }
   const dist=Math.hypot(P.x-m.x,P.y-m.y,P.z-m.z);
   if(m.hostile&&gameMode==='survival'&&dist<(m.qcNightVision>0?14:10)){
@@ -10931,7 +10986,7 @@ function validateWorld(s){
  const invWear=qcWearForSave(s.invWear,inv);
  return {...s,edits:e,inv,ar:armor,invWear,armorWear,worldConfig:wc,gamerules:rules,hardcore:s.hardcore===true,hardcoreDead:s.hardcore===true&&(s.hardcoreDead===true||s.hp===0),mode:s.hardcore===true?'survival':(['creative','survival','spectator'].includes(s.mode)?s.mode:'survival'),p:pos(s.p)?[...s.p.slice(0,3),clamp(s.p[3],-1e9,1e9,0),clamp(s.p[4],-1.55,1.55,0)]:null,sp:pos(s.sp)?s.sp.slice(0,3):null,hp:clamp(s.hp,0,20,20),hg:clamp(s.hg,0,20,20),wt:clamp(s.wt,0,179.999,0),wtr:clamp(s.wtr,0,100,45),wl:Array.isArray(s.wl)?s.wl.filter(v=>Array.isArray(v)&&Number.isInteger(v[0])&&v[0]>=0&&v[0]<maxCells&&Number.isInteger(v[1])&&v[1]>=0&&v[1]<=6):[]};
 }
-function worldPayload(){const invStacks=qcStackSave();return{invStacks,hotStacks:qcHotStackRefs.map(r=>r?.slice()||null),qcHives:Object.fromEntries(qcHives),...qcOrchardSave(),qcCreativeLights:[...qcLightRows].map(([k,q])=>[k,q.level]),...qcDimensionSave(),...qcSaveChests(),qcBoats:qcBoatPayload(),bedColors:Object.fromEntries(qcBedColors),coveredWater:[...qcWaterUnderBlocks],qcLilyDirs:[...qc14LilyDirs],qcBlockAxes:[...qcBlockAxes],cauldrons:qcSaveCauldrons(),qcDeepSurfaceClassic,qcSigns:[...qcSignEntries].map(([k,[a,b]])=>[k,a,b]),qcFrames:[...qcFrames.values()].map(({k,face,item,wear,glow,copied})=>[k,face,item,wear,!!glow,!!copied]),...qcSpawnerSave(),v:'1.4.1',generatorVersion,mode:gameMode,hardcore:qcHardcore,hardcoreDead:qcHardcoreDead,seed,edits,worldConfig,gamerules,p:[P.x,P.y,P.z,P.yaw,P.pitch],posture:playerHeight(),hp:P.hp,hg:P.hg,qcElixirs:qcElixirState(P,QC_SELF_ELIXIRS),qcPoison:[P.qcPoison||0,P.qcPoisonBeat||0],qcBurn:[P.qcFireTime||0,P.qcFireBeat||0,!!P.qcSoulBurn],inv:P.inv,invWear:qcInvWear,armorWear:qcArmorWear,hotbar,activeSlot,wt:worldTime,nt:isNight,rn:isRaining,th:isThunder,wtr:weatherTimer,wl:[...wl],sp:P.spawn,ar:P.armor,audioBlocks:qcSaveAudioBlocks(),eggMobs:mobs.filter(m=>(m.placedEgg||m.qcCharged)&&!m.qcType&&!m.qcName&&!qcBreedFood(m.kind)&&!m.dead&&m.hp>0).sort((a,b)=>Number(!!b.qcCharged)-Number(!!a.qcCharged)).map(m=>({id:pickedEgg(m),qcCharged:m.qcCharged===true,x:m.x,y:m.y,z:m.z,hp:m.hp,yaw:m.yaw,elixirs:qcElixirState(m,QC_MOB_ELIXIRS),wool:m.kind==='sheep'?m.drop:undefined,sheared:m.sheared,shearTime:m.shearTime,qcIceCarrier:m.qcIceCarrier===true})),drops:drops.map(d=>({id:d.id,count:d.count,x:d.x,y:d.y,z:d.z,age:d.age,wear:d.wear})),falling:falling.map(f=>({x:f.x,y:f.y,z:f.z,id:f.id})),leafQueue,qcFarmMobs:qcSaveFarmMobs(),...qcMobSave()}}
+function worldPayload(){const invStacks=qcStackSave();return{invStacks,hotStacks:qcHotStackRefs.map(r=>r?.slice()||null),qcHives:Object.fromEntries(qcHives),...qcOrchardSave(),qcCreativeLights:[...qcLightRows].map(([k,q])=>[k,q.level]),...qcDimensionSave(),...qcSaveChests(),qcBoats:qcBoatPayload(),bedColors:Object.fromEntries(qcBedColors),coveredWater:[...qcWaterUnderBlocks],qcLilyDirs:[...qc14LilyDirs],qcBlockAxes:[...qcBlockAxes],cauldrons:qcSaveCauldrons(),qcDeepSurfaceClassic,qcSigns:[...qcSignEntries].map(([k,[a,b]])=>[k,a,b]),qcFrames:[...qcFrames.values()].map(({k,face,item,wear,glow,copied})=>[k,face,item,wear,!!glow,!!copied]),...qcSpawnerSave(),v:'1.4.1',generatorVersion,mode:gameMode,hardcore:qcHardcore,hardcoreDead:qcHardcoreDead,seed,edits,worldConfig,gamerules,p:[P.x,P.y,P.z,P.yaw,P.pitch],posture:playerHeight(),hp:P.hp,hg:P.hg,qcElixirs:qcElixirState(P,QC_SELF_ELIXIRS),qcPoison:[P.qcPoison||0,P.qcPoisonBeat||0],qcBurn:[P.qcFireTime||0,P.qcFireBeat||0,!!P.qcSoulBurn],inv:P.inv,invWear:qcInvWear,armorWear:qcArmorWear,hotbar,activeSlot,wt:worldTime,nt:isNight,rn:isRaining,th:isThunder,wtr:weatherTimer,wl:[...wl],sp:P.spawn,ar:P.armor,audioBlocks:qcSaveAudioBlocks(),eggMobs:mobs.filter(m=>(m.placedEgg||m.qcCharged)&&!m.qcType&&!m.qcName&&!qcBreedFood(m.kind)&&!m.dead&&m.hp>0).sort((a,b)=>Number(!!b.qcCharged)-Number(!!a.qcCharged)).map(m=>({id:pickedEgg(m),qcCharged:m.qcCharged===true,coat:m.fish?m.coat:undefined,x:m.x,y:m.y,z:m.z,hp:m.hp,yaw:m.yaw,elixirs:qcElixirState(m,QC_MOB_ELIXIRS),wool:m.kind==='sheep'?m.drop:undefined,sheared:m.sheared,shearTime:m.shearTime,qcIceCarrier:m.qcIceCarrier===true})),drops:drops.map(d=>({id:d.id,count:d.count,x:d.x,y:d.y,z:d.z,age:d.age,wear:d.wear})),falling:falling.map(f=>({x:f.x,y:f.y,z:f.z,id:f.id})),leafQueue,qcFarmMobs:qcSaveFarmMobs(),...qcMobSave()}}
 // Keep the exact former autosave before replacing it with the new layout.
 let qcDepthSaveWarning=false;
 function qcBackupPreDepthSave(){
@@ -15760,7 +15815,59 @@ function updateEnvironment(dt,preview=false){
 }
 
 /* Chat & Commands */
+const QC_CHAT_LOG_LIMIT=48,QC_CHAT_LOG_KEY='qc_game_chat_log';
+const qcChatLog=(()=>{
+ try{const rows=JSON.parse(sessionStorage.getItem(QC_CHAT_LOG_KEY)||'[]');return Array.isArray(rows)?rows.filter(v=>typeof v==='string').slice(-QC_CHAT_LOG_LIMIT).map(v=>v.slice(0,4096)):[]}
+ catch{return []}
+})();
+function qcChatLogText(key){
+ return ({
+  title:['Chat history','История чата','Історія чату','Historial del chat'],
+  copy:['Copy all','Копировать всё','Копіювати все','Copiar todo'],
+  copied:['Copied','Скопировано','Скопійовано','Copiado'],
+  selected:['Text selected','Текст выделен','Текст виділено','Texto seleccionado'],
+  empty:['No messages yet','Сообщений пока нет','Ще немає повідомлень','No hay mensajes']
+ })[key][['en','ru','uk','es'].indexOf(cfg.lang)]||key;
+}
+function qcChatLogLine(msg){
+ const line=document.createElement('div');line.textContent=msg;return line;
+}
+function qcShowChatLog(){
+ const list=$('qc-chat-history'),copy=$('qc-chat-copy');
+ $('qc-chat-history-label').textContent=qcChatLogText('title');
+ copy.textContent=qcChatLogText('copy');copy.disabled=!qcChatLog.length;
+ list.replaceChildren(...(qcChatLog.length?qcChatLog:[qcChatLogText('empty')]).map(qcChatLogLine));
+ list.scrollTop=list.scrollHeight;
+}
+async function qcCopyChatLog(){
+ if(!qcChatLog.length)return;
+ const label=$('qc-chat-history-label'),text=qcChatLog.join('\n');
+ let copied=false;
+ try{await navigator.clipboard.writeText(text);copied=true}
+ catch{
+  const range=document.createRange(),sel=getSelection();
+  if(!sel)return;
+  range.selectNodeContents($('qc-chat-history'));sel.removeAllRanges();sel.addRange(range);
+  try{copied=document.execCommand('copy')}catch{}
+  if(copied)sel.removeAllRanges();
+ }
+ label.textContent=qcChatLogText(copied?'copied':'selected');
+}
 function addChat(msg){
+ msg=String(msg).slice(0,4096);
+ const wasEmpty=!qcChatLog.length;
+ qcChatLog.push(msg);
+ if(qcChatLog.length>QC_CHAT_LOG_LIMIT)qcChatLog.shift();
+ try{sessionStorage.setItem(QC_CHAT_LOG_KEY,JSON.stringify(qcChatLog))}catch{}
+ if(!$('chat-box').classList.contains('hide')){
+  if(wasEmpty)qcShowChatLog();
+  else{
+   const list=$('qc-chat-history'),atEnd=list.scrollHeight-list.scrollTop-list.clientHeight<16;
+   list.append(qcChatLogLine(msg));
+   while(list.children.length>QC_CHAT_LOG_LIMIT)list.firstElementChild.remove();
+   if(atEnd)list.scrollTop=list.scrollHeight;
+  }
+ }
  const log=$('chat-log'),d=document.createElement('div');
  d.textContent=msg;log.append(d);
  while(log.children.length>5)log.firstChild.remove();
@@ -16058,11 +16165,11 @@ function toggleChat(open,relock=true){
  const box=$('chat-box'),input=$('chat-in');
  if(open&&(!playing||qcChatOpen())||!open&&!qcChatOpen())return;
  const restoreLock=qcChatHadLock;qcChatHadLock=false;qcChatInputEpoch++;
- resetControls();qcCancelDebugCombo();qcCancelChatDrop();box.classList.toggle('hide',!open);
+ resetControls();qcCancelDebugCombo();qcCancelChatDrop();box.classList.toggle('hide',!open);$('chat-log').classList.toggle('hide',open);
  if(open){
   qcChatHadLock=cfg.captureMouse;
   qc14ReleaseMouse();
-  qcHistoryAt=-1;qcChatDraft='';input.focus({preventScroll:true});qcRefreshCommandCompletions();
+  qcHistoryAt=-1;qcChatDraft='';qcShowChatLog();if(!touch)input.focus({preventScroll:true});qcRefreshCommandCompletions();
  }else{
   input.blur();
   if(playing&&relock){
@@ -16074,6 +16181,7 @@ function toggleChat(open,relock=true){
 $('btn-chat').onclick=()=>toggleChat($('chat-box').classList.contains('hide'));
 $('chat-close').onclick=()=>toggleChat(false);
 $('chat-send').onclick=qcSubmitChat;
+$('qc-chat-copy').onclick=qcCopyChatLog;
 $('chat-in').oninput=()=>{qcHistoryAt=-1;qcRefreshCommandCompletions()};
 $('chat-in').onkeydown=e=>{
  if(e.isComposing||e.keyCode===229){e.stopPropagation();return;}
@@ -16793,7 +16901,7 @@ document.addEventListener('pointerlockchange',()=>{
  qc14MouseState='idle';
  if(qc14CanCapture())pause();
 });
-addEventListener('contextmenu',e=>{if(e.target!==$('qc-shot-preview'))e.preventDefault()});
+addEventListener('contextmenu',e=>{if(e.target!==$('qc-shot-preview')&&!e.target.closest?.('#qc-chat-history,#chat-in'))e.preventDefault()});
 document.addEventListener('touchmove',e=>{if(!e.target.closest('.screen,#chat-box,#qc-enchanting-table'))e.preventDefault()},{passive:false});
 
 /* Touch controls */
@@ -17360,6 +17468,13 @@ for(let j=0;j<4;j++){
 }
 let qcAvatarFireTile=-1;
 const qcLavaFogColor=new THREE.Color('#c64c09'),qcLavaSkyColor=new THREE.Color('#af3505');
+function qcWaterViewSide(){
+ const p=camera.position,x=Math.floor(p.x),y=Math.floor(p.y),z=Math.floor(p.z);
+ const submerged=qcFlowableWater(qcAquaticFluid(get(x,y,z)))&&p.y<y+waterHeight(x,y,z)/16;
+ // Do not blend the outgoing face over the incoming surface in aerial views.
+ const side=submerged?THREE.DoubleSide:THREE.FrontSide;
+ if(mats[1].side!==side){mats[1].side=side;mats[1].needsUpdate=true}
+}
 function qcHeatVisual(inMenu){
  const active=!inMenu&&qcPlayerBurning(),fp=qcViewMode===0||!qcWorldAvatar.visible;
  const flames=$('qc-fire-veil'),murk=$('qc-lava-veil');
@@ -17870,6 +17985,7 @@ renderer.setAnimationLoop(t=>{
   const layer=MIN_Y<0&&P.y<0?qc13Text('Deepslate','Глубинный сланец','Глибинний сланець','Pizarra profunda')+' · ':'';
   $('f3').textContent=`Qubecraft v1.4.1 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nLayer: ${layer}Y ${MIN_Y}…${H-1}\nSeed: ${seed}\nWeather: ${nowWeather}\nGamerules changed: ${changed.join(', ')||'None'}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
  }
+ qcWaterViewSide();
  const renderWorld=()=>{
   if(qcShotQueued&&playing&&!inMenu)qcShotCaptureFrame();else{if(qcShotQueued){qcShotQueued=false;qcShotBusy=false;}const lightningFrame=qc14Flash>0&&!inMenu&&qcDimension()==='overworld'&&!isLava(get(Math.floor(camera.position.x),Math.floor(camera.position.y),Math.floor(camera.position.z)))&&scene.background?.isColor;
  if(lightningFrame){qc14SkyWithoutFlash.copy(scene.background);scene.background.lerp(qc14LightningColor,qc14Flash)}
