@@ -1,4 +1,4 @@
-[![Version](https://img.shields.io/badge/version-1.4.3-green.svg)](https://github.com/jerseydrush/qubecraft)
+[![Version](https://img.shields.io/badge/version-1.4.4-green.svg)](https://github.com/jerseydrush/qubecraft)
 [![License](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
 
 # Qubecraft
@@ -7,7 +7,7 @@
 
 Qubecraft is an independent fan project for web browsers and Telegram Mini Apps. It is not owned by, affiliated with, or endorsed by Mojang or Microsoft. Minecraft and associated marks belong to their respective owners.
 
-[English](#english) · [Українська](#українська) · [Русский](#русский) · [Español](#español) · [Changelog 1.4.3](#143)
+[English](#english) · [Українська](#українська) · [Русский](#русский) · [Español](#español) · [Changelog 1.4.4](#144)
 
 ## English
 
@@ -88,6 +88,17 @@ A pack is one JSON file (`.qcpack` or `.json`, up to 8 MiB), with `format: "qube
 Download the example from Settings → Resource pack. Old texture-only packs still work; Minecraft ZIP packs do not.
 
 ## Changelog
+
+### 1.4.4
+
+- Monsters spawn more reliably in dark connected caves and on the surface at night.
+- Land mobs try to go around water. Magma and soul sand bubble columns move land mobs without affecting aquatic creatures.
+- Added drowned zombies and skeletons, bows for all skeleton variants, and reversible cold and water transformations for both undead families.
+- Added tridents, nautilus shells, undead loot changes and trident enchantments: Loyalty, Riptide and Channeling. Tridents can also appear in ocean ruins.
+- New worlds generate ocean ruins in groups of two or three structures. Each ruin chest has a 12% chance to contain a Heart of the Sea; the item has no use yet. Drowned spawn more often near ocean ruins, and armed drowned have a 25% chance to drop their trident.
+- Doors have full-height first-person models.
+- Rainfall and snowfall have distinct ambient sounds.
+- Smooth lighting follows torchlight across terrain steps and softens the edges of block shadows.
 
 ### 1.4.3
 
