@@ -4716,15 +4716,29 @@ function qcPanelBlockChanged(x,y,z,was,id){
  if(above?.door&&!above.upper){setBlock(x,y+1,z,0,true);if(gameMode==='survival')spawnDrop(x+.5,y+1.35,z+.5,above.base)}
 }
 function qcPanelPaintIcon(c,id){
- const form=QC_PANEL_FORMS.get(id)||{door:true,metal:-1},tile=T[id][1];c.save();c.imageSmoothingEnabled=false;
- const x=form.door?7:3,y=form.door?2:7,w=form.door?18:26,h=form.door?28:18;
- c.drawImage(atlas,tile*16,0,16,16,x,y,w,h);
- if(form.metal>=0){c.globalCompositeOperation='multiply';c.globalAlpha=.65;c.fillStyle=QC_COPPER_COLOR[form.metal%4][0];c.fillRect(x,y,w,h)}
+ const form=QC_PANEL_FORMS.get(id)||{door:true,metal:-1},tile=T[id][1];
+ c.save();c.imageSmoothingEnabled=false;
+ const paint=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)};
+ const tint=form.metal>=0?QC_COPPER_COLOR[form.metal%4][0]:null;
+ if(!form.door){
+  c.drawImage(atlas,tile*16,0,16,16,5,5,22,22);
+  if(tint){c.globalCompositeOperation='multiply';c.globalAlpha=.65;paint(5,5,22,22,tint)}
+  c.restore();return;
+ }
+ // Draw a full-height door rather than stretching the square world tile.
+ const rim='rgba(30,18,17,.72)',shade='rgba(23,12,17,.54)',light='rgba(255,239,205,.43)';
+ c.drawImage(atlas,tile*16+1,1,14,14,8,2,16,28);
+ if(tint){c.globalCompositeOperation='multiply';c.globalAlpha=.65;paint(8,2,16,28,tint);c.globalCompositeOperation='source-over';c.globalAlpha=1}
+ paint(8,2,16,2,rim);paint(8,28,16,2,rim);paint(8,4,1,24,rim);paint(23,4,1,24,rim);
+ paint(9,4,2,24,light);paint(21,4,2,24,shade);
+ paint(11,5,10,12,rim);paint(12,6,8,10,'rgba(203,168,120,.28)');
+ paint(11,20,10,7,rim);paint(12,21,8,5,'rgba(231,201,150,.28)');
+ paint(11,18,10,2,shade);paint(19,17,3,3,rim);paint(19,17,2,1,'#ffe1a0');
  c.restore();
 }
 
  const validItem=id=>(!qcTurtleEggCount(id)||id===QC_TURTLE_EGG)&&(!qcCakeBlock(id)||id===QC_CAKE)&&(!qcCompostBlock(id)||id===QC_COMPOSTER)&&id!==QC_SUNFLOWER_TOP&&id!==QC_TALL_GRASS_TOP&&!qcIsFire(id)&&Number.isInteger(id)&&id>0&&id!==LAVA_FLOW&&(Object.hasOwn(T,id)||Object.hasOwn(ITEM_EMOJI,id)||QC_STAINED_DYES.has(id));
-const placeable=id=>(!qcTurtleEggCount(id)||id===QC_TURTLE_EGG)&&(!qcEndRod(id)||id===QC_END_ROD)&&(!qcCakeBlock(id)||id===QC_CAKE)&&(!QC_BAMBOO_GATE_FORMS.has(id)||id===QC_BAMBOO_GATE_FORMS.get(id).base)&&(!qcCompostBlock(id)||id===QC_COMPOSTER)&&id!==QC_SUNFLOWER_TOP&&id!==QC_TALL_GRASS_TOP&&(!qcFruitFacings.has(id)||qcFruitFacings.get(id).base===id)&&(!QC_PANEL_FORMS.has(id)||QC_PANEL_FORMS.get(id).base===id)&&(!QC_SIGN_FORMS.has(id)||QC_SIGN_FORMS.get(id).base===id)&&!qcCrop(id)&&id!==QC_FARM_RECOVERY&&!qcIsFire(id)&&id!==QC_UNRIPE_BUSH&&id!==QC_BARE_VINE&&Object.hasOwn(T,id)&&id!==LAVA_FLOW&&!SLAB_VARIANTS.get(id)?.top&&(!qcStairs.has(id)||qcStairs.get(id).stairs===id)&&id!==116&&!OPEN_DOOR.has(id)&&!OPEN_GATE.has(id);
+const placeable=id=>(!qcTurtleEggCount(id)||id===QC_TURTLE_EGG)&&(!qcEndRod(id)||id===QC_END_ROD)&&(!qcCakeBlock(id)||id===QC_CAKE)&&(!QC_BAMBOO_GATE_FORMS.has(id)||id===QC_BAMBOO_GATE_FORMS.get(id).base)&&(!qcCompostBlock(id)||id===QC_COMPOSTER)&&id!==QC_SUNFLOWER_TOP&&id!==QC_TALL_GRASS_TOP&&(!qcFruitFacings.has(id)||qcFruitFacings.get(id).base===id)&&(!QC_PANEL_FORMS.has(id)||QC_PANEL_FORMS.get(id).base===id)&&(!QC_SIGN_FORMS.has(id)||QC_SIGN_FORMS.get(id).base===id)&&!qcCrop(id)&&id!==QC_FARM_RECOVERY&&!qcIsFire(id)&&id!==QC_UNRIPE_BUSH&&Object.hasOwn(T,id)&&id!==LAVA_FLOW&&!SLAB_VARIANTS.get(id)?.top&&(!qcStairs.has(id)||qcStairs.get(id).stairs===id)&&id!==116&&!OPEN_DOOR.has(id)&&!OPEN_GATE.has(id);
 const canonical=id=>qcIsPickle(id)?QC_PICKLE:QC_CORAL.get(id)?.base??qcCanonicalOther(id);
 const qcCanonicalOther=id=>id===QC_SIFT_SEAGRASS?81:qcTurtleEggCount(id)?QC_TURTLE_EGG:qcEndRod(id)?QC_END_ROD:qcCakeBlock(id)?QC_CAKE:QC_BAMBOO_GATE_FORMS.has(id)?QC_BAMBOO_GATE_FORMS.get(id).base:qcCompostBlock(id)?QC_COMPOSTER:id===QC_SUNFLOWER_TOP?QC_SUNFLOWER:id===QC_TALL_GRASS_TOP?QC_TALL_GRASS:QC_PANEL_FORMS.has(id)?QC_PANEL_FORMS.get(id).base:QC_SIGN_FORMS.has(id)?QC_SIGN_FORMS.get(id).base:qcFruitFacings.has(id)?qcFruitFacings.get(id).base:qcCrop(id)?qcCropInfo(id).family[0]:id===QC_FARM_RECOVERY?2:id===QC_WART_RIPE?QC_WART:QC_SPIKES.get(id)?.[0]||qcStairs.get(id)?.stairs||qcBerryRipe(id)||(id===223?222:id===225?224:isSnowLayer(id)?83:SLAB_VARIANTS.has(id)?SLAB_VARIANTS.get(id).lower:id===116?48:([...DOOR_OPEN,...GATE].find(([,open])=>open===id)?.[0]??id));
 
@@ -15653,6 +15667,7 @@ function qcIsoBucket(c,id){
 }
 
 function qcPaintItem(c,id){
+ if(qcDoorOrHatch(id)){qcPanelPaintIcon(c,id);return}
  if(qcCoralIcon(c,id))return;
  if(qcPaintSpecial(c,id))return;
  if(qcPaintRawMetal(c,id))return;
@@ -15680,7 +15695,6 @@ function qcPaintItem(c,id){
   rows.forEach((row,y)=>[...row].forEach((k,x)=>{if(k!=='.'){c.fillStyle=colors[k];c.fillRect(6+x*2,6+y*2,2,2)}}));return;
  }
  if(qcPaintBookItems(c,id))return;
- if(qcDoorOrHatch(id)){qcPanelPaintIcon(c,id);return}
  if(QC_SIGN_FORMS.has(id)){
   const offset=T[id][1]*16;c.imageSmoothingEnabled=false;
   c.fillStyle="#4d3c2d";c.fillRect(13,16,6,13);c.fillRect(3,3,26,16);
@@ -17933,6 +17947,7 @@ function qcPlaceBlock(id,h,target){
   }
   if(collides(P.x,P.y,P.z)){setBlock(...p,old===LAVA_FLOW?0:old);if(oldGrassMateId&&qcTallGrass(oldGrassMateId))setBlock(...oldGrassMate,oldGrassMateId,true);if(level!==undefined)wl.set(idx(...p),level);if(pairedDoor)setBlock(...up,0);if(qcBed)setBlock(...bedHead,0);return}
   if(gameMode==='survival'){qcTakeInvStack(id,qcHeldStack(id),1);renderBar()}
+  if(placing===QC_BARE_VINE)qcBerryTimers.set(idx(...p),18+Math.random()*16);
   if(id===36&&qcSpongeAbsorb(p,old)){
    setBlock(...p,QC_WET_SPONGE,true);
   }else if(id===QC_WET_SPONGE&&qcDimName==='nether'){
@@ -18088,7 +18103,7 @@ function act(put,done){
  }
  if(put&&qcUseKelp(id))return;
  if(put&&qcFarmUse(id))return;
- if(put&&qcBerryInteract())return;
+ if(put&&!qcIsBerryVine(id)&&qcBerryInteract())return;
  if(put&&(id===QC_GOLD_APPLE||id===QC_ENCHANTED_APPLE)){qcEatGoldenApple(id);return}
  if(put&&FOOD_VAL[id]){
   if(gameMode==='survival'&&(P.inv[id]||0)<=0)return;

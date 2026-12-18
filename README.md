@@ -91,6 +91,7 @@ Download the example from Settings → Resource pack. Old texture-only packs sti
 
 ### 1.4.3
 
+- Glow berry vines without berries can be placed under ceilings. Doors have tall inventory icons, distinct from square trapdoor icons.
 - Bamboo planks craft doors and trapdoors. Cave berry vines are now called glow berry vines.
 - Portals place players in a safe spot near the linked exit, not at their previous location in the dimension. Explicit teleport coordinates are unchanged.
 - Crimson vines grow down from Nether canopies, and Warped vines twist up from the ground. All vines and wall ladders are climbable. Nine woods have ladder recipes.
