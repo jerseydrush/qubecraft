@@ -15624,9 +15624,8 @@ function stepSnow(dt){
 }
 function qcFreezeSurfaceWater(x,z){
  if(qcDimName!=='overworld'||!inside(x,0,z))return false;
- const biome=qcColdSurfaceBiome(x,z);if(!biome)return false;
- const low=biome==='Mountains'?36:1;
- for(let y=H-1;y>=low;y--){
+ if(getBiome(x,z)!=='Winter')return false;
+ for(let y=H-1;y>=1;y--){
   const id=get(x,y,z);if(!id)continue;
   // Leave flowing water, aquatic plants and sheltered water alone.
   if(id!==9||wl.get(idx(x,y,z))||qcComputeLight(x,y,z,1,0,true)>0||qcComputeLight(x,y+1,z,1,0,true)>0)return false;
