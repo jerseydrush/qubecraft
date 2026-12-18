@@ -79,6 +79,10 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 
 ### 1.4.2
 
+- **Desktop mouse capture:** Leaving the tab or window releases capture and clears held controls. If capture is no longer active after returning, the next click captures it cleanly without also breaking a block.
+- **Creative sprint:** Double-tap forward on the keyboard or push the touch joystick forward twice to sprint, including while flying in Creative. The sprint shortcut and button still work. Sprint gently widens the view by default; turn it off next to the FOV setting.
+- **Sift seeds and planting:** New Sift worlds vary more in outer island shape, elevation and pearl water pools. Previously visited Sift terrain keeps its layout. Sift land plants and the turquoise sapling can grow on ordinary grass.
+- **Mob names:** The aiming badge shows the ID and, for named mobs only, the name tag. Ordinary mob names are displayed in the relevant teleport suggestions.
 - **Pearlescent water in the Overworld:** Pearl water retains its colorful Sift shimmer and softly picks up local biome tones, including in the underwater haze. It also heals players in the Overworld, just as in Sift.
 - **Time command:** `/time set` accepts `morning`, `day`, `noon`, `evening`, `night`, `midnight`, or any whole tick from 0 to 23999. The F3 view shows the current tick.
 - **Exact mob teleport:** Aim at a nearby mob for its session ID, then use `/tp m1 @s` or `/tp m1 player`. Opening chat offers both commands for the target.
