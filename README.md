@@ -79,6 +79,19 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 
 ### 1.4.2
 
+- **Pearlescent water in the Overworld:** Pearl water retains its colorful Sift shimmer and softly picks up local biome tones, including in the underwater haze. It also heals players in the Overworld, just as in Sift.
+- **Time command:** `/time set` accepts `morning`, `day`, `noon`, `evening`, `night`, `midnight`, or any whole tick from 0 to 23999. The F3 view shows the current tick.
+- **Exact mob teleport:** Aim at a nearby mob for its session ID, then use `/tp m1 @s` or `/tp m1 player`. Opening chat offers both commands for the target.
+- **Transparent items:** Glass blocks and panes, regular ice and other translucent blocks retain their in-world transparency when held or dropped.
+- **Mob teleport and command suggestions:** `/tp mob name "Pet Name"` or `/tp mob nearest sheep` moves an existing mob to a safe spot nearby in the same dimension. Press Tab or tap a suggestion to fill in part of a command.
+- **Enchant command:** `/enchant sharpness 5` enchants the held item when compatible; `/enchant list` shows available enchantments. Names work in all four game languages.
+- **Creative inventory and pearlescent blocks:** Weapons, tools and armor now have separate sections, ordered by item and material. Pack nine pearlescent pearls into a block or unpack it back into nine.
+- **Fences and gates:** All nine plank families have craftable fences and gates. You can jump over a fence or closed gate with a carpet on it, but walking mobs cannot.
+- **Sift:** Subtle pearlescent underwater haze, colorful fish and live coral reefs. Bone meal grows scattered underwater corals without replacing pearl water. Five native plants use distinct silhouettes and textures.
+- **Graphics:** Smooth lighting is on by default and can be disabled in Graphics. Falling blocks pick up local light. Shears have a new sprite and three dimensional wood families have a new plank-side texture.
+- **Mountains and oaks:** Large oaks with branches grow naturally and from saplings. More mountain ores are underground. Wider and deeper powder snow drifts hide the world from view when submerged.
+- **Drops and harvesting:** Drops float and splash in both kinds of water; mobs also splash on entry. Snow needs a shovel for snowballs. Silk Touch recovers intact snow and supports axes, hoes, pickaxes and shovels. Manual spawn eggs have a separate limit.
+
 - Inventory, crafting, and chests have a fixed close button and scrollable content. Search stays accessible, and inventory shortcuts remain visible on short screens.
 - Moving a mobile control slider or resetting the controls previews the actual placement for a few seconds.
 - On phones, the hotbar shows nine slots in landscape and five in portrait. Rotating back restores access to the hidden slots without removing their items.
@@ -87,7 +100,7 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 - The fatal damage source appears on the death screen and in chat. It is preserved when reloading a world from its death screen.
 - Fishing rods support Lure I–III to shorten bite times, as well as Unbreaking and Mending. Fortune I–III boosts ore drops on pickaxes, flint odds on shovels, melon slices and glowstone dust on axes, and mature crops on hoes. Find Lure and Fortune books in fishing loot and treasure-room chests.
 - Soul sand slows movement. Soul Speed I–II boots make it faster instead. Frost Walker boots freeze nearby still surface water when walking at shore level; the ice cracks and melts in bright conditions, and persists through the night until daylight. Respiration I–III helmets slow underwater air loss.
-- Oceans in newly created worlds can contain ruins with magma and chests buried in sand or gravel. Look for coal, bones or rotten flesh, plus occasional enchanted books, fishing rods, seagrass or a golden apple. Sea pickles grow near ruins in groups of one to four; harvest them by hand. Warm oceans have turquoise water and sandstone ruins; ordinary ocean ruins retain their normal, mossy and cracked stone brick. Warm oceans grow living coral in four colors, with fans and branch shapes that preserve water and can attach to the sides or underside. Coral grays out when dry and is harvested with Silk Touch. Underwater visibility is limited by colored haze. Warmer waters have a lighter green tint and more transparency, with a gentler effect in jungles and deserts.
+- Oceans in newly created worlds can contain ruins with magma and chests buried in sand or gravel. Look for coal, bones or rotten flesh, plus occasional enchanted books, fishing rods, seagrass or a golden apple. Sea pickles grow near ruins in groups of one to four; harvest them by hand. Warm oceans have turquoise water and sandstone ruins; ordinary ocean ruins retain their normal, mossy and cracked stone brick. Warm oceans grow living coral in four colors, with fans and branch shapes that preserve water and can attach to the sides or underside. Coral blocks have textured ridges and pores; the plant corals have eight simpler silhouettes with separate fan and branch textures. Coral grays out when dry and is harvested with Silk Touch. Underwater visibility is limited by colored haze. Warmer waters have a lighter green tint and more transparency, with a gentler effect in jungles and deserts.
 - Turtles spawn in oceans and breed when fed seagrass. Their nests can hold four eggs per block, hatch into baby turtles and can be trampled by zombies. Breed turtles or search ocean ruins for scutes. Five scutes craft a turtle shell helmet, which extends breathing time underwater and can use Respiration.
 - Different kinds of mobs can spawn as juveniles via natural spawns or summon eggs. Young mobs, including turtles hatched from nests and young zombies, mature after ten real minutes. Scripted boss encounters remain adult.
 - Moving too far from a cast pulls the bobber back and ends fishing. The bobber also lands on dry ground and can hook nearby mobs on impact; reel to pull a hooked mob toward you. Fish bite only in water, and a catch gives an item, not a live fish.
@@ -95,7 +108,13 @@ Supervivencia, Creativo, Espectador y modo extremo; fabricación, pesca, cofres 
 - Block placement and breaking have separate sounds across eleven material families, including wood, stone, dirt, sand, gravel, glass, ice, plants, cloth, snow and metal.
 - Anvils restore the durability of tools and armor with their repair materials, or combine two identical pieces into one. Material repair costs more for armor and preserves enchantments and dyes.
 - New worlds have occasional small pockets of plain dirt inside underground stone and deepslate.
+- Rare tall oaks grow in newly generated worlds and from regular oak saplings. They have high trunks, horizontal limbs and broad crowns. Oak blocks use wood-specific names such as Oak Planks and Oak Fence.
+- Falling blocks now reflect nearby light and darken at night or underground.
+- Newly generated mountains have fewer exposed ore deposits and more veins underground. Emeralds are most common in mountain rock but also generate rarely at depth elsewhere. Coal becomes less common with depth and still generates in deepslate. Powder-snow patches are broader, with shallow edges and centers up to three blocks deep. Powder snow fully obscures the view from inside, without showing blocks behind it.
+- Snow blocks and layers drop snowballs only when dug with a shovel; better shovels yield more. Silk Touch is available on pickaxes, shovels, axes and hoes, and a Silk Touch tool harvests the snow itself.
+- Spawn eggs no longer compete with the ordinary wildlife cap. Aquatic eggs can target water directly, and an unsuccessful spawn does not consume the egg.
 - Golden apples grant 4 absorption HP and brief regeneration. Enchanted golden apples grant 16 absorption HP, longer regeneration, and two minutes of fire resistance and damage resistance. Brew regeneration with a ghast tear, absorption with a golden apple, resistance with an iron ingot, and fire resistance with magma cream. All use Awkward Potions; add gunpowder for splash versions.
+- Potion effects work and show their timers in Creative. Add glowstone dust to selected potions for a stronger level II; gunpowder still creates splash versions. Status effects emit small colored bubbles. Use /effect <effect> <level> <seconds> [hideParticles], /effect list or /effect clear [effect].
 
 ### 1.4.1
 
