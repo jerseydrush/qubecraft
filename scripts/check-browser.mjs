@@ -114,7 +114,7 @@ try {
  await host("qc15ShowTab(true)");
  assert.match(await host("qc15Tab.textContent"),/Nobody online/);
  console.log('PASS empty TAB');
- await host("document.querySelector('#worlds-btn').click();qc15WorldTitle.value='Host Test';document.querySelector('#world-type').value='flat';document.querySelector('#new-go').click()");
+ await host("document.querySelector('#worlds-btn').click();document.querySelector('#worlds-create').click();qc15WorldTitle.value='Host Test';document.querySelector('#world-type').value='flat';document.querySelector('#new-go').click()");
  await poll(()=>host("worldLoaded && !qcWorldLoading && playing"));
  assert.equal(await host("worldPayload().v"),'1.5');
  await host("pause();qc15ShowNet();qc15SetMode('lan');qc15Nick.value='Host';qc15Direct.value=location.host;void qc15ConnectUI(true)");
@@ -180,7 +180,7 @@ try {
  await guest("qc15Close(true)");
  await poll(()=>host("qc15Roster.length===1"));
  await host("qc15Close(true)");
- await host("show(false);document.querySelector('#worlds-btn').click();qc15WorldTitle.value='Second Test';document.querySelector('#seed-in').value='555';document.querySelector('#new-go').click()");
+ await host("show(false);document.querySelector('#worlds-btn').click();document.querySelector('#worlds-create').click();qc15WorldTitle.value='Second Test';document.querySelector('#seed-in').value='555';document.querySelector('#new-go').click()");
  await poll(()=>host("worldLoaded && !qcWorldLoading && seed===555"));
  assert.equal(await host("qc15Slots.length"),2);
  const restored=await host("qc15Slots.find(s=>s.name==='Host Test').id");

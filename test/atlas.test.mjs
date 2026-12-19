@@ -29,3 +29,15 @@ test('the liquid painter skips all custom resource-pack layers',()=>{
  for(const key of pixels.keys()){const x=Number(key.split(':')[0]);assert(x>=91*16&&x<92*16);}
  QCFluids.paintFluidTiles(ctx,1.148,new Set([60,128,91]));assert.equal(pixels.size,256);
 });
+
+test('atlas ownership reports duplicate, pre-painted and invalid tiles without overwriting',()=>{
+ const registry=QCAtlas.createTileRegistry(512);
+ assert.equal(registry.claim(392,'carved-pumpkin/front'),true);
+ assert.equal(registry.claim(392,'legacy-door/60'),false);
+ assert.equal(registry.claim(313,'legacy-door/60',true),false);
+ assert.equal(registry.claim(512,'out-of-range'),false);
+ const state=registry.inspect({5514:[391,366,391],60:[313,313,313],999:[2,3,512]},[[5514,392],[5518,-1]]);
+ assert.deepEqual(state.claims,[[392,'carved-pumpkin/front']]);
+ assert.deepEqual(state.collisions.map(x=>x.reason),['duplicate-owner','already-painted','invalid-tile']);
+ assert.deepEqual(state.invalid.map(x=>x.tile),[512,-1]);
+});

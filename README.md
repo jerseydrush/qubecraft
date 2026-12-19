@@ -93,6 +93,8 @@ Download the example from Settings → Resource pack. Old texture-only packs sti
 
 ### 1.5
 
+[1.5 stages 2–3 report](UPDATE_1_5_2_3.md) · [Worlds](WORLDS.md) · [Cloudflare relay](cloudflare/README.md)
+
 - Multiple local worlds, opt-in LAN or relay rooms, in-game player names, chat and a player list with ping and skin portraits.
 - Four built-in skins, exact slider values and main-menu FOV preview.
 - New-world generator v13, four difficulty presets, gentler hostile spawning, and updated podzol/rooted dirt. Older worlds keep their generator and the panorama retains its seed.

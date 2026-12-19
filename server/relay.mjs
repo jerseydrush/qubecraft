@@ -1,6 +1,8 @@
 import { randomBytes,randomInt } from 'node:crypto';
 import { WebSocketServer,WebSocket } from 'ws';
 import { VERSION,WIRE_LIMIT,GRACE_MS } from './config.mjs';
+import addonSchema from '../src/app/addon-schema.mjs';
+import {accepts as commandAllowed} from '../src/app/command-syntax.mjs';
 import { allowConnection,authorized,cleanChat,decode,guestActions,messageBudget,nickname,originAllowed,plainObject,pose,roomCodePattern,skins,validCheckpoint } from './validation.mjs';
 
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -46,14 +48,15 @@ export function createRelay(server,options,store,now=Date.now){
     players.set(player.id,player);
    }
    const host=players.get(meta.host);
-   if(host)rooms.set(code,{code,host,players,world,name:cleanChat(meta.name).slice(0,48)||options.name,lan:options.lan&&meta.lan===true,restoring:false,serverRestarted:true});
+   let requiredAddons;try{requiredAddons=addonSchema.wire(meta.requiredAddons)}catch{continue}
+   if(host)rooms.set(code,{code,host,players,world,requiredAddons,name:cleanChat(meta.name).slice(0,48)||options.name,lan:options.lan&&meta.lan===true,restoring:false,serverRestarted:true});
   }
   restored=true;
  }):Promise.resolve();
  function persist(room,includesWorld=false){
   if(!store||closing||!room.world)return;
   const players=[...room.players.values()].map(({id,token,nick,skin,seq})=>({id,token,nick,skin,seq}));
-  store.stage(room.code,{meta:{name:room.name,lan:room.lan,host:room.host.id,players},...(includesWorld?{world:room.world}:{})});
+  store.stage(room.code,{meta:{name:room.name,lan:room.lan,host:room.host.id,players,requiredAddons:room.requiredAddons},...(includesWorld?{world:room.world}:{})});
  }
  function detach(room,player,socket){
   if(player.socket!==socket)return;
@@ -97,10 +100,13 @@ export function createRelay(server,options,store,now=Date.now){
    if(!player){
     if(m.type!=='hello'||m.version!==VERSION){reject('version','Version mismatch: this server requires Qubecraft '+VERSION);return;}
     if(!authorized(m.auth,options.authToken)){reject('auth','Server password required or incorrect');return;}
+    let availableAddons,requestedAddons;
+    try{availableAddons=addonSchema.wire(m.availableAddons);requestedAddons=addonSchema.wire(m.requiredAddons)}catch{reject('addons','Invalid addon manifest negotiation');return}
+    if(m.mode==='host'&&requestedAddons.some(id=>!availableAddons.includes(id))){reject('addons','Host does not have all required addons');return}
     if(m.mode==='host'&&!m.resume){
      if(rooms.size>=options.maxRooms){reject('capacity','Relay is full');return;}
      let code;do{code=Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('');}while(rooms.has(code));
-     room={code,name:cleanChat(m.world).slice(0,48)||options.name,lan:options.lan&&m.lan===true,players:new Map(),restoring:false,world:null};
+     room={code,name:cleanChat(m.world).slice(0,48)||options.name,lan:options.lan&&m.lan===true,players:new Map(),restoring:false,world:null,requiredAddons:requestedAddons,worldGenerator:Number.isInteger(m.worldGenerator)&&m.worldGenerator>=1&&m.worldGenerator<=64?m.worldGenerator:13};
      rooms.set(code,room);
     }else{
      const code=typeof m.code==='string'?m.code.toUpperCase():'';
@@ -111,6 +117,14 @@ export function createRelay(server,options,store,now=Date.now){
      }
      if(!room){reject('room',options.standalone&&!code?'Enter the room code if several rooms are available':'Room not found');return;}
      if(!room.host.socket&&!m.resume){reject('room','Host offline');return;}
+    }
+    const minGenerator=room.world?.generatorVersion||room.worldGenerator||13;
+    const maxGenerator=Number.isInteger(m.generatorMax)&&m.generatorMax>=1&&m.generatorMax<=64?m.generatorMax:13;
+    if(minGenerator>maxGenerator){reject('generator','Update Qubecraft: the world uses generator v'+minGenerator);return;}
+    const missing=room.requiredAddons.filter(id=>!availableAddons.includes(id));
+    if(missing.length){reject('addons','Required addon: '+missing.map(id=>id.split('#')[0]).slice(0,3).join(', '));return;}
+    if(m.mode==='host'&&m.resume&&requestedAddons.join()!==room.requiredAddons.join()){
+     reject('addons','This room must reopen with the same required addons');return;
     }
     if(m.resume){
      player=typeof m.resume==='string'?[...room.players.values()].find(item=>item.token===m.resume):null;
@@ -130,7 +144,7 @@ export function createRelay(server,options,store,now=Date.now){
     if(isHost)room.restoring=disk&&!!room.world;
     player.ready=isHost&&!room.restoring;
     persist(room);
-    packet(socket,{type:'welcome',id:player.id,token:player.token,code:room.code,host:isHost,seq:player.seq,...(disk?{persistent:true,restoring:isHost&&room.restoring,serverRestarted:isHost&&room.serverRestarted===true}:{})});
+    packet(socket,{type:'welcome',id:player.id,token:player.token,code:room.code,host:isHost,seq:player.seq,...(room.requiredAddons.length?{requiredAddons:room.requiredAddons}:{}),...(disk?{persistent:true,restoring:isHost&&room.restoring,serverRestarted:isHost&&room.serverRestarted===true}:{})});
     if(isHost&&room.restoring)packet(socket,{type:'room-state',data:room.world});
     roster(room);
     if(isHost){for(const other of online(room))if(other!==player)sendJoin(room,other);}
@@ -146,7 +160,11 @@ export function createRelay(server,options,store,now=Date.now){
    if(m.type==='room-save'&&isHost&&store&&!room.restoring){
     // Data is already a complete authoritative checkpoint supplied by the host.
     // Leave enough payload headroom for the envelope when serving it on resume.
-    if(raw.length<=WIRE_LIMIT-4096&&validCheckpoint(m.data)){room.world=m.data;persist(room,true);}
+    if(raw.length<=WIRE_LIMIT-4096&&validCheckpoint(m.data)){
+     try{const addons=addonSchema.requirements(m.data.worldConfig?.addons).map(addonSchema.key).sort();
+      if(addons.join()===room.requiredAddons.join()){room.world=m.data;persist(room,true);}
+     }catch{};
+    }
     return;
    }
    if(m.type==='ping'){packet(socket,{type:'pong',time:m.time});return;}
@@ -154,9 +172,16 @@ export function createRelay(server,options,store,now=Date.now){
     if(skins.has(m.skin)){player.skin=m.skin;persist(room);roster(room);}
     return;
    }
+   if(m.type==='command-audit'){
+    if(!isHost||typeof m.command!=='string'||m.command.length>48)return;
+    const name=m.command.toLowerCase(),args=m.data;
+    if(!Array.isArray(args)||args.length>8||args.some(a=>typeof a!=='string'||a.length>128||/[\u0000-\u001f\u007f]/.test(a)))return;
+    if(!commandAllowed({head:name,tokens:args},room.world?.worldConfig?.allowCheats!==false))return;
+    (room.commandAudit??=[]).push({at:now(),host:player.nick,command:name});if(room.commandAudit.length>64)room.commandAudit.shift();return;
+   }
    if(m.type==='chat'){
     const body=cleanChat(m.body);
-    if(body&&now()-(player.chatAt||0)>200){player.chatAt=now();broadcast(room,{type:'chat',nick:player.nick,body});}
+    if(body&&now()-(player.chatAt||0)>200){player.chatAt=now();const style=m.style==='me'?'me':m.style==='say'&&isHost?'say':null;broadcast(room,{type:'chat',nick:player.nick,body,...(style?{style}:{})});}
     return;
    }
    if(m.type==='ready'&&!isHost){player.ready=true;roster(room);return;}

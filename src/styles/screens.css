@@ -216,3 +216,15 @@
 #qc15-tab canvas{width:24px;height:24px;position:static;image-rendering:pixelated}
 #qc15-net-banner{position:absolute;top:13%;left:50%;transform:translateX(-50%);background:#182435e8;color:white;border-radius:7px;padding:.4em .8em;pointer-events:none}
 #qc15-tab[hidden],#qc15-net-banner[hidden]{display:none}
+
+/* Resource-pack stack */
+.qc-pack-layers{display:grid;gap:5px;margin:8px 0}.qc-pack-layer{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,auto);align-items:center;gap:4px}.qc-pack-layer label{display:flex;align-items:center;gap:6px;overflow-wrap:anywhere}.qc-pack-layer input{min-width:18px;min-height:18px}.qc-pack-layer button{min-width:40px;min-height:40px;padding:4px}.qc-pack-layer button:disabled{opacity:.35}
+
+/* Global nickname, skin and language. */
+.qc-profile-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.qc-profile-actions button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#qc-profile-screen .panel,#qc-language-screen .panel{max-height:100%;overflow:auto;touch-action:pan-y}
+.qc-profile-form input{width:100%;font-size:16px;touch-action:auto;user-select:text;-webkit-user-select:text}
+.qc-online-advanced{border:1px solid #4e6077;border-radius:10px;padding:7px;min-width:0;text-align:left;touch-action:pan-y}
+.qc-online-advanced summary{padding:4px;cursor:pointer;touch-action:manipulation}
+#qc15-network .panel label[hidden],#qc15-network .panel div[hidden]{display:none!important}

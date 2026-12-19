@@ -1,7 +1,7 @@
 /* Vanilla canvas and OffscreenCanvas share the same deterministic painter. */
 'use strict';
 (function(scope){
-const VERSION='qc-atlas-base-2', WIDTH=512*16, HEIGHT=16;
+const VERSION='qc-atlas-base-3', WIDTH=512*16, HEIGHT=16;
 const QC_ROCKS=[
  [600,'Granite','Гранит','Граніт','Granito','#aa6c58','#754339','#edb397'],
  [601,'Andesite','Андезит','Андезит','Andesita','#777d80','#51565d','#a6aba7'],
@@ -379,5 +379,27 @@ function paintWoodEnd(cx,tile,colors,plank,phase=null){
 function accepts(data,width=WIDTH,height=HEIGHT){
 return !!(data&&data.version===VERSION&&data.width===width&&data.height===height&&data.pixels instanceof ArrayBuffer&&data.pixels.byteLength===width*height*4&&Array.isArray(data.palette?.colors)&&data.palette.colors.length>=QC_EXTRA_MOB_TILES+2&&Array.isArray(data.palette.glassPalette)&&data.palette.glassPalette.length===16);
 }
-scope.QCAtlas=Object.freeze({version:VERSION,width:WIDTH,height:HEIGHT,rocks:QC_ROCKS,stoneBases:QC_STONE_BASES,extraMobTiles:QC_EXTRA_MOB_TILES,drawBase,paintWoodEnd,accepts});
+function createTileRegistry(maxTiles){
+ const owners=new Map(),issues=[];
+ const valid=tile=>Number.isInteger(tile)&&tile>=0&&tile<maxTiles;
+ function claim(tile,owner,occupied=false){
+  const previous=owners.get(tile);
+  if(!valid(tile)||occupied||previous&&previous!==owner){
+   issues.push({tile,owner,previous:previous??null,reason:!valid(tile)?"invalid-tile":occupied?"already-painted":"duplicate-owner"});
+   return false;
+  }
+  owners.set(tile,owner);return true;
+ }
+ function inspect(blocks,extra=[]){
+  const invalid=[];
+  for(const [id,faces] of Object.entries(blocks)){
+   if(!Array.isArray(faces)||faces.length!==3)invalid.push({id,faces});
+   else for(const [face,tile] of faces.entries())if(!valid(tile))invalid.push({id,face,tile});
+  }
+  for(const [id,tile] of extra)if(!valid(tile))invalid.push({id,face:"front",tile});
+  return {claims:[...owners],collisions:issues.slice(),invalid};
+ }
+ return Object.freeze({claim,inspect});
+}
+scope.QCAtlas=Object.freeze({version:VERSION,createTileRegistry,width:WIDTH,height:HEIGHT,rocks:QC_ROCKS,stoneBases:QC_STONE_BASES,extraMobTiles:QC_EXTRA_MOB_TILES,drawBase,paintWoodEnd,accepts});
 })(globalThis);

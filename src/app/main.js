@@ -1,5 +1,5 @@
 'use strict';
-qcSetupControls();view();applyLang();qcStartLanternIndex();
+qcSetupControls();view();applyLang();qcStartLanternIndex();qcProfileInit();
 const preview=new THREE.Scene();preview.background=new THREE.Color('#8fc7f0');preview.fog=new THREE.Fog('#8fc7f0',13,34);
 const previewCamera=new THREE.PerspectiveCamera(59,1,.1,105),previewMeshes=[],previewClouds=[];
 let previewY=37,qcPreviewMaterials=[];
@@ -55,12 +55,12 @@ function qcAnimateFire(frame){
   }
  }
  let qcLiquidFrame=-1,qcPortalAnimFrame=-1;
+const qcPortalPalettes=[[130,['#321064','#7132b9','#a64ef0','#d991ff']],[133,['#080d25','#22264d','#4a43a8','#99d9ff']],[134,['#183666','#397dad','#70c8dc','#d6feff']]];
 function qcAnimatePortals(ms){
  if(reducedMotion.matches||!qcPortalCells.size)return;
- const frame=Math.floor(ms/100);if(frame===qcPortalAnimFrame)return;qcPortalAnimFrame=frame;
+ const frame=Math.floor(ms/(qcQualityProfile?.name==='low'?175:100));if(frame===qcPortalAnimFrame)return;qcPortalAnimFrame=frame;
  const p=(frame%312)*Math.PI/156;
- const palettes=[[130,['#321064','#7132b9','#a64ef0','#d991ff']],[133,['#080d25','#22264d','#4a43a8','#99d9ff']],[134,['#183666','#397dad','#70c8dc','#d6feff']]];
- for(const [tile,colors] of palettes){
+ for(const [tile,colors] of qcPortalPalettes){
   if(qcPackTiles.has(tile))continue;
   const x0=tile*16;cx.clearRect(x0,0,16,16);
   for(let x=0;x<16;x++)for(let y=0;y<16;y++){
@@ -76,7 +76,7 @@ function qcAnimatePortals(ms){
 let qcWoodAtlasTick=-1;
 function qcAnimateLiquids(ms){
  if(reducedMotion.matches)return;
- const frame=Math.floor(ms/106);if(frame===qcLiquidFrame)return;qcLiquidFrame=frame;
+ const frame=Math.floor(ms/(qcQualityProfile?.name==='low'?165:106));if(frame===qcLiquidFrame)return;qcLiquidFrame=frame;
  qcAnimateFire(frame);const phase=(frame%4096)*.28;
  const woodTick=Math.floor(ms/1200);if(woodTick!==qcWoodAtlasTick){qcWoodAtlasTick=woodTick;qcAnimateDimWoodEnds(woodTick*.54)}
  qcAnimateMagma(phase);
@@ -106,8 +106,9 @@ function qcStepNaturalGrowth(dt){
  growSaplings(dt);qcStepCane(dt);qc14StepBamboo(dt);qcStepKelp(dt);updateVines(dt);qcTickNetherVines(dt);
  qcStepGrass(dt);qcStepFarm(dt);qcStepSpikeGrowth(dt);qcStepWart(dt);qcStepBerryGrowth(dt);qcTickChorus(dt);
 }
-// Dedicated legacy door art reuses reserved, otherwise unreferenced atlas cells.
-for(const [id,tile,source] of [[58,328,4],[59,329,13],[60,392,15],[113,393,54]]){
+// Keep the pumpkin faces at 392/393; only the spruce/jungle door art moves.
+for(const [id,tile,source] of [[58,328,4],[59,329,13],[60,313,15],[113,323,54]]){
+ if(!qcAtlasClaim(tile,"legacy-door/"+id,true))continue;
  qcPanelPaintTile(tile,source,true);
  T[id]=T[DOOR_OPEN.get(id)]=[tile,tile,tile];
 }
@@ -129,7 +130,7 @@ renderer.setAnimationLoop(t=>{
  qcAnimateLiquids(t);qcAnimatePortals(t);
  const dt=Math.max(0,Math.min(.05,(t-prevT)/1000));prevT=t;qcBowUpdate();qc14TickPointer(dt);qcTickSpyglass(dt);
  if(dt>0)fps=Math.round(fps*.9+.1/dt);
- const inMenu=['menu','worlds','settings','qc15-network'].some(id=>$(id)&&!$(id).classList.contains('hide'));
+ const inMenu=['menu','worlds','world-create','settings','qc15-network','qc-profile-screen','qc-language-screen'].some(id=>$(id)&&!$(id).classList.contains('hide'));
  if(canvas.classList.contains('qc-menu-view')!==inMenu)canvas.classList.toggle('qc-menu-view',inMenu);
  qcTickCaptions(inMenu);qcTickAudio(dt,inMenu);
  if(!worldLoaded||inMenu&&panoramaMenu){qcHeatVisual(true);renderPanorama(t);return}
@@ -147,6 +148,7 @@ renderer.setAnimationLoop(t=>{
  for(const f of falling)qcShadeFalling(f,dt);
  for(const d of drops)if(QC_BOAT_TYPES.has(d.id))d.m.material.color.setScalar(qcEntityLight(d.x,d.y,d.z));
  if(!inMenu){if(!qc15Guest())stepFurnaces(dt);qc14StepOreGlow(dt);renderer.domElement.style.filter=P.qcNightVision>0&&P.hp>0?'brightness(1.55) contrast(.86)':'';if(!qc15Guest()){qcStepBrewing(dt);qcStepCopper(dt)}}
+ if(!qc15Guest())qcCommandFlush();
  flushChunks();if(!inMenu){updateParticles(dt);qcStepEffectBubbles(dt)}
  hurtFlash=Math.max(0,hurtFlash-dt);$('hurt-overlay').style.background='rgba(255,0,0,'+hurtFlash+')';const targetEye=qcRidingBoat ? .94 : playerHeight()-.2;eyeOffset=mix(eyeOffset,targetEye,1-Math.exp(-dt*18));if(eyeOffset>targetEye)eyeOffset=targetEye;qcRenderPlayerView(inMenu,t,dt);
  chunks.forEach((ms,i)=>{

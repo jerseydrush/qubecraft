@@ -1,0 +1,31 @@
+{
+  "name": "qubecraft-relay",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "vars": {
+    "SERVER_NAME": "Qubecraft Relay",
+    "MAX_ROOMS": "8",
+    "MAX_PLAYERS_PER_ROOM": "8",
+    "ALLOWED_ORIGINS": "https://qubecraft.pages.dev,https://jerseydrush.github.io"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "RELAY",
+        "class_name": "QubecraftRelay"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "QubecraftRelay"
+      ]
+    }
+  ]
+}

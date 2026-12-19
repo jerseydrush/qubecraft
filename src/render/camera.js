@@ -1,7 +1,7 @@
 'use strict';
-const qcEyeOrigin=()=>new THREE.Vector3(P.x,P.y+eyeOffset,P.z);
-const qcEyeDirection=()=>{
- const h=Math.cos(P.pitch);return new THREE.Vector3(-Math.sin(P.yaw)*h,Math.sin(P.pitch),-Math.cos(P.yaw)*h);
+const qcEyeOrigin=(out=new THREE.Vector3())=>out.set(P.x,P.y+eyeOffset,P.z);
+const qcEyeDirection=(out=new THREE.Vector3())=>{
+ const h=Math.cos(P.pitch);return out.set(-Math.sin(P.yaw)*h,Math.sin(P.pitch),-Math.cos(P.yaw)*h);
 };
 const qcWorldAvatar=new THREE.Group(),qcAvatarPose=new THREE.Group(),qcAvatarParts=[];
 qcWorldAvatar.add(qcAvatarPose);
@@ -141,10 +141,11 @@ function qcApplyWorldAvatarSkin(img,parts=qcAvatarParts){
   }
  }
 }
+const qcOrbitEnd=new THREE.Vector3(),qcOrbitRay=new THREE.Ray(),qcOrbitBox=new THREE.Box3(),qcOrbitHit=new THREE.Vector3(),qcOrbitOut=new THREE.Vector3();
 function qcClipOrbit(origin,offset){
- const end=origin.clone().add(offset),distance=offset.length(),pad=.17;
- if(distance<.01)return origin.clone();
- const ray=new THREE.Ray(origin,offset.clone().normalize()),bb=new THREE.Box3(),hit=new THREE.Vector3();let allowed=distance;
+ const end=qcOrbitEnd.copy(origin).add(offset),distance=offset.length(),pad=.17;
+ if(distance<.01)return qcOrbitOut.copy(origin);
+ const ray=qcOrbitRay,bb=qcOrbitBox,hit=qcOrbitHit;ray.origin.copy(origin);ray.direction.copy(offset).divideScalar(distance);let allowed=distance;
  const low=(key)=>Math.floor(Math.min(origin[key],end[key])-pad);
  const high=(key)=>Math.floor(Math.max(origin[key],end[key])+pad);
  for(let x=low('x');x<=high('x');x++)for(let y=low('y');y<=high('y');y++)for(let z=low('z');z<=high('z');z++){
@@ -163,7 +164,7 @@ function qcClipOrbit(origin,offset){
    if(ray.intersectBox(bb,hit))allowed=Math.min(allowed,Math.max(0,origin.distanceTo(hit)-.055));
   }
  }
- return ray.at(allowed,new THREE.Vector3());
+ return ray.at(allowed,qcOrbitOut);
 }
 const qcAvatarFlames=new THREE.Group();scene.add(qcAvatarFlames);qcAvatarFlames.visible=false;
 const qcAvatarFlameGeo=new THREE.PlaneGeometry(.88,1.22);
@@ -193,7 +194,7 @@ function qcHeatVisual(inMenu){
   const tile=T[P.qcSoulBurn?QC_SOUL_FIRE:QC_FIRE][1];
   if(tile!==qcAvatarFireTile){
    qcAvatarFireTile=tile;const uv=qcAvatarFlameGeo.attributes.uv;
-   for(let i=0;i<uv.count;i++)uv.setX(i,(tile+(i%2?.99:.01))/TILES);uv.needsUpdate=true;
+   for(let i=0;i<uv.count;i++)uv.setXY(i,qcAtlasTileU(tile,i%2?.99:.01),qcAtlasTileV(tile,i<2?1:0));uv.needsUpdate=true;
   }
  }
  murk.hidden=inMenu||!qcInLava(camera.position.x,camera.position.y,camera.position.z);
@@ -268,7 +269,7 @@ function qcGetPowderView(){
      if(closest>1.012)discard;
     }
     vec2 detail=fract(pixel*vec2(3.0,2.0)+vec2(.07,.14));
-    vec4 grain=texture2D(uAtlas,vec2((tile+.025+.95*detail.x)/uTiles,detail.y));
+    vec4 grain=texture2D(uAtlas,vec2((tile+.025+.95*detail.x)/uTiles,.5002+.4996*detail.y));
     vec3 surface=tile==uSnowTile?mix(vec3(.89,.934,.961),grain.rgb,grain.a):grain.rgb*.52;
     gl_FragColor=vec4(surface,1.0);
     #include <encodings_fragment>
@@ -317,18 +318,19 @@ function qcUpdateAvatarLighting(dt){
  for(const mat of qcPumpkinHelmet.material)mat.color.setScalar(qcAvatarLight);
  return qcAvatarLight;
 }
+const qcViewEye=new THREE.Vector3(),qcViewDirection=new THREE.Vector3(),qcViewShoulder=new THREE.Vector3(),qcViewOffset=new THREE.Vector3(),qcViewFocus=new THREE.Vector3();
 function qcRenderPlayerView(inMenu,t,dt){
- const eye=qcEyeOrigin(),dir=qcEyeDirection(),mode=inMenu?0:qcViewMode;
- const shoulder=new THREE.Vector3(Math.cos(P.yaw),0,-Math.sin(P.yaw));
+ const eye=qcEyeOrigin(qcViewEye),dir=qcEyeDirection(qcViewDirection),mode=inMenu?0:qcViewMode;
  if(!mode){
   const pan=inMenu&&!reducedMotion.matches?Math.sin(t*.00032)*.36:0;
   camera.position.copy(eye);
   camera.rotation.set(inMenu?Math.max(-.70,Math.min(.4,P.pitch)):P.pitch,P.yaw+pan,inMenu?0:hurtFlash*Math.sin(hurtFlash*20)*.15);
  }else{
-  const offset=dir.clone().multiplyScalar(mode===1?-3.55:3.35).addScaledVector(shoulder,mode===1?.63:0);
+  const shoulder=qcViewShoulder.set(Math.cos(P.yaw),0,-Math.sin(P.yaw));
+  const offset=qcViewOffset.copy(dir).multiplyScalar(mode===1?-3.55:3.35).addScaledVector(shoulder,mode===1?.63:0);
   offset.y+=mode===1?.34:.18;
   camera.position.copy(qcClipOrbit(eye,offset));
-  const focus=eye.clone().addScaledVector(dir,mode===1?3.6:0);
+  const focus=qcViewFocus.copy(eye).addScaledVector(dir,mode===1?3.6:0);
   if(mode===2)focus.y-=.36;
   if(camera.position.distanceToSquared(focus)<.01)focus.addScaledVector(dir,-.30);
   camera.lookAt(focus);
@@ -337,6 +339,7 @@ function qcRenderPlayerView(inMenu,t,dt){
  qcWorldAvatar.visible=mode!==0&&gameMode!=='spectator'&&camera.position.distanceToSquared(eye)>.57;
  if(qc15Sleeping&&(!qc15Sleeping.network&&(qc15Sleeping.t-=dt)<=0||P.hp<=0))qc15CancelSleep();
  if(!qcWorldAvatar.visible)return;
+ qcProfileDrawName();
  const light=qcUpdateAvatarLighting(dt);
  qc14RenderWornArmor(light);
  const seat=qcRidingBoat;
@@ -522,8 +525,8 @@ function qcHeldParts(id){
 
 }
 function qcHeldVoxel(id,drop=false){
- const parts=drop&&QC_CARPETS.has(id)?[[0,0,0,16,1,16,T[id]]]:qcHeldParts(id),g=new THREE.Group(),pos=[],uv=[],rgb=[],indices=[];
- const glass=QC_GLASS.get(id),tint=qcCopperTint(id);
+ const parts=drop&&QC_CARPETS.has(id)?[[0,0,0,16,1,16,T[id]]]:qcHeldParts(id),g=new THREE.Group(),pos=[],uv=[],rgb=[],indices=[],packUV=[];
+ const glass=QC_GLASS.get(id),tint=qcCopperTint(id),fruit=qcFruitFacings.get(id);
  const lo=[0,1,2].map(i=>Math.min(...parts.map(b=>b[i]))),hi=[0,1,2].map(i=>Math.max(...parts.map(b=>b[i+3])));
  const scale=(QC_BEDS.has(id)?.34:qcIsTorch(id)?.32:.27)/Math.max(...hi.map((v,i)=>v-lo[i]));
  const middle=hi.map((v,i)=>(v+lo[i])*.5);
@@ -534,12 +537,15 @@ function qcHeldVoxel(id,drop=false){
   }
   for(const [norm,shade,points] of FACES){
    // The combined tile uses the same border and semi-transparent interior as the world glass.
-   const tile=glass?glass.icon:b[6][norm[1]>0?0:norm[1]<0?2:1];
+   const fruitFront=fruit&&!norm[1]&&qcStairDirs[fruit.dir];
+   const vanillaTile=glass?glass.icon:fruitFront&&fruitFront[0]===norm[0]&&fruitFront[1]===norm[2]?fruit.face:b[6][norm[1]>0?0:norm[1]<0?2:1];
+   const tile=qcPackOverrideFace(id,norm)??vanillaTile;
    const base=pos.length/3,mult=.76+.24*shade;
+   packUV.push([base,norm,vanillaTile,points]);
    for(const p of points.split(' ')){
     const [x,y,z,u,v]=[...p].map(Number),xyz=[b[x?3:0],b[y?4:1],b[z?5:2]];
     pos.push(...xyz.map((q,i)=>(q-middle[i])*scale));
-    uv.push((tile+.012+u*.976)/TILES,.012+v*.976);
+    uv.push(qcAtlasTileU(tile,.012+u*.976),qcAtlasTileV(tile,.012+v*.976));
     rgb.push(...(tint?tint.map(c=>c*mult):[mult,mult,mult]));
    }
    indices.push(base,base+1,base+2,base+2,base+1,base+3);
@@ -549,6 +555,7 @@ function qcHeldVoxel(id,drop=false){
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.userData.qcPackUV={id,rows:packUV};
   geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
   geo.setIndex(indices);geo.computeBoundingSphere();g.add(new THREE.Mesh(geo,qcItemVoxelAtlas(id)));
  }
@@ -747,3 +754,24 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){qc14SuspendMouse();save();pause()}
  else qc14ResumeMouse();
 });
+
+function qcClearPackModelUV(){
+ const seen=new Set(),visit=node=>{
+  const geo=node.geometry,bindings=geo?.userData.qcPackUV,uv=geo?.attributes?.uv;
+  if(!bindings||!uv||seen.has(geo))return;seen.add(geo);
+  for(const [base,norm,vanilla,points] of bindings.rows){
+   const tile=qcPackOverrideFace(bindings.id,norm)??vanilla,corners=points.split(" ");
+   for(let i=0;i<corners.length;i++)uv.setXY(base+i,qcAtlasTileU(tile,.012+Number(corners[i][3])*.976),qcAtlasTileV(tile,.012+Number(corners[i][4])*.976));
+  }
+  uv.needsUpdate=true;
+ };
+ for(const cache of [qcHeldModels,qcOffModels,qcDropModels])for(const model of cache.values())model.traverse(visit);
+ for(const row of drops)row.m.traverse(visit);
+ const pumpkin=qcFruitFacings.get(QC_CARVED_PUMPKIN),front=qcStairDirs[pumpkin.dir],base=T[QC_CARVED_PUMPKIN];
+ const norms=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+ for(const [i,mat] of qcPumpkinHelmet.material.entries()){
+  const n=norms[i],ordinary=n[1]?base[n[1]>0?0:2]:front[0]===n[0]&&front[1]===n[2]?pumpkin.face:base[1];
+  const tile=qcPackOverrideFace(QC_CARVED_PUMPKIN,n)??ordinary,c=mat.map.image,ctx=c.getContext("2d");
+  ctx.clearRect(0,0,16,16);ctx.drawImage(atlas,qcAtlasTileX(tile),qcAtlasPixelY(tile),16,16,0,0,16,16);mat.map.needsUpdate=true;
+ }
+}

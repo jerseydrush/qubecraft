@@ -18,21 +18,22 @@ function qc15EquipAccount(a,pose){
  qcLoadStacks(a);
  if(pose)qcLoadElixirState(P,a.qcElixirs,QC_SELF_ELIXIRS);
 }
+let qc15HostPoseForPvP=null;
 function qc15WithPlayer(a,operation){
  const mine={...P},refs=qcHotStackRefs,stacks=qcStackState,bar=hotbar,slot=activeSlot,
  invW=qcInvWear,arW=qcArmorWear,off=qcOffHand,eye=eyeOffset,height=bodyHeight,offUse=qcOffUse,
  swing=handSwing,shoot=qcBowDraw,held=qcHeldBlock,shield=qcShieldUse,sleep=qc15Sleeping,
- savedMode=gameMode,savedTrident=qcTridentDraw,savedDash=qcTridentDash,savedFishing=qcBobber,savedLine=qcBobLine.visible;
- qc15Acting=a;
+ savedMode=gameMode,savedAdventure=qcAdventure,savedTrident=qcTridentDraw,savedDash=qcTridentDash,savedFishing=qcBobber,savedLine=qcBobLine.visible;
+ qc15HostPoseForPvP={p:[P.x,P.y,P.z],hp:P.hp,bed:!!qc15Sleeping};qc15Acting=a;
  try{
-  gameMode=qc15Room?.guestMode||savedMode;qc15EquipAccount(a,true);bodyHeight=STAND_HEIGHT;eyeOffset=STAND_HEIGHT-.2;
+  const memberMode=qc15Room?.guestMode||savedMode;qcAdventure=memberMode==='adventure';gameMode=qcAdventure?'survival':memberMode;qc15EquipAccount(a,true);bodyHeight=STAND_HEIGHT;eyeOffset=STAND_HEIGHT-.2;
   P.vx=P.vy=P.vz=0;qcBowDraw=null;qcTridentDraw=null;qcTridentDash=null;qcOffUse=false;qcShieldUse=null;qc15Sleeping=null;qcBobber=a.fishing||null;qcShieldUse=a.shield||null;
   return operation();
  } finally {
   Object.assign(a,structuredClone(qc15Personal()));a.fishing=qcBobber;Object.assign(P,mine);
   qcInvWear=invW;qcArmorWear=arW;hotbar=bar;activeSlot=slot;qcStackState=stacks;qcHotStackRefs=refs;qcOffHand=off;
-  gameMode=savedMode;qcTridentDraw=savedTrident;qcTridentDash=savedDash;qcBobber=savedFishing;qcBobLine.visible=savedLine;eyeOffset=eye;bodyHeight=height;qcOffUse=offUse;handSwing=swing;qcBowDraw=shoot;qcHeldBlock=held;qcShieldUse=shield;qc15Sleeping=sleep;
-  qc15Acting=null;
+  gameMode=savedMode;qcAdventure=savedAdventure;qcTridentDraw=savedTrident;qcTridentDash=savedDash;qcBobber=savedFishing;qcBobLine.visible=savedLine;eyeOffset=eye;bodyHeight=height;qcOffUse=offUse;handSwing=swing;qcBowDraw=shoot;qcHeldBlock=held;qcShieldUse=shield;qc15Sleeping=sleep;
+  qc15Acting=null;qc15HostPoseForPvP=null;
  }
 }
 function qc15SendInventory(id,a){
@@ -87,18 +88,18 @@ function qc15ApplyDrops(rows){
 function qc15ActorFrame(r){
  return mobs.filter(m=>!m.dead&&m.hp>0).slice(0,120).map(m=>{
   if(!qc15MobIds.has(m))qc15MobIds.set(m,++r.counter);
-  return [qc15MobIds.get(m),pickedEgg(m),m.x,m.y,m.z,m.yaw||0,m.coat??null,m.qcBaby||0,m.qcHasTrident===true];
+  return [qc15MobIds.get(m),pickedEgg(m),m.x,m.y,m.z,m.yaw||0,m.coat??null,m.qcBaby||0,m.qcHasTrident===true,m.qcUndeadLoadout||null];
  }).filter(row=>EGGS.has(row[1]));
 }
 function qc15ApplyActors(rows){
  if(!Array.isArray(rows))return;
  const live=new Set();
- for(const [key,egg,x,y,z,yaw,coat,baby,armed] of rows){
+ for(const [key,egg,x,y,z,yaw,coat,baby,armed,qcUndeadLoadout] of rows){
   live.add(key);let m=qc15ActorModels.get(key);
   if(m&&m.qc15Egg!==egg){qc15RemoveActor(m);qc15ActorModels.delete(key);m=null}
   if(!m&&EGGS.has(egg)){
    const before=mobs.length;
-   const saved={coat,qcBaby:baby,qcHasTrident:armed};
+   const saved={coat,qcBaby:baby,qcHasTrident:armed,qcUndeadLoadout};
    if(spawnEggMob(egg,x,y,z,saved)&&mobs.length>before){
     m=mobs.at(-1);m.qc15Egg=egg;qc15ActorModels.set(key,m);
    }
@@ -259,7 +260,7 @@ function qc15RemoteAction(r,{id,action,data}){
  a.activeSlot=data.slot;
  if(action==='wake'){a.bed=null;qc15Send({type:'sleep',id,value:false});return}
  if(action==='sleep'&&[data.x,data.y,data.z].every(Number.isInteger)){qc15TrySleep(id,data.x,data.y,data.z);return}
- if(action==='jump'&&a.hp<=0){a.p=[...findDrySpawn(),0,-.2];a.hp=a.hg=20;qc15Send({type:'move',to:id,data:a.p});qc15SendInventory(id,a);return}
+ if(action==='jump'&&a.hp<=0){a.p=[...(a.sp&&(qcRespawnSafe(a.sp)||qcRespawnSafe(a.sp,true))?a.sp:findDrySpawn()),0,-.2];a.hp=a.hg=20;qc15Send({type:'move',to:id,data:a.p});qc15SendInventory(id,a);return}
  if(a.hp<=0||a.bed)return;
  const now=performance.now();
  if(action==='hit'||action==='use'){
@@ -278,7 +279,7 @@ function qc15RemoteAction(r,{id,action,data}){
    }
   }else if(action==='drop')dropHeldItem(data.all===true);
   else if(action==='hit'){
-   if(gameMode==='creative')act(false,true);
+   if(gameMode==='creative')act(false,data.done===true);
    else if(data.done===true){
     const mine=a.mine,held=hotbar[activeSlot];
     if(h&&mine?.key===h.c.join('/')&&mine.id===target&&mine.held===held&&now-mine.at>=digTime(target,held)*1000-130){a.mine=null;act(false,true)}
@@ -364,23 +365,29 @@ async function qc15RestoreHostRoom(r,raw){
  }
 }
 async function qc15Receive(r,m){
+ if(m.type==='probe'&&Number.isSafeInteger(m.at)){qc15Send({type:'probe-reply',at:m.at},r);return;}
  const d=m.data;
  if(m.type==='error'){
   if(r.resumeFresh&&(m.code==='resume'||m.code==='room')){
    safe(()=>sessionStorage.removeItem(qc15SessionKey(r)));r.token=null;r.resumeFresh=false;if(r.host)r.code='';qc15Dial(r);return;
   }
-  const detail=m.code==='version'?qc15Text('Version mismatch. Client: 1.5. Server: ','Версии не совпадают. Клиент: 1.5. Сервер: ')+(m.version||'?'):
+  const detail=m.code==='generator'?qc15Text('This world requires the latest Qubecraft client.','Для этого мира нужна обновлённая версия Qubecraft.'):m.code==='addons'?qc13Text('Incompatible addons. ','Несовместимые моды. ')+(m.message||''):
+   m.code==='version'?qc15Text('Version mismatch. Client: 1.5. Server: ','Версии не совпадают. Клиент: 1.5. Сервер: ')+(m.version||'?'):
    m.code==='auth'?qc15Text('Enter the correct server key.','Укажи правильный ключ сервера.'):
    m.code==='nick'?qc15Text('That nickname is already used.','Этот ник уже занят.'):
    m.code==='room'?qc15Text('Room not found.','Комната не найдена.'):m.message||qc15NetError();
   await qc15Close(false,detail);return;
  }
  if(m.type==='welcome'){
+  let required;try{required=QCAddonSchema.wire(m.requiredAddons)}catch{await qc15Close(false,'Invalid server addon list');return;}
+  if(r.host&&qcAddonWorldWire().join()!==required.join()||required.some(k=>!qcAddonInstalled.has(k))){
+   await qc15Close(true,qc13Text('The server does not support this world’s required addon list.','Сервер не поддерживает список обязательных модов этого мира.'));return;
+  }
   const reconnected=!!r.token&&!r.resumeFresh;
   const liveState=reconnected&&r.canSave&&!r.restoringDisk&&m.serverRestarted===false;
   Object.assign(r,{token:m.token,id:m.id,code:m.code,seq:m.seq,attempt:0,until:0,ready:false,resumeFresh:false,persistent:m.persistent===true,canSave:false,awaitingDisk:r.host&&m.persistent===true&&m.restoring===true&&!liveState,openAfterWelcome:!reconnected});
   qc15ResumeStore(r);qc15RememberServer(r);
-  qc15Status.textContent=m.code;qc15Code.value=m.code;qc15Copy.hidden=qc15Leave.hidden=false;qc15TabButton.classList.toggle('hide',!touch);
+  qc15Status.textContent=m.code;qc15Code.value=m.code;qc15UpdateQuickHint();qc15Copy.hidden=qc15Leave.hidden=false;qc15TabButton.classList.toggle('hide',!touch);
   if(r.host){
    if(r.awaitingDisk){
     qc15Status.textContent=qc15Text('Restoring server world…','Восстановление мира с сервера…');
@@ -392,7 +399,7 @@ async function qc15Receive(r,m){
  if(m.type==='room-state'){await qc15RestoreHostRoom(r,d);return}
  if(m.type==='closed'){await qc15Close(false,qc15Text('Room closed','Комната закрыта'));return}
  if(m.type==='roster'){qc15RosterSet(Array.isArray(m.players)?m.players:[]);return}
- if(m.type==='chat'){addChat('<'+m.nick+'> '+m.body);return}
+ if(m.type==='chat'){addChat(m.style==='me'?'* '+m.nick+' '+m.body:m.style==='say'?'[World] '+m.body:'<'+m.nick+'> '+m.body);return}
  if(m.type==='morning'){
   for(const a of r.accounts.values())a.bed=null;
   qc15FinishSleep();return;
@@ -450,6 +457,7 @@ function qc15NetTick(dt){
   qc15Send({type:'pose',p:r.host&&s?[s.x,s.y,s.z,s.yaw,0]:[P.x,P.y,P.z,P.yaw,P.pitch],held:hotbar[activeSlot],bed:!!s},r);
  }
  if(!r.host)return;
+ qc15FlushPvP(r);
  if(r.lastData!==data){
   r.lastData=data;r.dim=qcDimension();r.patch.clear();
   qc15ClearRemote();
@@ -495,7 +503,7 @@ function qc15NetworkCommand(raw){
    return true;
   }
  }
- if(!r.host&& !/^\/(?:help|seed)$/i.test(cmd)){addChat(qc15Text('Only the host can run this command.','Эта команда доступна только хосту.'));return true}
+ if(!r.host&& !QCCommandSyntax.isPublic(QCCommandSyntax.parse(cmd)||{head:'',tokens:[]})&&!/^\/[a-z][a-z0-9_-]*:/i.test(cmd)){addChat(qc15Text('Only the host can run this command.','Эта команда доступна только хосту.'));return true}
  return false;
 }
 function qc15NetworkSuggestions(raw){
@@ -526,7 +534,7 @@ function qc15TickGuest(id,a,dt){
  const [x,y,z]=a.p,mx=Math.floor(x),my=Math.floor(y),mz=Math.floor(z);
  const support=collides(x,y-.115,z,CROUCH_HEIGHT),liquid=qcAquaticFluid(get(mx,my,mz))||isLava(get(mx,my,mz));
  if(liquid||support){
-  if(a.fallTop-y>3.5&&!liquid&&qc15Room.guestMode==='survival')a.hit=[Math.floor(a.fallTop-y-3),true,null,'fall',null];
+  if(a.fallTop-y>3.5&&!liquid&&qc15Room.guestMode!=='creative')a.hit=[Math.floor(a.fallTop-y-3),true,null,'fall',null];
   a.fallTop=y;
  }else a.fallTop=Math.max(y,a.fallTop??y);
  a.hazard=(a.hazard||0)+dt;
@@ -534,13 +542,13 @@ function qc15TickGuest(id,a,dt){
   a.hazard=0;
   if(isLava(get(mx,my,mz)))a.hit=[4,true,null,'lava',null];
   else if(qcBurialBlock(get(mx,Math.floor(y+1.46),mz)))a.hit=[1,true,null,'suffocation',null];
-  else if(qc15Difficulty().spawn&&qc15Room.guestMode==='survival'){
+  else if(qc15Difficulty().spawn&&qc15Room.guestMode!=='creative'){
    const near=mobs.find(m=>m.hostile&&!m.dead&&m.hp>0&&Math.hypot(x-m.x,y-m.y,z-m.z)<1.5&&Math.hypot(m.x-P.x,m.y-P.y,m.z-P.z)>2.2);
    if(near)a.hit=[2,false,near,null,near];
   }
  }
  a.food=(a.food||0)+dt;
- if(a.food>10){a.food=0;if(qc15Room.guestMode==='survival'){
+ if(a.food>10){a.food=0;if(qc15Room.guestMode!=='creative'){
   const hunger=qc15Difficulty().hunger;
   if(hunger>0)a.hg=Math.max(0,a.hg-hunger);
   if(a.hg<=0&&hunger>0&&!a.hit)a.hit=[1,true,null,'starvation',null];
@@ -558,25 +566,40 @@ let qc15ObjectSerial=0;
 function qc15ObjectFrame(r){
  const bolts=[];
  for(const [list,getMesh,getType] of [[shots,q=>q.m,q=>q.kind==='arrow'?93:q.kind==='snowball'?84:q.kind==='iceShard'?85:0],
-  [qcTridentShots,q=>q.m,()=>QC_TRIDENT],[qcStuckBolts,q=>q.mesh,q=>q.id]]){
+  [qcTridentShots,q=>q.m,()=>QC_TRIDENT],[qcStuckBolts,q=>q.mesh,q=>q.id],
+  [qcMobShots,q=>q.mesh,q=>q.qcUndead?(q.qcTrident?QC_TRIDENT:93):0]]){
   for(const q of list.slice(0,128)){
    const mesh=getMesh(q),type=getType(q);if(!mesh||!type)continue;
    if(!qc15ObjectKeys.has(q))qc15ObjectKeys.set(q,++qc15ObjectSerial);
-   bolts.push([qc15ObjectKeys.get(q),type,mesh.position.toArray(),mesh.quaternion.toArray()]);
+   bolts.push([qc15ObjectKeys.get(q),type,mesh.position.toArray(),mesh.quaternion.toArray(),q.enchanted===true]);
   }
  }
- return {bolts,frames:[...qcFrames.values()].map(({k,face,item,wear,glow,copied,turn})=>[k,face,item,wear,!!glow,!!copied,turn||0]),
+ const spikes=[];
+ for(const q of falling){
+  if(!qcIsPointedDripstone(q.id)&&!qcIceCrystal(q.id))continue;
+  if(!qc15ObjectKeys.has(q))qc15ObjectKeys.set(q,++qc15ObjectSerial);
+  spikes.push([qc15ObjectKeys.get(q),q.id,q.m.position.toArray()]);if(spikes.length>=128)break;
+ }
+ return {bolts,spikes,frames:[...qcFrames.values()].map(({k,face,item,wear,glow,copied,turn})=>[k,face,item,wear,!!glow,!!copied,turn||0]),
   lecterns:[...qc15Lecterns],furnaces:[...qc15Furnaces].map(([k,f])=>[k,{fuel:f.fuel,job:f.job?{...f.job,spent:[]}:null}])};
 }
 function qc15ApplyObjects(d){
  const seen=new Set();
- for(const [id,type,p,quat] of d?.bolts||[]){
+ for(const [id,type,p,quat,enchanted] of d?.bolts||[]){
   if(!p.every(Number.isFinite)||!quat.every(Number.isFinite))continue;seen.add(id);
   let o=qc15NetBolts.get(id);
-  if(!o){o=type===QC_TRIDENT?qcTridentModel():type===93?qcArrowModel():new THREE.Mesh(pGeo,new THREE.MeshBasicMaterial({color:type===84?0xffffff:0x9bd4ff}));qc15NetBolts.set(id,o);scene.add(o)}
+  if(!o){o=type===QC_TRIDENT?qcTridentModel():type===93?qcArrowModel():new THREE.Mesh(pGeo,new THREE.MeshBasicMaterial({color:type===84?0xffffff:0x9bd4ff}));if(enchanted===true)qcUndeadAddGlint(o,{e:{active:1}});qc15NetBolts.set(id,o);scene.add(o)}
   o.position.fromArray(p);o.quaternion.fromArray(quat);
  }
- for(const [id,o] of qc15NetBolts)if(!seen.has(id)){disposeMesh(o,true);qc15NetBolts.delete(id)}
+ for(const row of Array.isArray(d?.spikes)?d.spikes.slice(0,128):[]){
+  if(!Array.isArray(row)||row.length!==3)continue;
+  const [id,type,p]=row;
+  if(!Number.isSafeInteger(id)||(!qcIsPointedDripstone(type)&&!qcIceCrystal(type))||!Array.isArray(p)||p.length!==3||!p.every(Number.isFinite)||seen.has(id))continue;
+  seen.add(id);let o=qc15NetBolts.get(id);
+  if(!o){o=qcFallingSpikeModel(type);qc15NetBolts.set(id,o);scene.add(o)}
+  o.position.fromArray(p);
+ }
+ for(const [id,o] of qc15NetBolts)if(!seen.has(id)){disposeMesh(o,o.geometry===pGeo);qc15NetBolts.delete(id)}
  if(d?.frames){const key=JSON.stringify(d.frames);if(qc15Room.frameState!==key){qc15Room.frameState=key;qcFrameRestore({qcFrames:d.frames})}}
  if(d?.lecterns){const key=JSON.stringify(d.lecterns);if(qc15Room.lecternState!==key){qc15Room.lecternState=key;qc15Lecterns.clear();for(const [k,f] of d.lecterns)qc15Lecterns.set(k,f);buildAll()}}
  if(d?.furnaces){qc15Furnaces.clear();for(const [k,f] of d.furnaces)qc15Furnaces.set(k,f)}
@@ -642,3 +665,69 @@ function qc15ViewChest(d){
  else for(const [i,key] of d.keys.entries())qcWorldChests.set(key,d.slots[i]);
  qcRenderChest();
 }
+
+const qc15PvPQueue=[];
+const qc15PvPLast=new Map();
+function qc15MeleePlayer(id){
+ const room=qc15Room;
+ if(!room?.host||!room.ready||!gamerules.pvp||P.hp<=0||gameMode==='spectator')return false;
+ const attacker=qc15Acting?.netId||room.id,origin=qcEyeOrigin(),forward=qcEyeDirection();
+ const wall=ray(),mob=aimMob(Math.min(3.75,wall?.dist??3.75));
+ let target=null,best=Math.min(3.75,wall?.dist??3.75,mob?Math.hypot(mob.x-P.x,mob.z-P.z):Infinity);
+ function consider(pid,pos,hp,bed){
+  if(pid===attacker||hp<=0||bed)return;
+  const dx=pos[0]-origin.x,dy=pos[1]+.97-origin.y,dz=pos[2]-origin.z;
+  const depth=dx*forward.x+dy*forward.y+dz*forward.z;if(depth<=0||depth>=best)return;
+  const sideX=dx-forward.x*depth,sideY=dy-forward.y*depth,sideZ=dz-forward.z*depth;
+  if(sideX*sideX+sideZ*sideZ>.43**2||Math.abs(sideY)>.95)return;
+  best=depth;target=pid;
+ }
+ if(attacker!==room.id&&qc15HostPoseForPvP)consider(room.id,qc15HostPoseForPvP.p,qc15HostPoseForPvP.hp,qc15HostPoseForPvP.bed);
+ for(const member of qc15Roster){
+  if(!member.ready||member.id===room.id)continue;
+  const a=room.accounts.get(member.id);if(a)consider(member.id,a.p,a.hp,a.bed);
+ }
+ if(!target)return false;
+ const now=performance.now(),last=qc15PvPLast.get(attacker);
+ if(last!==undefined&&now-last<440)return true;
+ qc15PvPLast.set(attacker,now);
+ const row=qcInvWear[id]?.[qcStackOffset(id,qcHeldStack(id))];
+ const damage=qcMeleeDamage(id,row)+3*qcEffectLevel(P,'strength');
+ qc15PvPQueue.push({room,target,damage,x:P.x,z:P.z});if(qc15PvPQueue.length>16)qc15PvPQueue.shift();
+ if(QC_TOOL_BY_ID.has(id)||id===QC_TRIDENT)qcWearItem(id,1);
+ handSwing=.24;sfx('hit');return true;
+}
+function qc15FlushPvP(room){
+ if(!qc15PvPQueue.length)return;
+ for(const {room:owner,target,damage,x,z} of qc15PvPQueue.splice(0)){
+  if(owner!==room||!gamerules.pvp)continue;
+  if(target===room.id){damagePlayer(damage,false,{x,z,power:2.1},'attack');continue}
+  const a=room.accounts.get(target);
+  if(a?.hp>0&&!a.bed){
+   qc15WithPlayer(a,()=>damagePlayer(damage,false,{x,z,power:2.1},'attack'));
+   qc15SendInventory(target,a);
+  }
+ }
+}
+
+function qc15ProjectilePlayerHit(projectile,from,to,damage){
+ const room=qc15Room,source=projectile.qc15Shooter;
+ if(!room?.host||!room.ready||!gamerules.pvp||!source||!(damage>0))return false;
+ const dx=to.x-from.x,dy=to.y-from.y,dz=to.z-from.z,len=dx*dx+dy*dy+dz*dz;
+ if(len<=1e-10)return false;
+ let best=2,chosen=null;
+ function body(pid,x,y,z,hp,bed){
+  if(pid===source||hp<=0||bed)return;
+  const offsetX=x-from.x,offsetZ=z-from.z;
+  const center=Math.max(y+.15,Math.min(y+1.6,from.y));
+  const at=Math.max(0,Math.min(1,(offsetX*dx+(center-from.y)*dy+offsetZ*dz)/len));
+  const ty=from.y+dy*at,sx=offsetX-dx*at,sz=offsetZ-dz*at;
+  if(at<best&&sx*sx+sz*sz<.43**2&&ty>=y-.08&&ty<=y+1.75){best=at;chosen=pid}
+ }
+ body(room.id,P.x,P.y,P.z,P.hp,qc15Sleeping);
+ for(const row of qc15Roster){if(row.id===room.id||!row.ready)continue;const a=room.accounts.get(row.id);if(a)body(row.id,a.p[0],a.p[1],a.p[2],a.hp,a.bed);}
+ if(!chosen)return false;
+ qc15PvPQueue.push({room,target:chosen,damage,x:from.x,z:from.z});if(qc15PvPQueue.length>16)qc15PvPQueue.shift();
+ return true;
+}
+function qc15Shooter(){return qc15Room?.host?(qc15Acting?.netId||qc15Room.id):null}

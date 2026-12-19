@@ -52,9 +52,25 @@ try {
   return run;
  }
  const host=await page();
- await host("document.querySelector('#worlds-btn').click();qc15WorldTitle.value='Mesher Test';document.querySelector('#world-type').value='flat';document.querySelector('#new-go').click()");
+ await host("document.querySelector('#worlds-btn').click();document.querySelector('#worlds-create').click();qc15WorldTitle.value='Mesher Test';document.querySelector('#world-type').value='flat';document.querySelector('#new-go').click()");
  await poll(()=>host("worldLoaded&&!qcWorldLoading&&playing"));
  await poll(()=>host("!!qc15MeshWorker"));
+ const streaming=await host(()=>{
+  const baseline=Array.from({length:CHUNKS*CHUNKS},(_,key)=>key).filter(key=>qcChunkDistance(key)<Math.min(cfg.dist+12,27)**2).length;
+  const lookX=C*3+C/2,lookZ=C*3+C/2,center=3+3*CHUNKS;
+  const focus={x:lookX,z:lookZ,lookX:0,lookZ:-1,aheadX:0,aheadZ:0,target:-1,player:center};
+  return {warm:qc15MeshStats.lastWarmChunks,baseline,centerReady:!!chunks[Math.floor(P.x/C)+Math.floor(P.z/C)*CHUNKS],
+   forward:qc15MeshScore(center-2*CHUNKS,focus,4*C*C),behind:qc15MeshScore(center+2*CHUNKS,focus,4*C*C)};
+ });
+ assert(streaming.centerReady&&streaming.warm<streaming.baseline);
+ assert(streaming.forward<streaming.behind);
+ const aheadAt=await host(async()=>{
+  const x=Math.floor(P.x/C),z=Math.floor(P.z/C),target=x+(z-2)*CHUNKS;
+  const start=performance.now();for(let frame=0;frame<500&&!chunks[target];frame++)await new Promise(resolve=>requestAnimationFrame(resolve));
+  return {loaded:!!chunks[target],timeMs:performance.now()-start};
+ });
+ assert(aheadAt.loaded);
+ console.log('PASS spawn budget, camera ranking, forward background streaming',streaming,aheadAt);
  const fixture=await host(()=>{
   qcWorldMeshQueue.clear();dirtyChunks.clear();qc15ClearMeshJobs();
   const x=Math.floor(P.x/C)*C,y=Math.floor(P.y)+3,z=Math.floor(P.z)+3;

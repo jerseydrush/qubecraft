@@ -4,12 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Qubecraft</title>
+<meta name="qc-official-relay" content="">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <link rel="stylesheet" href="src/styles/base.css">
 <link rel="stylesheet" href="src/styles/hud.css">
 <link rel="stylesheet" href="src/styles/screens.css">
 <link rel="stylesheet" href="src/styles/responsive.css">
+<link rel="stylesheet" href="src/styles/worlds.css">
 </head>
 <body>
 <div id="qc-world-loading" hidden role="status" aria-live="polite" aria-labelledby="qc-world-load-title">
@@ -78,50 +80,71 @@
   <h1>QUBECRAFT</h1>
  </div>
  <div class="ver">v1.5</div>
- <button id="play" class="main"></button>
+ <button id="play" class="main hide"></button>
  <button id="save" class="hide"></button>
  <button id="pause-export" class="hide"></button>
  <button id="to-main" class="hide"></button>
- <button id="worlds-btn"></button>
+ <button id="worlds-btn" class="main">Worlds</button>
  <button id="opts"></button>
  <button id="open-web" class="hide"></button>
  <div id="warn" class="note"></div>
 </div></div>
 
-<div id="worlds" class="screen hide"><div class="panel">
- <h3 id="nw-title"></h3>
- <label><span id="lbl-mode"></span>
-  <select id="mode-in">
-   <option value="survival"></option>
-   <option value="creative"></option>
-   <option value="spectator"></option>
-  </select>
- </label>
- <label id="qc-difficulty-row"><span id="qc-difficulty-label">Difficulty</span><select id="qc-difficulty"><option value="peaceful">Peaceful</option><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option><option value="hardcore">Hardcore</option></select></label>
- <label><span id="lbl-seed"></span>
-  <div class="row" style="grid-template-columns:1fr auto">
-   <input id="seed-in" type="text">
-   <button id="seed-rnd" type="button" style="padding:10px 14px">🎲</button>
-  </div>
- </label>
- <label><span>World type</span><select id="world-type"><option value="normal">Normal</option><option value="flat">Flat</option><option value="biome">Single biome</option></select></label>
- <label id="world-biome-row" class="hide"><span>Biome</span><select id="world-biome" disabled><option>Plains</option><option>Jungle</option><option>Swamp</option><option>Winter</option><option>Desert</option><option>Ocean</option><option value="Mountains">Mountains</option><option value="Taiga">Taiga</option><option value="Warm Ocean">Warm Ocean</option></select></label>
- <label for="world-structures"><span><input id="world-structures" type="checkbox" checked aria-describedby="structures-hint"> <span id="structures-label">Generate structures</span></span></label>
- <small id="structures-hint" class="note"></small>
- <details style="text-align:left"><summary>Game rules</summary>
-  <label><span><input id="rule-keep" type="checkbox"> Keep inventory</span></label>
-  <label><span>Game speed <input id="rule-speed" type="range" min="0" max="5" value="1"></span></label>
-  <label><span><input id="rule-day" type="checkbox" checked> Day/night cycle</span></label>
-  <label><span><input id="rule-weather" type="checkbox" checked> Weather cycle</span></label>
- </details>
- <button id="new-go" class="main"></button>
- <div class="row">
-  <button id="export"></button>
-  <button id="import"></button>
+<div id="worlds" class="screen hide qc-world-screen" aria-labelledby="worlds-heading"><div class="panel qc-world-panel">
+ <header class="qc-world-head"><h2 id="worlds-heading" data-world-label="worlds">Worlds</h2><button id="worlds-back" type="button" data-world-label="back">Back</button></header>
+ <div class="qc-world-toolbar">
+  <button id="worlds-create" class="main" type="button" data-world-label="create">Create New World</button>
+  <button id="import" type="button" data-world-label="import">Import Backup</button>
+  <input id="file" type="file" accept=".json,.qubecraft,application/json" class="hide">
+  <label><span data-world-label="search">Search worlds</span><input id="worlds-search" type="search" autocomplete="off"></label>
+  <label><span data-world-label="sort">Sort by</span><select id="worlds-sort"><option value="recent" data-world-label="recent">Last played</option><option value="name" data-world-label="name">Name</option><option value="mode" data-world-label="mode">Game mode</option><option value="version" data-world-label="version">Version</option></select></label>
  </div>
- <input id="file" type="file" accept=".json,.qubecraft" class="hide">
- <button id="new-cancel"></button>
+ <p id="worlds-status" class="qc-world-status note" role="status" aria-live="polite" hidden></p>
+ <section id="qc15-world-list" class="qc-world-list" aria-labelledby="worlds-heading" tabindex="0"></section>
 </div></div>
+
+<div id="world-create" class="screen hide qc-world-screen" aria-labelledby="nw-title"><div class="panel qc-world-panel">
+ <header class="qc-world-head"><h2 id="nw-title" data-world-label="create">Create New World</h2><button id="new-cancel" type="button" data-world-label="back">Back</button></header>
+ <div class="qc-world-form" tabindex="0">
+  <fieldset class="qc-world-group"><legend data-world-label="general">General</legend>
+   <label><span data-world-label="name">Name</span><input id="world-title" type="text" maxlength="48" autocomplete="off"></label>
+   <label><span id="lbl-mode"></span><select id="mode-in"><option value="survival"></option><option value="creative"></option><option value="adventure" data-world-label="adventure">Adventure</option><option value="spectator"></option></select></label>
+   <label id="qc-difficulty-row"><span id="qc-difficulty-label">Difficulty</span><select id="qc-difficulty"><option value="peaceful">Peaceful</option><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option><option value="hardcore">Hardcore</option></select></label>
+   <label class="qc-world-check"><input id="world-cheats" type="checkbox"><span data-world-label="cheats">Allow cheats</span></label>
+   <label class="qc-world-check"><input id="world-network" type="checkbox"><span data-world-label="network">Open to multiplayer</span></label>
+  </fieldset>
+  <fieldset id="world-generation" class="qc-world-group"><legend data-world-label="generation">World generation</legend>
+   <label><span id="lbl-seed"></span><span class="qc-world-seed"><input id="seed-in" type="text" autocomplete="off"><button id="seed-rnd" type="button" data-world-label="random">Random</button></span></label>
+   <label><span data-world-label="type">World type</span><select id="world-type"><option value="normal" data-world-label="normalWorld">Normal</option><option value="flat" data-world-label="flat">Flat</option><option value="biome" data-world-label="single">Single biome</option></select></label>
+   <label id="world-biome-row" class="hide"><span data-world-label="biome">Biome</span><select id="world-biome" disabled><option>Plains</option><option>Jungle</option><option>Swamp</option><option>Winter</option><option>Desert</option><option>Ocean</option><option value="Mountains">Mountains</option><option value="Taiga">Taiga</option><option value="Warm Ocean">Warm Ocean</option></select></label>
+   <label class="qc-world-check"><input id="world-structures" type="checkbox" checked aria-describedby="structures-hint"><span id="structures-label" data-world-label="structures">Generate structures</span></label>
+   <small id="structures-hint" class="note"></small>
+  </fieldset>
+  <fieldset class="qc-world-group"><legend data-world-label="rules">Game rules</legend>
+   <label class="qc-world-check"><input id="rule-keep" type="checkbox"><span data-world-label="keep">Keep inventory</span></label>
+   <label><span><span data-world-label="speed">Random tick speed</span> <output id="world-speed-value" for="rule-speed">1</output></span><input id="rule-speed" type="range" min="0" max="5" value="1"></label>
+   <label class="qc-world-check"><input id="rule-day" type="checkbox" checked><span data-world-label="day">Day/night cycle</span></label>
+   <label class="qc-world-check"><input id="rule-weather" type="checkbox" checked><span data-world-label="weather">Weather cycle</span></label>
+   <label class="qc-world-check"><input id="rule-fire" type="checkbox" checked><span data-world-label="fire">Fire spreads</span></label>
+   <label class="qc-world-check"><input id="rule-mob" type="checkbox" checked><span data-world-label="mob">Mobs can change blocks</span></label>
+   <label class="qc-world-check"><input id="rule-tnt" type="checkbox" checked><span data-world-label="tnt">TNT can break blocks</span></label>
+   <label class="qc-world-check" id="world-pvp-row" hidden><input id="rule-pvp" type="checkbox"><span data-world-label="pvp">Player vs player</span></label>
+  </fieldset>
+  <fieldset class="qc-world-group"><legend data-world-label="packs">Resource packs</legend>
+   <label class="qc-world-check"><input id="world-pack-inherit" type="checkbox" checked><span data-world-label="inherit">Use the global resource-pack stack</span></label>
+   <div id="world-pack-options"></div>
+  </fieldset>
+  <fieldset class="qc-world-group"><legend data-world-label="addons">Data add-ons</legend><div id="world-addon-options"></div></fieldset>
+ </div>
+ <footer class="qc-world-form-footer"><p id="world-form-status" role="status" class="note" hidden></p><button id="new-go" class="main" type="button" data-world-label="createAction">Create World</button></footer>
+</div></div>
+
+<div id="world-action" class="screen hide qc-world-screen qc-world-action" role="dialog" aria-modal="true" aria-labelledby="world-action-title"><div class="panel">
+ <h2 id="world-action-title"></h2><p id="world-action-text"></p><label id="world-action-name-row" hidden><span data-world-label="name">Name</span><input id="world-action-name" type="text" maxlength="48" autocomplete="off"></label>
+ <p id="world-action-status" class="note" role="status" hidden></p>
+ <div class="row"><button id="world-action-cancel" type="button" data-world-label="cancel">Cancel</button><button id="world-action-go" type="button"></button></div>
+</div></div>
+
 
 <div id="settings" class="screen hide"><span id="qc-fov-badge" hidden></span><div class="panel">
  <label><span id="lbl-dist"></span><input id="dist" type="range" min="20" max="96" step="4"></label>
@@ -244,12 +267,16 @@
 </div></div>
 
 <script src="src/app/schema.js"></script>
+<script src="src/app/command-syntax.js"></script>
+<script src="src/app/world-commands.js"></script>
 <script src="src/app/tg-bridge.js"></script>
+<script src="src/app/profile.js"></script>
 <script src="src/world/atlas-base.js"></script>
 <script src="src/world/foliage.js"></script>
 <script src="src/world/blocks.js"></script>
 <script src="src/world/brewing.js"></script>
 <script src="src/world/fluids.js"></script>
-<script src="src/world/atlas-loader.js" data-main="src/app/i18n.js,src/app/settings.js,src/app/hotkeys.js,src/audio/synth.js,src/audio/foley.js,src/audio/music.js,src/audio/captions.js,src/audio/pack-audio.js,src/world/atlas-runtime.js,src/render/effects.js,src/world/runtime.js,src/render/particles.js,src/render/chunk-runtime.js,src/app/gameplay.js,src/render/camera.js,src/app/main.js" data-network="qc15-network.js,qc15-session.js"></script>
+<script src="src/world/mob-gear.js"></script>
+<script src="src/world/atlas-loader.js" data-main="src/app/i18n.js,src/app/settings.js,src/app/hotkeys.js,src/audio/synth.js,src/audio/foley.js,src/audio/music.js,src/audio/captions.js,src/audio/pack-audio.js,src/world/atlas-runtime.js,src/render/effects.js,src/world/runtime.js,src/render/particles.js,src/render/chunk-runtime.js,src/app/gameplay.js,src/app/addon-schema.js,src/app/addons.js,src/render/camera.js,src/app/main.js" data-network="src/app/worlds-menu.js,qc15-network.js,qc15-session.js"></script>
 </body>
 </html>

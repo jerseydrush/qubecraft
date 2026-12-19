@@ -2,14 +2,15 @@
 'use strict';
 const QC15_PROTOCOL='1.5',QC15_SLOTS='qc_world_slots_v1';
 const qc15SlotKey=id=>id==='legacy'?'qc_world':'qc_world_slot_'+id;
-let qc15Slots=(load(QC15_SLOTS)||[]).filter(r=>r&&typeof r.id==='string'&&/^(legacy|[a-z0-9-]{8,64})$/.test(r.id)&&typeof r.name==='string');
+const qc15SlotDirectory=load(QC15_SLOTS);
+let qc15Slots=(Array.isArray(qc15SlotDirectory)?qc15SlotDirectory:[]).filter(r=>r&&typeof r.id==='string'&&/^(legacy|[a-z0-9-]{8,64})$/.test(r.id)&&typeof r.name==='string');
 if(load('qc_world')&&!qc15Slots.some(r=>r.id==='legacy'))qc15Slots.unshift({id:'legacy',name:'',open:false});
 let qc15Slot=qc15Slots.find(r=>r.id===load('qc_world_current_v1'))?.id||qc15Slots[0]?.id||null,qc15LoadedSlot=null;
 const qc15NewId=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
 const qc15Text=(en,ru,uk=en,es=en)=>qc13Text(en,ru,uk,es);
 const qc15WorldName=r=>r?.name||qc15Text('Saved world','Сохранённый мир','Збережений світ','Mundo guardado');
 const qc15SlotRow=()=>qc15Slots.find(r=>r.id===qc15Slot);
-function qc15PersistSlots(){return store(QC15_SLOTS,qc15Slots)&&store('qc_world_current_v1',qc15Slot)}
+function qc15PersistSlots(){if(!store(QC15_SLOTS,qc15Slots))return false;store('qc_world_current_v1',qc15Slot);return true}
 function qc15LoadSlot(){return qc15Slot&&load(qc15SlotKey(qc15Slot))}
 function qc15StoreSlot(){
  if(qc15Guest()||qc15Acting||qc15Room?.awaitingDisk||qc15Room?.restoringDisk)return true;
@@ -18,17 +19,18 @@ function qc15StoreSlot(){
  if(qc15Room?.host)payload.qc15Players=qc15ArchivePlayers(qc15Room);
  else if(qc15RoomArchive)payload.qc15Players=qc15RoomArchive;
  if(!store(qc15SlotKey(qc15Slot),payload))return false;
- qc15LoadedSlot=qc15Slot;return qc15PersistSlots();
+ qc15LoadedSlot=qc15Slot;const row=qc15SlotRow();if(row)row.meta=qcWorldMetadata(payload);
+ qcWorldMetaCache.delete(qc15Slot);return qc15PersistSlots();
 }
 function qc15NewSlot(name,open){
- const previous=qc15Slot;qc15Slot=qc15NewId();qc15Slots.unshift({id:qc15Slot,name:name.trim().slice(0,48),open});
- return ()=>{qc15Slots=qc15Slots.filter(r=>r.id!==qc15Slot);qc15Slot=previous};
+ const previous=qc15Slot,id=qc15NewId();qc15Slot=id;qc15Slots.unshift({id,name:name.trim().slice(0,48),open});
+ return ()=>{qc15Slots=qc15Slots.filter(r=>r.id!==id);qc15Slot=previous};
 }
 function qc15PickSlot(id){
  if(qc15Room||qcWorldLoading)return false;
  if(worldLoaded&&!save())return false;
- qc15Slot=id;qc15RoomArchive=null;
- if(qc15LoadedSlot!==id)worldLoaded=false;
+ qc15Slot=id;
+ if(qc15LoadedSlot!==id){worldLoaded=false;qc15RoomArchive=null}
  qc15PersistSlots();qc15WorldList();return true;
 }
 let qc15Room=null,qc15RoomArchive=null,qc15Acting=null,qc15Applying=false,qc15ApplyingSnapshot=false,qc15ReturnWorld=null;
@@ -55,7 +57,11 @@ function qc15Button(parent,en,ru,fn){
 const qc15Net=qc15Make('div',document.body);qc15Net.id='qc15-network';qc15Net.className='screen hide';
 const qc15Panel=qc15Make('div',qc15Net);qc15Panel.className='panel';qc15Panel.setAttribute('role','dialog');
 qc15Label(qc15Make('h2',qc15Panel),'Multiplayer','Сетевая игра');
-const qc15Modes=qc15Make('div',qc15Panel);qc15Modes.className='qc15-row';
+const qc15ProfileButton=qc15Button(qc15Panel,'Player','Игрок',()=>qcProfileOpen(qc15Net));
+const qc15QuickHint=qc15Make('p',qc15Panel);qc15QuickHint.className='note';
+const qc15Advanced=qc15Make('details',qc15Panel);qc15Advanced.className='qc-online-advanced';
+qc15Label(qc15Make('summary',qc15Advanced),'Server settings / LAN','Адрес сервера / LAN','Адреса сервера / LAN','Dirección / LAN');
+const qc15Modes=qc15Make('div',qc15Advanced);qc15Modes.className='qc15-row';
 const qc15LAN=qc15Button(qc15Modes,'Direct IP / LAN','Прямой IP / LAN',()=>qc15SetMode('lan'));
 const qc15Relay=qc15Button(qc15Modes,'Room code / Relay','Код комнаты / Relay',()=>qc15SetMode('relay'));
 const qc15PrivateButton=qc15Button(qc15Modes,'Custom server','Свой сервер',()=>qc15SetMode('private'));
@@ -63,13 +69,14 @@ function qc15Input(root,en,ru,value,max){
  const line=qc15Make('label',root);qc15Label(qc15Make('span',line),en,ru);
  const input=qc15Make('input',line);input.value=value||'';input.maxLength=max;input.autocomplete='off';return input;
 }
-const qc15Nick=qc15Input(qc15Panel,'Nickname','Ник',load('qc15_nick'),24);
-const qc15DirectBlock=qc15Make('div',qc15Panel),qc15RelayBlock=qc15Make('div',qc15Panel);
+const qc15Nick=qc15Input(qc15Advanced,'Nickname','Ник',qcProfileName(),24);qc15Nick.closest('label').hidden=true;
+const qc15DirectBlock=qc15Make('div',qc15Advanced),qc15RelayBlock=qc15Make('div',qc15Advanced);
 const qc15Direct=qc15Input(qc15DirectBlock,'Address','Адрес',location.protocol==='http:'?location.host:'',250);
 qc15Direct.placeholder='192.168.1.10:3000';
 const qc15Code=qc15Input(qc15Panel,'Room code','Код комнаты','',6);qc15Code.autocapitalize='characters';qc15Code.spellcheck=false;
 const qc15RelayUrl=qc15Input(qc15RelayBlock,'Relay address','Адрес релея',load('qc15_relay'),250);qc15RelayUrl.placeholder='wss://relay.example.com/ws';
-const qc15PrivateBlock=qc15Make('div',qc15Panel);qc15PrivateBlock.id='qc15-private';
+qc15Advanced.before(qc15Code.closest('label'));
+const qc15PrivateBlock=qc15Make('div',qc15Advanced);qc15PrivateBlock.id='qc15-private';
 const qc15PrivateUrl=qc15Input(qc15PrivateBlock,'Server address','Адрес сервера',load('qc15_custom_server'),250);
 qc15PrivateUrl.placeholder='wss://server.example/ws';qc15PrivateUrl.spellcheck=false;qc15PrivateUrl.autocapitalize='none';
 const qc15AuthBlock=qc15Make('div',qc15Panel);
@@ -84,57 +91,41 @@ qc15PrivateUrl.oninput=()=>{qc15InfoAttempt++;qc15ServerInfo.textContent=qc15Blo
 qc15Button(qc15DirectBlock,'Find LAN worlds','Найти миры в LAN',qc15Discover);
 const qc15Results=qc15Make('div',qc15DirectBlock);qc15Results.className='qc15-results';
 const qc15Controls=qc15Make('div',qc15Panel);qc15Controls.className='qc15-row';
-const qc15HostButton=qc15Button(qc15Controls,'Host this world','Открыть мир',()=>qc15ConnectUI(true));
+const qc15HostButton=qc15Button(qc15Controls,'Create room','Создать комнату',()=>qc15ConnectUI(true));
 const qc15Join=qc15Button(qc15Controls,'Join','Войти',()=>qc15ConnectUI(false));
 const qc15Copy=qc15Button(qc15Controls,'Copy address / invite','Копировать приглашение',qc15CopyInvite);
 const qc15Leave=qc15Button(qc15Controls,'Leave room','Покинуть комнату',()=>qc15Close(true));
 qc15Button(qc15Controls,'Back','Назад',qc15HideNet);
 const qc15Status=qc15Make('p',qc15Panel);qc15Status.className='note';qc15Status.setAttribute('role','status');
 const qc15NetButton=qc15Button($('menu').querySelector('.panel'),'Multiplayer','Сетевая игра',()=>qc15ShowNet());
+qc15NetButton.id='qc15-multiplayer-menu';
 $('worlds-btn').insertAdjacentElement('afterend',qc15NetButton);
-const qc15Saved=qc15Make('section');qc15Label(qc15Make('h3',qc15Saved),'Saved worlds','Сохранённые миры');
-const qc15SavedList=qc15Make('div',qc15Saved);qc15SavedList.className='qc15-results';
-$('worlds').querySelector('.panel').prepend(qc15Saved);
-const qc15NewFields=qc15Make('div');$('seed-in').closest('label, .row')?.before(qc15NewFields);
-if(!qc15NewFields.isConnected)$('new-go').before(qc15NewFields);
-const qc15WorldTitle=qc15Input(qc15NewFields,'World name','Название мира','',48);
-function qc15Check(root,persistent=true){
- const l=qc15Make('label',root),i=qc15Make('input',l),s=qc15Make('span',l);i.type='checkbox';
- if(persistent)qc15Label(s,'Open this world to network','Открыть этот мир для сети');
- else s.textContent=qc15Text('Open to network','Открыть для сети');
- return i;
-}
-const qc15WorldOpen=qc15Check(qc15NewFields);
 const qc15Tab=qc15Make('div',$('hud'));qc15Tab.id='qc15-tab';qc15Tab.hidden=true;
 const qc15TabButton=qc15Button($('pause').parentElement,'Players','Игроки',()=>qc15ShowTab(!qc15TableVisible));qc15TabButton.classList.add('hide');
 const qc15NetBanner=qc15Make('div',$('hud'));qc15NetBanner.id='qc15-net-banner';qc15NetBanner.hidden=true;qc15NetBanner.setAttribute('role','status');
 function qc15Translate(){
  for(const [el,...words] of qc15I18n)el.textContent=qc15Text(...words);
- qc15WorldList();qc15RenderTab();
+ qcWorldMenuTranslate();qc15RenderTab();qcProfileTranslate();qc15UpdateQuickHint();
 }
-function qc15WorldList(){
- qc15SavedList.replaceChildren();qc15Saved.hidden=!qc15Slots.length;
- for(const slot of qc15Slots){
-  const row=qc15Make('div',qc15SavedList);row.className='qc15-slot';row.dataset.selected=slot.id===qc15Slot;
-  const b=qc15Make('button',row,qc15WorldName(slot));b.type='button';b.onclick=async()=>{
-   if(!qc15PickSlot(slot.id))return;
-   $('worlds').classList.add('hide');$('menu').classList.remove('hide');
-   await $('play').onclick();
-   if(slot.open&&playing){pause();qc15ShowNet();}
-  };
-  const check=qc15Check(row,false);check.checked=slot.open===true;
-  check.onchange=()=>{slot.open=check.checked;qc15PersistSlots()};
- }
+function qc15ConfiguredAddress(){
+ const value=document.querySelector('meta[name=qc-official-relay]')?.content||globalThis.QC_OFFICIAL_RELAY;
+ return typeof value==='string'?qc15Address(value.trim(),false):null;
+}
+function qc15UpdateQuickHint(){
+ const endpoint=qc15ConfiguredAddress();
+ qc15QuickHint.textContent=qc15Room?.code?qc15Text('Room code: ','Код комнаты: ')+qc15Room.code:endpoint&&qc15Mode==='relay'?qc15Text('Create a room and share its code or invite link.','Создай комнату и отправь код или ссылку другу.'):qc15Mode==='lan'?qc15Text('Play on the same network or VPN.','Игра в одной сети или через VPN.'):qc15Text('No common relay configured. You can enter your server address below.','Общий релей ещё не настроен. Свой адрес можно указать ниже.');
 }
 function qc15SetMode(mode){
  qc15Mode=mode;qc15DirectBlock.hidden=mode!=='lan';qc15RelayBlock.hidden=mode!=='relay';
  qc15PrivateBlock.hidden=mode!=='private';
  qc15PrivateButton.setAttribute('aria-pressed',String(mode==='private'));
  if(mode==='private'){qc15PaintServerHistory();qc15PrivateUrl.oninput()}
- qc15LAN.setAttribute('aria-pressed',String(mode==='lan'));qc15Relay.setAttribute('aria-pressed',String(mode==='relay'));
+ qc15LAN.setAttribute('aria-pressed',String(mode==='lan'));qc15Relay.setAttribute('aria-pressed',String(mode==='relay'));qc15UpdateQuickHint();
  if(mode==='lan'&&!qc15Net.classList.contains('hide'))qc15Discover();
 }
 function qc15ShowNet(){
+ const endpoint=qc15ConfiguredAddress();if(!qc15Room&&endpoint&&!qc15RelayUrl.value){qc15RelayUrl.value=endpoint.ws;qc15SetMode('relay')}
+ qc15Nick.value=qcProfileName();
  $('menu').classList.add('hide');qc15Net.classList.remove('hide');qc15Status.textContent=qc15Room?.code||'';
  qc15HostButton.disabled=qc15Join.disabled=!!qc15Room;qc15Leave.hidden=qc15Copy.hidden=!qc15Room;qc15Translate();
  if(qc15Mode==='private')qc15PaintServerHistory();
@@ -260,23 +251,28 @@ async function qc15CopyInvite(){
 async function qc15ConnectUI(host){
  if(qc15Room||qcWorldLoading)return;
  const lan=qc15Mode==='lan',custom=qc15Mode==='private',code=qc15Code.value.trim().toUpperCase();
- const value=(lan?qc15Direct.value||location.host:custom?qc15PrivateUrl.value:qc15RelayUrl.value).trim();
+ const value=(lan?qc15Direct.value||location.host:custom?qc15PrivateUrl.value:qc15RelayUrl.value||qc15ConfiguredAddress()?.ws||'').trim();
  if(!lan&&qc15BlockedSocket(value)){qc15Status.textContent=qc15MixedContentHelp();return;}
  const addr=qc15Address(value,lan);
  if(!addr){qc15Status.textContent=lan?qc15LanHelp():qc15Text('Enter a relay address.','Укажи адрес релея.');return}
  if(lan&&host){if(!qc15LastLan)await qc15Discover();if(!qc15LastLan){qc15Status.textContent=qc15LanHelp();return}}
  if(!host&&((!lan&&!custom)||code)&&!/^[A-HJ-NP-Z2-9]{6}$/.test(code)){qc15Status.textContent=qc15Text('Enter a room code.','Введи код комнаты.');return}
  if(lan&&!host&&addr.http!==location.origin){location.assign(qc15Invite(code,addr.http));return}
+ if(host&&!worldLoaded&&!qc15LoadSlot()&&!lan&&!custom&&qc15ConfiguredAddress()?.ws===addr.ws){
+  const undo=qc15NewSlot(qc15Text('Online world','Сетевой мир'),true);
+  const fresh=await qcEnterWorld([true,null,qcNewSeed(),'survival',{type:'normal',structures:true,biome:'Plains',difficulty:'normal',allowCheats:false}],'overworld');
+  if(!fresh)undo();
+ }
  if(host&&!await qc15OpenHostWorld(custom,addr)){
   qc15Status.textContent=qc15Text('Open a local world first.','Сначала открой локальный мир.');return;
  }
  if(worldLoaded&&!save()){qc15Status.textContent=tr().saveFail;return}
- const nick=qc15Nick.value.trim()||'Player';store('qc15_nick',nick);
+ const nick=qcProfileClean(qc15Nick.value)||qcProfileName();qcProfileSave(nick);
  if(!lan&&!custom)store('qc15_relay',addr.ws);
  if(host){const row=qc15SlotRow();if(row){row.open=true;qc15PersistSlots()}}
  else qc15ReturnWorld=worldLoaded?structuredClone({...worldPayload(),qc15Players:qc15RoomArchive}):null;
  const accounts=new Map(Object.entries(qc15RoomArchive||{}));
- qc15Room={host,lan,custom,auth:qc15Auth.value,guestMode:gameMode==='creative'?'creative':'survival',url:(lan&&host?qc15Address(location.origin,true).ws:addr.ws),code,nick,ready:false,seq:0,attempt:0,accounts,
+ qc15Room={host,lan,custom,auth:qc15Auth.value,guestMode:['creative','adventure'].includes(qcCurrentMode())?qcCurrentMode():'survival',url:(lan&&host?qc15Address(location.origin,true).ws:addr.ws),code,nick,ready:false,seq:0,attempt:0,accounts,
   snapshotIds:new Set(),patch:new Map(),poseAt:0,dataAt:0,saveAt:Date.now()+45000,dim:null,counter:0};
  if(host&&qcHardcore){qc15Room=null;qc15Status.textContent=qc15Text('Hardcore worlds are single-player in this version.','Хардкор в этой версии доступен только в одиночном режиме.');return;}
  const resume=qc15ResumeRead(qc15Room);
@@ -290,7 +286,7 @@ function qc15Dial(r){
  try{ws=new WebSocket(r.url)}catch{return qc15Close(false,qc15NetError())}
  r.ws=ws;let verified=false;
  const timeout=setTimeout(()=>{if(!verified&&ws===r.ws){ws.close();if(!r.token&&r===qc15Room)qc15Close(false,qc15NetError())}},8000);
- ws.onopen=()=>qc15Send({type:'hello',version:QC15_PROTOCOL,mode:r.host?'host':'join',resume:r.token,code:r.code,lan:r.lan,...(r.auth?{auth:r.auth}:{}),...(r.custom&&r.host?{disk:true}:{}),
+ ws.onopen=()=>qc15Send({type:'hello',version:QC15_PROTOCOL,generatorMax:14,...(r.host?{worldGenerator:generatorVersion}:{}),mode:r.host?'host':'join',resume:r.token,code:r.code,lan:r.lan,...(r.auth?{auth:r.auth}:{}),...(r.custom&&r.host?{disk:true}:{}),...qcAddonHandshake(r),
   nick:r.nick,world:qc15WorldName(qc15SlotRow()),skin:typeof qc15SelectedSkinId==='function'?qc15SelectedSkinId():'explorer'},r);
  ws.onmessage=e=>{
   if(r!==qc15Room||ws!==r.ws||typeof e.data!=='string'||e.data.length>8*1024*1024)return;
@@ -320,7 +316,7 @@ async function qc15Close(send,message=''){
   if(qcInventoryOpen())$('inv').classList.add('hide');
   show(false);const prior=qc15ReturnWorld;qc15ReturnWorld=null;
   if(prior)await qcEnterWorld([false,prior],prior.dimension);else worldLoaded=false;
-  panoramaMenu=true;$('to-main').classList.add('hide');
+  panoramaMenu=true;$('to-main').classList.add('hide');$('play').classList.add('hide');$('worlds-btn').classList.remove('hide');
  }
  qc15HostButton.disabled=qc15Join.disabled=false;qc15Copy.hidden=qc15Leave.hidden=true;
  qc15TabButton.classList.add('hide');if(!r.host&&message)qc15ShowNet();qc15Status.textContent=message;

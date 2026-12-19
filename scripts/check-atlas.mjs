@@ -80,6 +80,17 @@ try{
  assert.equal(canvas.engine,'canvas');
  assert.deepEqual(canvas.ids,worker.ids);assert.deepEqual(canvas.rgba,worker.rgba);
  assert.deepEqual(canvas.colors,worker.colors);assert.equal(worker.prepared,'undefined');
+ const surfaces=await tab.run("(()=>{\n const rgba=(context,x,y)=>Array.from(context.getImageData(x,y,1,1).data);\n const icon=id=>{const c=document.createElement('canvas');c.width=c.height=32;return c.getContext('2d')};\n const ids=[58,59,60,113],door=ids.map(id=>T[id][1]),doorOpen=ids.map(id=>T[DOOR_OPEN.get(id)][1]);\n const carve=qcFruitFacings.get(5514).face,jack=qcFruitFacings.get(5518).face;\n const pumpkinIcon=icon(),lanternIcon=icon(),spruceIcon=icon(),jungleIcon=icon();\n qcFarmItemIcon(pumpkinIcon,5514);qcFarmItemIcon(lanternIcon,5518);\n qcPanelPaintIcon(spruceIcon,60);qcPanelPaintIcon(jungleIcon,113);\n const uv=(id,drop)=>{const group=qcHeldVoxel(id,drop),tiles=new Set();let invalid=false;group.traverse(obj=>{\n  const a=obj.geometry?.attributes.uv;if(!a)return;\n  for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i);if(!Number.isFinite(x)||x<0||x>1||!Number.isFinite(y)||y<0||y>1)invalid=true;tiles.add(Math.floor(x*TILES));}\n  obj.geometry.dispose();\n });return {tiles:[...tiles],invalid}};\n const rotations=[5514,5515,5516,5517,5518,5519,5520,5521].map(id=>{\n  const f=qcFruitFacings.get(id),direction=qcStairDirs[f.dir];\n  return [id,faceTile(id,1,1,1,[direction[0],0,direction[1]]),faceTile(id,1,1,1,[-direction[0],0,-direction[1]])];\n });\n const helmet=qcPumpkinHelmet.material[5].map.image.getContext('2d');\n const latchTile=door.map(tile=>rgba(cx,tile*16+12,9));\n const tall=(ctx)=>{const a=ctx.getImageData(0,0,32,32).data;let xMin=32,yMin=32,xMax=0,yMax=0;\n  for(let y=0;y<32;y++)for(let x=0;x<32;x++)if(a[(y*32+x)*4+3]){xMin=Math.min(xMin,x);xMax=Math.max(xMax,x);yMin=Math.min(yMin,y);yMax=Math.max(yMax,y)}\n  return yMax-yMin>xMax-xMin;\n };\n return {door,doorOpen,carve,jack,latchTile,rotations,tall:[tall(spruceIcon),tall(jungleIcon)],\n  eyes:[rgba(cx,carve*16+4,4),rgba(cx,jack*16+4,4),rgba(pumpkinIcon,9,9),rgba(lanternIcon,9,9),rgba(helmet,4,4)],\n  held:[uv(5514,false),uv(5518,true)],diagnostic:qcAtlasDiagnostics()};\n})()");
+ assert.deepEqual(surfaces.door,[328,329,313,323]);assert.deepEqual(surfaces.doorOpen,surfaces.door);
+ assert.deepEqual([surfaces.carve,surfaces.jack],[392,393]);assert.deepEqual(surfaces.tall,[true,true]);
+ for(const c of surfaces.latchTile)assert.deepEqual(c,[255,225,163,255]);
+ for(const [i,[id,front,back]] of surfaces.rotations.entries()){assert.equal(front,i<4?392:393,'block '+id);assert.notEqual(back,front);}
+ assert.deepEqual(surfaces.eyes,[[64,28,21,255],[255,220,85,255],[64,28,21,255],[255,220,85,255],[64,28,21,255]]);
+ assert(surfaces.held[0].tiles.includes(392)&&surfaces.held[1].tiles.includes(393));
+ assert(surfaces.held.every(result=>!result.invalid));
+ assert.deepEqual(surfaces.diagnostic.collisions,[]);
+ assert.deepEqual(surfaces.diagnostic.invalid,[]);
+ console.log('Distinct door and pumpkin material pixels, all pumpkin facings, held/drop UVs and helmet');
  assert.deepEqual(errors,[]);
  console.log('Atlas worker used on first load, versioned IndexedDB cache used on reload, byte-equivalent Canvas fallback and real app boot');
 }finally{

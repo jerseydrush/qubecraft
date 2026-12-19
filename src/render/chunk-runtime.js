@@ -8,10 +8,15 @@ class QC15DirtyChunkSet extends Set {
   return super.add(key);
  }
 }
-const dirtyChunks=new QC15DirtyChunkSet();
+const dirtyChunks=new QC15DirtyChunkSet(),qc15InteractiveKeys=new Map();
+let qc15UserMeshDepth=0;
+function qc15MarkInteractiveMesh(x,z){
+ const now=performance.now(),minX=Math.max(0,Math.floor((x-1)/C)),maxX=Math.min(CHUNKS-1,Math.floor((x+1)/C)),minZ=Math.max(0,Math.floor((z-1)/C)),maxZ=Math.min(CHUNKS-1,Math.floor((z+1)/C));
+ for(let cz=minZ;cz<=maxZ;cz++)for(let cx=minX;cx<=maxX;cx++)qc15InteractiveKeys.set(cx+cz*CHUNKS,now);
+}
 let qc15MeshData=null,qc15MeshApi=null,qc15MeshWorker=null,qc15MeshFlags=null,qc15MeshLightAt=0;
 const qc15MeshMaxJobs=(navigator.deviceMemory>0&&navigator.deviceMemory<=4||navigator.hardwareConcurrency>0&&navigator.hardwareConcurrency<=4)?2:3;
-const qc15MeshStats={workerPlans:0,workerBatches:0,fallbacks:0,slices:0,commits:0,maxSliceMs:0};
+const qc15MeshStats={workerPlans:0,workerBatches:0,fallbacks:0,slices:0,commits:0,maxSliceMs:0,interactiveCommits:0,lastInteractiveMs:0};
 const qc15MeshUrl=path=>new URL('src/render/'+path,document.baseURI);
 if(location.protocol!=='file:')import(qc15MeshUrl('mesher.mjs').href).then(api=>{
  qc15MeshApi=api;
@@ -43,7 +48,7 @@ function qc15MeshDirtyLight(now,deadline){
 }
 function qc15ClearMeshJobs(){
  for(const job of qc15MeshJobs.values())if(job.request)qc15MeshWorker?.cancel(job.request);
- qc15MeshJobs.clear();qc15MeshRevisions.clear();qc15MeshLightEdits.clear();qc15MeshData=data;
+ qc15MeshJobs.clear();qc15MeshRevisions.clear();qc15MeshLightEdits.clear();qc15InteractiveKeys.clear();qc15MeshData=data;
 }
 function qc15OpaqueMeshFlags(){
  if(qc15MeshFlags)return qc15MeshFlags;
@@ -66,19 +71,63 @@ function qc15FaceSnapshot(cx,cz){
  for(let y=MIN_Y;y<H;y++)for(let dz=0;dz<width;dz++){
   const z=z0+dz;if(z<0||z>=N)continue;
   const base=idx(fromX,y,z),write=plane*(y-MIN_Y+1)+dz*width+offsetX;
-  voxels.set(data.subarray(base,base+toX-fromX),write);
+  for(let dx=0;dx<toX-fromX;dx++)voxels[write+dx]=data[base+dx];
  }
  return {voxels,flags:qc15OpaqueMeshFlags(),width:C,height};
 }
-function qc15MeshScore(key,target,player){
- const urgent=dirtyChunks.has(key),d=qcChunkDistance(key);
- return urgent?(key===target?-750000:key===player?-650000:-300000)+d:(key===target?-110000:key===player?-100000:0)+d;
+// Refresh once per frame, after input. Nearby seams always beat directional prefetch.
+const qc15StreamFocus={x:0,z:0,lookX:0,lookZ:-1,aheadX:0,aheadZ:0,target:-1,player:-1,limit:0};
+function qc15SetStreamFocus(target,player,limit){
+ const focus=qc15StreamFocus;
+ focus.x=P.x;focus.z=P.z;focus.lookX=-Math.sin(P.yaw);focus.lookZ=-Math.cos(P.yaw);
+ focus.aheadX=Math.max(-C,Math.min(C,(P.vx||0)*.85));focus.aheadZ=Math.max(-C,Math.min(C,(P.vz||0)*.85));
+ focus.target=target;focus.player=player;focus.limit=limit;
+}
+function qc15MeshScore(key,focus=qc15StreamFocus,distance=qcChunkDistance(key)){
+ const {target,player}=focus,urgent=dirtyChunks.has(key);
+ if(qc15InteractiveKeys.has(key))return (key===target?-1550000:-1300000)+distance;
+ if(urgent)return (key===target?-750000:key===player?-650000:-300000)+distance;
+ if(key===target||key===player)return (key===target?-110000:-100000)+distance;
+ const originX=(key%CHUNKS)*C,originZ=(key/CHUNKS|0)*C;
+ const edgeX=Math.max(0,originX-focus.x,focus.x-originX-C),edgeZ=Math.max(0,originZ-focus.z,focus.z-originZ-C);
+ if(edgeX*edgeX+edgeZ*edgeZ<25)return -85000+distance;
+ const centerX=originX+C/2-focus.x,centerZ=originZ+C/2-focus.z;
+ const aheadX=centerX-focus.aheadX,aheadZ=centerZ-focus.aheadZ;
+ const direction=centerX*focus.lookX+centerZ*focus.lookZ;
+ return distance*.35+Math.min(distance,aheadX*aheadX+aheadZ*aheadZ)*.65-direction*C*.85;
+}
+function qc15MeshPick(newJob){
+ let picked=-1,score=Infinity;
+ const focus=qc15StreamFocus;
+ for(let pass=0;pass<2;pass++)for(const key of pass===0?dirtyChunks:qcWorldMeshQueue){
+  if(pass===1&&dirtyChunks.has(key))continue;
+  const job=qc15MeshJobs.get(key);
+  if(newJob?job:!job||job.phase==='visibility'||job.phase==='packing')continue;
+  const d=qcChunkDistance(key);if(d>=focus.limit)continue;
+  const rank=qc15MeshScore(key,focus,d);
+  if(rank<score){picked=key;score=rank;}
+ }
+ return picked;
+}
+function qc15MeshFillSlot(deadline){
+ if(performance.now()>=deadline)return false;
+ const key=qc15MeshPick(true);if(key<0)return false;
+ if(qc15MeshJobs.size>=qc15MeshMaxJobs&&(dirtyChunks.has(key)||qc15MeshScore(key)<-80000)){
+  let worst=null,worstScore=qc15MeshScore(key)+.1;
+  for(const job of qc15MeshJobs.values()){
+   const score=qc15MeshScore(job.key);
+   if(score>worstScore){worst=job;worstScore=score;}
+  }
+  if(worst){if(worst.request)qc15MeshWorker?.cancel(worst.request);qc15MeshJobs.delete(worst.key);}
+ }
+ if(qc15MeshJobs.size>=qc15MeshMaxJobs)return false;
+ qc15MeshPrepare(key);return true;
 }
 function qc15MeshPrepare(key){
- const cx=key%CHUNKS,cz=key/CHUNKS|0,job={key,cx,cz,revision:qc15MeshRevisions.get(key)||0,phase:'rows'};
+ const cx=key%CHUNKS,cz=key/CHUNKS|0,job={key,cx,cz,revision:qc15MeshRevisions.get(key)||0,phase:'rows',interactive:qc15InteractiveKeys.has(key)};
  job.lights={sky:new Map(),faces:new Map(),ambient:new Map(),soft:new Map(),torches:new Map()};
  qc15MeshJobs.set(key,job);
- if(qc15MeshWorker){
+ if(qc15MeshWorker&&!job.interactive){
   const payload=qc15FaceSnapshot(cx,cz);
   job.phase='visibility';
   job.request=qc15MeshWorker.submit('faces',payload,[payload.voxels.buffer],plan=>{
@@ -87,7 +136,7 @@ function qc15MeshPrepare(key){
    job.plan=plan;job.phase='rows';job.request=0;
   });
   if(!job.request)job.phase='rows';
- }else qc15MeshStats.fallbacks++;
+ }else if(!job.interactive)qc15MeshStats.fallbacks++;
  return job;
 }
 function qc15MeshTypedBatches(geo){
@@ -117,7 +166,8 @@ function qc15MeshAdvance(job,deadline){
   }
  }
  if(job.phase==='typed'&&performance.now()<deadline){
-  if(!qc15MeshWorker||!qc15MeshApi){job.phase='publish';return;}
+  if(!qc15MeshWorker||!qc15MeshApi||job.interactive)job.phase='publish';
+  else{
   const batches=qc15MeshTypedBatches(job.geometry);
   job.phase='packing';
   job.request=qc15MeshWorker.submit('pack',{batches,centerX:(job.cx+.5)*C,centerZ:(job.cz+.5)*C},qc15MeshApi.batchTransfers(batches),packed=>{
@@ -126,10 +176,15 @@ function qc15MeshAdvance(job,deadline){
    job.packed=packed;job.phase='publish';job.request=0;
   });
   if(!job.request)job.phase='publish';
+  }
  }
  if(job.phase==='publish'&&performance.now()<deadline){
   qcInstallChunkMesh(job.cx,job.cz,scene,chunks,mats,job.packed||job.geometry,!!job.packed);
   qc15MeshJobs.delete(job.key);dirtyChunks.delete(job.key);qcWorldMeshQueue.delete(job.key);qc15MeshStats.commits++;
+  if(qc15InteractiveKeys.has(job.key)){
+   qc15MeshStats.lastInteractiveMs=performance.now()-qc15InteractiveKeys.get(job.key);qc15MeshStats.interactiveCommits++;
+   qc15InteractiveKeys.delete(job.key);
+  }
  }
 }
 function flushChunks(){
@@ -138,34 +193,21 @@ function flushChunks(){
  if(qc15MeshData!==data)qc15ClearMeshJobs();
  qc15MeshDirtyLight(now,deadline);
  if(!dirtyChunks.size&&!qcWorldMeshQueue.size)return;
- for(const [key,job] of qc15MeshJobs)if((qc15MeshRevisions.get(key)||0)!==job.revision){
+ const maxDistance=(cfg.dist+18)**2;
+ for(const [key,job] of qc15MeshJobs)if((qc15MeshRevisions.get(key)||0)!==job.revision||qcChunkDistance(key)>=maxDistance){
   if(job.request)qc15MeshWorker?.cancel(job.request);
   qc15MeshJobs.delete(key);
  }
- const maxDistance=(cfg.dist+18)**2,player=(Math.floor(P.x/C)+Math.floor(P.z/C)*CHUNKS);
+ const player=(Math.floor(P.x/C)+Math.floor(P.z/C)*CHUNKS);
  const target=mark.visible?Math.floor(mark.position.x/C)+Math.floor(mark.position.z/C)*CHUNKS:-1;
- function pick(excludeOnline){
-  let picked=-1,score=Infinity;
-  for(const source of [dirtyChunks,qcWorldMeshQueue])for(const key of source){
-   const job=qc15MeshJobs.get(key);
-   if(excludeOnline&&job||!excludeOnline&&(!job||job.phase==='visibility'||job.phase==='packing')||qcChunkDistance(key)>=maxDistance)continue;
-   const current=qc15MeshScore(key,target,player);
-   if(current<score){picked=key;score=current;}
-  }
-  return picked;
+ qc15SetStreamFocus(target,player,maxDistance);
+ // Keep one submitted Worker job ahead of emission. A ready edit is never
+ // delayed by a second speculative snapshot, and spare frame time drains completed jobs.
+ const firstReady=qc15MeshPick(false),stopAfter=qc15MeshStats.commits+(profile==='high'?2:1);
+ if(firstReady<0||!qc15InteractiveKeys.has(firstReady))qc15MeshFillSlot(deadline);
+ for(let n=0;n<3&&qc15MeshStats.commits<stopAfter&&performance.now()<deadline;n++){
+  const ready=qc15MeshPick(false);
+  if(ready<0){if(n===0&&qc15MeshWorker)qc15MeshFillSlot(deadline);break;}
+  qc15MeshAdvance(qc15MeshJobs.get(ready),deadline);
  }
- const next=pick(true);
- if(next>=0&&performance.now()<deadline){
-  if(qc15MeshJobs.size>=qc15MeshMaxJobs&&dirtyChunks.has(next)){
-   let worst=null,worstScore=qc15MeshScore(next,target,player)+.1;
-   for(const job of qc15MeshJobs.values()){
-    const score=qc15MeshScore(job.key,target,player);
-    if(score>worstScore){worst=job;worstScore=score;}
-   }
-   if(worst){if(worst.request)qc15MeshWorker?.cancel(worst.request);qc15MeshJobs.delete(worst.key);}
-  }
-  if(qc15MeshJobs.size<qc15MeshMaxJobs)qc15MeshPrepare(next);
- }
- const ready=pick(false);
- if(ready>=0&&performance.now()<deadline)qc15MeshAdvance(qc15MeshJobs.get(ready),deadline);
 }

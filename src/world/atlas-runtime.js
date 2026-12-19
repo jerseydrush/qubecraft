@@ -21,11 +21,36 @@ if(QCAtlas.accepts(qcAtlasBase,atlas.width,atlas.height)){
  qcAtlasBasePalette=qcAtlasBase.palette;delete window.QCPreparedAtlas;
 }else qcAtlasBasePalette=QCAtlas.drawBase(cx,atlas);
 const {colors:COL,glassPalette:QC_GLASS_PALETTE}=qcAtlasBasePalette;
+// Keep the fixed 512-column base atlas schema and its 16px Worker cache.
+// A second row is reserved for per-block face overrides, never saved as block IDs.
+{const qcAtlasInitialPixels=cx.getImageData(0,0,atlas.width,16);
+atlas.height=32;cx.putImageData(qcAtlasInitialPixels,0,0);cx.imageSmoothingEnabled=false;}
+const qcAtlasTileX=tile=>(tile%TILES)*16,qcAtlasPixelY=tile=>tile>=TILES?16:0;
+const qcAtlasTileU=(tile,u)=>((tile%TILES)+u)/TILES;
+const qcAtlasTileV=(tile,v)=>(tile>=TILES?0:.5)+.0002+v*.4996;
 const tex=new THREE.CanvasTexture(atlas);
 tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;
 
 /* Block definitions */
 const T=QCBlocks.createBaseTiles();
+// Track special procedural faces individually: they do not always appear in T[id].
+const qcAtlasTileRegistry=QCAtlas.createTileRegistry(TILES);
+function qcAtlasClaim(tile,owner,requireBlank=false){
+ let occupied=false;
+ if(requireBlank&&Number.isInteger(tile)&&tile>=0&&tile<TILES){
+  occupied=!!COL[tile]||Object.values(T).some(faces=>faces.includes(tile));
+  if(!occupied){
+   const bytes=cx.getImageData(tile*16,0,16,16).data;
+   for(let i=3;i<bytes.length;i+=4)if(bytes[i]){occupied=true;break}
+  }
+ }
+ const ok=qcAtlasTileRegistry.claim(tile,owner,occupied);
+ if(!ok)console.warn("Qubecraft atlas slot conflict",tile,owner);
+ return ok;
+}
+function qcAtlasDiagnostics(){
+ return qcAtlasTileRegistry.inspect(T,[...qcFruitFacings].map(([id,face])=>[id,face.face]));
+}
 for(const [l,a,b] of [['en','Snowy leaves','Gravel'],['uk','Засніжене листя','Гравій'],['ru','Заснеженная листва','Гравий']])if(I18N[l])Object.assign(I18N[l].items,{63:a,64:b});
 T[100]=[82,53,82];T[101]=[54,54,54];T[102]=[50,50,50];T[103]=[56,56,56];
 const EGG_DATA=[
