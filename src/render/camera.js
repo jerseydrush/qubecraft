@@ -572,7 +572,8 @@ function qcHeldVoxel(id,drop=false,worn=false){
   for(const [norm,shade,points] of FACES){
    // The combined tile uses the same border and semi-transparent interior as the world glass.
    const fruitFront=fruit&&!norm[1]&&qcStairDirs[fruit.dir];
-   const vanillaTile=glass?glass.icon:fruitFront&&fruitFront[0]===norm[0]&&fruitFront[1]===norm[2]?fruit.face:typeof qcTrophyHead==='function'&&qcTrophyHead(id)?qcTrophyFace(b,norm):b[6][norm[1]>0?0:norm[1]<0?2:1];
+   const mechanismTile=qcRSFacePreview(id)?qcRSFace(id,norm):null;
+   const vanillaTile=mechanismTile??(glass?glass.icon:fruitFront&&fruitFront[0]===norm[0]&&fruitFront[1]===norm[2]?fruit.face:typeof qcTrophyHead==='function'&&qcTrophyHead(id)?qcTrophyFace(b,norm):b[6][norm[1]>0?0:norm[1]<0?2:1]);
    const tile=qcPackOverrideFace(id,norm)??vanillaTile;
    const base=pos.length/3,mult=.76+.24*shade;
    packUV.push([base,norm,vanillaTile,points]);

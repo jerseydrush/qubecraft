@@ -134,7 +134,46 @@ function qcTrophyFace(part,normal){
 }
 tex.needsUpdate=true;
 const qcBannerAnchorBox=[[1,8,6.5,15,15,9.5]];
-function qcDecorShape(id){return QC_BANNERS.has(id)?qcBannerAnchorBox:qcTrophyModels.get(id)||null}
+const qcTrophySupport=[[0,-1,0],[1,0,0],[0,0,1],[-1,0,0],[0,0,-1],[0,1,0]];
+function qcTrophyTurn(turn,inverted,[x,y,z],size=16){
+ for(let i=0;i<turn;i++)[x,z]=[size-z,x];
+ return [x,inverted?size-y:y,z];
+}
+const qcTrophyMounts=Array.from({length:12},(_,mount)=>{
+ const inverted=mount>=8,wall=mount>=4&&mount<8,turn=mount%4;
+ const faces=qcMeshFaces.map(([normal,,corners])=>({
+  normal,
+  uv:new Map(corners.map(([x,y,z,u,v])=>[qcTrophyTurn(turn,inverted,[x,y,z],1).join(),[u,v]]))
+ }));
+ return {turn,inverted,wall,support:qcTrophySupport[inverted?5:wall?1+(turn+3)%4:0],faceMap:qcMeshFaces.map(([, ,corners])=>{
+  const source=faces.find(({uv})=>corners.every(point=>uv.has(point.slice(0,3).join())));
+  return [source.normal,corners.map(point=>source.uv.get(point.slice(0,3).join()))];
+ })};
+});
+const qcTrophyWorldModels=new Map([...qcTrophyModels].map(([id,parts])=>[id,qcTrophyMounts.map(({wall,turn,inverted})=>parts.map(([x,y,z,X,Y,Z,material])=>{
+ const a=qcTrophyTurn(turn,inverted,[x,wall?y+3:y,wall?z-4:z]),b=qcTrophyTurn(turn,inverted,[X,wall?Y+3:Y,wall?Z-4:Z]);
+ return [...a.map((v,i)=>Math.min(v,b[i])),...a.map((v,i)=>Math.max(v,b[i])),material];
+}))]));
+function qcTrophyMountAt(x,y,z){return qcTrophyMounts[qcTorchMount(x,y,z)]||qcTrophyMounts[0]}
+function qcDecorShape(id,x,y,z){return QC_BANNERS.has(id)?qcBannerAnchorBox:qcTrophyWorldModels.get(id)?.[qcTorchMount(x,y,z)]||qcTrophyModels.get(id)||null}
+function qcTrophyPlacement(pos,hit){
+ const [dx,dy,dz]=pos.map((coord,i)=>hit.c[i]-coord);
+ if(Math.abs(dx)+Math.abs(dy)+Math.abs(dz)!==1||!qcVillageBellSupportBlock(get(...hit.c)))return -1;
+ const turn=(4-(Math.round(P.yaw/(Math.PI/2))%4))%4;
+ if(dy)return (dy>0?8:0)+turn;
+ return dx>0?5:dz>0?6:dx<0?7:4;
+}
+function qcTrophySupportChanged(x,y,z,was,id){
+ if(!qcVillageBellSupportBlock(was)||qcVillageBellSupportBlock(id)||qc15Guest())return;
+ for(const [dx,dy,dz] of qcTrophySupport){
+  const a=x-dx,b=y-dy,c=z-dz,head=get(a,b,c);
+  if(!qcTrophyHead(head))continue;
+  const support=qcTrophyMountAt(a,b,c).support;
+  if(support[0]!==dx||support[1]!==dy||support[2]!==dz)continue;
+  setBlock(a,b,c,0,true);
+  if(gameMode==='survival')spawnDrop(a+.5,b+.3,c+.5,head);
+ }
+}
 function qcBannerVisualParts(id){
  const row=QC_BANNERS.get(id);if(!row)return null;
  return [[1,12,7,15,14,10,4],[2,-15,8,14,12,9,row.tile]];

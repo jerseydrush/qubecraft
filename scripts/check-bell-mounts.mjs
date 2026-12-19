@@ -87,6 +87,21 @@ try {
    if(axis&&boxes(...pos,result)!==qcWallLanternBoxes[axis])throw Error('directional lantern model '+mode);
    lanterns.push({axis,pos,support,result});
   }
+  const legacyDoors=[];
+  for(let dir=0;dir<4;dir++){
+   const pos=[start+dir*3,depth,z+14],support=[pos[0],depth-1,pos[2]],upper=[pos[0],depth+1,pos[2]];
+   setBlock(...support,3,true);P.yaw=dir*Math.PI/2;
+   if(!qcPlaceBlock(58,{c:support,prev:pos,hitY:depth,dy:-1},3))throw Error('legacy door placement '+dir);
+   if(qcTorchMount(...pos)!==dir+1||qcTorchMount(...upper)!==dir+1||qcLegacyDoorFacing(...pos,58)!==dir||
+      JSON.stringify(boxes(...pos,58)[0])!==JSON.stringify(qcPanelBox(dir)))throw Error('legacy door facing '+dir);
+   const source=[pos[0]+1,depth,pos[2]];
+   setBlock(...source,QC_REDSTONE_BLOCK,true);qcRSWoodPanelTick(pos,58);
+   if(get(...pos)!==72||get(...upper)!==72||qcLegacyDoorFacing(...pos,72)!==(dir+1)%4||qcTorchMount(...upper)!==dir+1)
+    throw Error('legacy door power rotation '+dir);
+   setBlock(...source,0,true);qcRSWoodPanelTick(pos,72);
+   if(get(...pos)!==58||get(...upper)!==58||qcLegacyDoorFacing(...pos,58)!==dir)throw Error('legacy door falls '+dir);
+   legacyDoors.push([pos,upper,dir]);
+  }
   const payload=structuredClone(worldPayload());
   const wire=qc15PatchRows({patch:new Map(entries.map(({pos})=>[idx(...pos),pos]))});
   for(const {axis,pos} of entries)if(wire[axis][4]!==axis||wire[axis][3]!==id)throw Error('missing mount in patch '+axis);
@@ -101,7 +116,8 @@ try {
   const mountedLantern=lanterns[4];
   setBlock(...mountedLantern.support,0,true);
   const lanternDetaches=get(...mountedLantern.pos)===0&&drops.some(drop=>drop.id===mountedLantern.result);
-  return {unsupported,rang,synced,persisted,detach,lanternsPersist,lanternDetaches};
+  const doorsPersist=legacyDoors.every(([p,u,dir])=>qcTorchMount(...p)===dir+1&&qcTorchMount(...u)===dir+1&&get(...p)===58);
+  return {unsupported,rang,synced,persisted,detach,lanternsPersist,lanternDetaches,doorsPersist};
  });
  for(const [name,value] of Object.entries(state))assert.equal(value,true,name);
  assert.deepEqual(log,[]);

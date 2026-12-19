@@ -78,13 +78,33 @@ try {
    if(!P.armor[id]||qcArmorWear[id])throw Error('cosmetic wear '+id);
   }
   const skullWasPlaced=get(...pos)===305;
-  const payload=structuredClone(worldPayload());
+  const mounts=[];gameMode='creative';
+  for(let mount=0;mount<12;mount++){
+   const site=[pos[0]+(mount%4)*3,pos[1]+4+Math.floor(mount/4)*3,pos[2]+6];
+   const model=qcTrophyMounts[mount],support=site.map((v,i)=>v+model.support[i]);
+   P.yaw=-(mount%4)*Math.PI/2;
+   setBlock(...support,3,true);
+   if(!qcPlaceBlock(12708,{c:support,prev:site,hitY:site[1]+.5,dy:support[1]-site[1]},3)||qcTorchMount(...site)!==mount)throw Error('placement '+mount);
+   const geometry=boxes(...site,12708),face=model.faceMap.findIndex(([n])=>n[2]===1);
+   const [nx,ny,nz]=qcTrophyTurn(model.turn,false,[0,0,1],0);
+   if(nx!==qcMeshFaces[face][0][0]||ny!==qcMeshFaces[face][0][1]||nz!==qcMeshFaces[face][0][2])throw Error('face rotation '+mount);
+   if(mount>=8&&geometry[0][4]!==16)throw Error('ceiling contact '+mount);
+   if(mount>=4&&mount<8&&!model.support.some((v,i)=>v&&(v>0?geometry[0][i+3]===16:geometry[0][i]===0)))throw Error('wall contact '+mount);
+   mounts.push({site,mount,support});
+  }
+  gameMode='survival';const payload=structuredClone(worldPayload());
   if(!await qcEnterWorld([true,payload],'overworld'))throw Error('restore failed');
   qc14RenderWornArmor(1);
   const persisted=qcAvatarTrophyId===305&&qcWornArmorId(0)===305&&skullWasPlaced&&get(...pos)===305;
+  const rotationSaved=mounts.every(({site,mount})=>get(...site)===12708&&qcTorchMount(...site)===mount);
+  const wall=mounts[5],wire=qc15PatchRows({patch:new Map([[idx(...wall.site),wall.site]])});
+  setBlock(...wall.site,0,true);qc15ApplyPatch(wire);
+  const wireRestored=qcTorchMount(...wall.site)===5&&get(...wall.site)===12708;
+  setBlock(...wall.support,0,true);
+  const detached=get(...wall.site)===0&&drops.some(drop=>drop.id===12708);
   const unequipped=qcArmorUnequip(305);
   qc14RenderWornArmor(1);
-  return {persisted,unequipped:unequipped&&qcAvatarTrophyId===0&&!!P.inv[305],piglinDetails:qcTrophyModels.get(12708).length===8};
+  return {persisted,rotationSaved,wireRestored,detached,unequipped:unequipped&&qcAvatarTrophyId===0&&!!P.inv[305],piglinDetails:qcTrophyModels.get(12708).length===8};
  });
  for(const [name,value] of Object.entries(state))assert.equal(value,true,name);
  assert.deepEqual(log,[]);

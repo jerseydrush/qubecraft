@@ -2494,6 +2494,11 @@ function qcPanelPaintIcon(c,id){
   if(tint){c.globalCompositeOperation='multiply';c.globalAlpha=.65;paint(5,5,22,22,tint)}
   c.restore();return;
  }
+ if(form.metal===-2){
+  // Match the two-part steel panel in the world without giving it a wooden handle.
+  c.drawImage(atlas,qcAtlasTileX(tile),qcAtlasPixelY(tile),16,16,8,2,16,28);
+  c.restore();return;
+ }
  // Draw a full-height door rather than stretching the square world tile.
  const rim='rgba(30,18,17,.72)',shade='rgba(23,12,17,.54)',light='rgba(255,239,205,.43)';
  c.drawImage(atlas,qcAtlasTileX(tile)+1,qcAtlasPixelY(tile)+1,14,14,8,2,16,28);
@@ -2651,6 +2656,10 @@ function qcVillageDoorway(x,y,z,id){
  const door=qcVillageDoorways.get(idx(x,y,z));
  return door&&(door.base===id||DOOR_OPEN.get(door.base)===id)?door:null;
 }
+function qcLegacyDoorFacing(x,y,z,id){
+ const axis=qcTorchMount(x,y,z);
+ return axis>=1&&axis<=4?(axis-1+Number(OPEN_DOOR.has(id)))%4:null;
+}
 function qcLegacyDoorBottom(x,y,z,id){
  const village=qcVillageDoorway(x,y,z,id);if(village)return village.y;
  let bottom=y;while(bottom>MIN_Y&&get(x,bottom-1,z)===id)bottom--;
@@ -2667,7 +2676,7 @@ function boxes(x,y,z,id){
  if(id===QC_GRINDSTONE)return qcGrindstoneModels[qcTorchMount(x,y,z)]||qcGrindstoneModels[0];
  const track=typeof qcTransportBoxes==="function"?qcTransportBoxes(x,y,z,id):null;if(track)return track;
  const redstone=qcRSBoxes(x,y,z,id);if(redstone)return redstone;
- const decor=typeof qcDecorShape==='function'?qcDecorShape(id):null;if(decor)return decor;
+ const decor=typeof qcDecorShape==='function'?qcDecorShape(id,x,y,z):null;if(decor)return decor;
  if(qcIsPickle(id))return qcPickleModel(id);
  const coral=QC_CORAL.get(id);if(coral?.form)return coral.shape;
  if(qcTurtleEggCount(id))return qcTurtleEggBoxes.slice(0,qcTurtleEggCount(id));
@@ -2730,7 +2739,8 @@ function boxes(x,y,z,id){
  if(GATE.has(id))return[[0,5,7,16,15,9]];
  if(OPEN_GATE.has(id))return[[0,5,7,2,15,16],[14,5,7,16,15,16]];
  if(DOOR.has(id)){
-  const open=OPEN_DOOR.has(id),door=qcVillageDoorway(x,y,z,id);
+  const open=OPEN_DOOR.has(id),facing=qcLegacyDoorFacing(x,y,z,id),door=qcVillageDoorway(x,y,z,id);
+  if(facing!==null)return [qcPanelBox(facing)];
   if(door)return [open?(door.entry>0?[0,0,0,3,16,16]:[13,0,0,16,16,16]):
    (door.entry>0?[0,0,13,16,16,16]:[0,0,0,16,16,3])];
   const bottom=qcLegacyDoorBottom(x,y,z,id);
@@ -5835,7 +5845,7 @@ function qcBedVisualParts(item,head,dir=0){
  qcBedVisualCache.set(key,shapes);return shapes;
 }
 function faceTile(id,x,y,z,n){
- const redstone=qcRSFace(id,n);if(redstone!==null)return redstone;
+ const redstone=qcRSFace(id,n,x,y,z);if(redstone!==null)return redstone;
  if(typeof QC_DECOR_HEADS!=='undefined'&&QC_DECOR_HEADS.has(id))return T[id][n[2]>0?1:0];
  if(id===235&&n[1]<=0)return qc15PodzolTiles.get(qc14SoilTile(x,z))??150;
  if(id===2||id===QC_FARM_RECOVERY||n[1]<0&&(id===1||id===106||id===229))return qc14SoilTile(x,z);
@@ -5962,7 +5972,7 @@ function qcRestoreBlockAxes(s){
  for(const row of Array.isArray(s?.qcBlockAxes)?s.qcBlockAxes.slice(0,data.length):[]){
   if(!Array.isArray(row))continue;
   const [k,d]=row;
-  if(Number.isInteger(k)&&k>=0&&k<data.length&&(qcAxisBlocks.has(data[k])||qcAnyTorch(data[k])||qcLadders.has(data[k])||qcRSAttachable(data[k])||data[k]===QC_VILLAGE_BELL||data[k]===QC_GRINDSTONE||QC_LANTERNS.has(data[k]))&&Number.isInteger(d)&&d>=1&&d<=(data[k]===QC_VILLAGE_BELL?7:data[k]===QC_GRINDSTONE||qcRSAttachable(data[k])?5:4))qcBlockAxes.set(k,d);
+  if(Number.isInteger(k)&&k>=0&&k<data.length&&(qcAxisBlocks.has(data[k])||DOOR.has(data[k])||qcAnyTorch(data[k])||qcLadders.has(data[k])||qcRSAttachable(data[k])||data[k]===QC_VILLAGE_BELL||data[k]===QC_GRINDSTONE||QC_LANTERNS.has(data[k])||qcTrophyHead(data[k]))&&Number.isInteger(d)&&d>=1&&d<=(qcTrophyHead(data[k])?11:data[k]===QC_VILLAGE_BELL?7:data[k]===QC_GRINDSTONE||qcRSAttachable(data[k])?5:4))qcBlockAxes.set(k,d);
  }
 }
 // Rotate the canonical cube once per direction, retaining each face texture and its UVs.
@@ -6333,6 +6343,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
   const joined=qcJoinedChestId(id)?qcChestJoin(x,y,z,id):null;
   const panel=QC_PANEL_FORMS.get(id),texturedTorch=qcIsTorch(id),wallTorch=texturedTorch&&qcTorchMount(x,y,z)>0;
   let doorHalf=panel?.door?Number(panel.upper):-1;
+  const legacyDoorFacing=DOOR.has(id)?qcLegacyDoorFacing(x,y,z,id):null;
   const villageDoor=DOOR.has(id)?qcVillageDoorway(x,y,z,id):null;
   if(DOOR.has(id))doorHalf=y-(villageDoor?.y??qcLegacyDoorBottom(x,y,z,id));
   const litOre=qcDeepRedOre(id)&&qc14OreGlow.has(idx(x,y,z));
@@ -6346,6 +6357,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
   if(id===QC_ENCHANT_TABLE){recordOwner(geo[7]);qcEmitTableBook(geo[7],x,y,z)}
   if(qcCampfireLit(id)){recordOwner(geo[2]);qcCampfireMeshFlame(geo[2],quad,id,x,y,z)}
   if(id===QC_VILLAGE_BELL){recordOwner(geo[8]);qcVillageEmitBell(geo[8],quad,x,y,z)}
+  const trophy=qcTrophyHead(id),trophyFaces=trophy?qcTrophyMountAt(x,y,z).faceMap:null;
   const axisFaces=!shaped&&data===qcBlockAxisData&&qcAxisBlocks.has(id)?qcAxisMeshFaces[qcBlockAxes.get(idx(x,y,z))]:null;
   const smoothSnow=!!cornerLight&&isSnowLayer(id);
   const smooth=cornerLight&&!shaped&&qcAmbientSolid(id)&&!litOre&&id!==QC_MAGMA_BLOCK;
@@ -6371,15 +6383,14 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
    let source=null;
    const pts=cs.map((q,j)=>{const [a,b,c]=q,px=bx[a?3:0]/16,py=water?(b?waterHeight(x,y,z):shore?waterHeight(ax,ay,az):0)/16:bx[b?4:1]/16,pz=bx[c?5:2]/16;
     return[x+px,y+py,z+pz,texturedTorch?((6.75+2.5*q[3])/16):shaped?(n[1]&&(id===48||id===116)?qc15BedUV(x,y,z,px,pz)[0]:n[0]?pz:px):(rotation?.[1][j][0]??q[3]),texturedTorch?(.045+.90*Math.max(0,Math.min(1,(py*16-(wallTorch?3:0))/(wallTorch?11:10)))):shaped?(n[1]?(id===48||id===116?qc15BedUV(x,y,z,px,pz)[1]:pz):doorHalf>=0?(doorHalf+py)*.5:banner?qcBannerMeshV(bx,py):py):(rotation?.[1][j][1]??q[4])]});
-   const trophy=typeof qcTrophyHead==='function'&&qcTrophyHead(id);
-   if(trophy)for(let j=0;j<pts.length;j++){pts[j][3]=cs[j][3];pts[j][4]=cs[j][4];}
+   if(trophy)for(let j=0;j<pts.length;j++){pts[j][3]=trophyFaces[f][1][j][0];pts[j][4]=trophyFaces[f][1][j][1];}
    let doorFace;
    if(doorHalf>=0&&!n[1]){
     const longX=bx[3]-bx[0]>bx[5]-bx[2];
-    const front=panel?QC_PANEL_AXES[panel.door&&panel.open?(panel.dir+1)%4:panel.dir]:villageDoor?(longX?[0,villageDoor.entry]:[villageDoor.entry,0]):longX?[0,1]:[1,0];
+    const front=panel?QC_PANEL_AXES[panel.door&&panel.open?(panel.dir+1)%4:panel.dir]:legacyDoorFacing!==null?QC_PANEL_AXES[legacyDoorFacing]:villageDoor?(longX?[0,villageDoor.entry]:[villageDoor.entry,0]):longX?[0,1]:[1,0];
     if(n[0]===front[0]&&n[2]===front[1])doorFace='front';else if(n[0]===-front[0]&&n[2]===-front[1])doorFace='back';
    }
-   const partTile=trophy?qcTrophyFace(bx,n):Array.isArray(bx[6])?bx[6][n[1]>0?0:n[1]<0?2:1]:bx[6];
+   const partTile=trophy?qcTrophyFace(bx,trophyFaces[f][0]):Array.isArray(bx[6])?bx[6][n[1]>0?0:n[1]<0?2:1]:bx[6];
    const tile=(id===QC15_LECTERN&&Array.isArray(bx[6])?null:qcPackOverrideFace(id,n,rotation?.[0]??n,doorFace))??partTile??(litOre&&!qcPackTiles.has(id===7906?334:QF_ORE)?(id===7906?QC_DEEP_LIT_REDSTONE:QC14_LIT_ORE_TILE):faceTile(id,x,y,z,rotation?.[0]??n));
    const soften=smooth||smoothSnow&&n[1]>=0,lightY=smoothSnow&&n[1]>0?y:ay;
    let ao=soften?cornerLight(f,ax,lightY,az):null;

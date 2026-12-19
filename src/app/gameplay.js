@@ -203,9 +203,9 @@ function qcChestSlot(value){
  const n=Math.min(QC_CHEST_STACK,Math.floor(value[1]));
  const wear=qcGearClip(value[0],value[2],n);return wear.length?[value[0],n,wear]:[value[0],n];
 }
-function qcChestArray(source){
+function qcChestArray(source,minSlots=QC_CHEST_SIZE){
  const src=Array.isArray(source)?source.slice(0,QC_CHEST_SIZE*QC_CHEST_STACK):[];
- const result=Array.from({length:Math.max(src.length,QC_CHEST_SIZE)},()=>null),extra=[];
+ const result=Array.from({length:Math.max(src.length,minSlots)},()=>null),extra=[];
  src.forEach((value,i)=>{
   const stack=qcChestSlot(value);if(!stack)return;
   const [id,count,wear]=stack,cap=qcStackLimit(id);
@@ -231,7 +231,7 @@ function qcChestInit(){
 }
 function qcLoadChestData(s){
  if(Array.isArray(s?.storageChests))for(const [key,slots] of s.storageChests.slice(0,8000).filter(Array.isArray)){
-  if(Number.isInteger(key)&&key>=0&&key<data.length&&qcOrdinaryChest(qcChestPos(key))){const restored=qcChestArray(slots);qcWorldChests.set(key,qcRSContainer(data[key])?restored.slice(0,9):restored);}
+  if(Number.isInteger(key)&&key>=0&&key<data.length&&qcOrdinaryChest(qcChestPos(key)))qcWorldChests.set(key,qcChestArray(slots,qcRSContainer(data[key])?9:QC_CHEST_SIZE));
  }
  qcEnderSlots=qcChestArray(s?.enderChest);
 }
@@ -1641,13 +1641,14 @@ function* qcBlendDeepslateBoundary(){
 
 // Surface trees indicate a real lush cave underneath, rather than a cave climate alone.
 const QC_AZALEA_GREEN=7980,QC_AZALEA_LEAVES=7981,QC_FLOWERING_AZALEA_LEAVES=7982,QC_ROOTED_DIRT=7983,QC_COARSE_DIRT=7984;
+const QC_ROOTED_DIRT_TILE=1516,QC_LEGACY_ROOTED_DIRT_TILE=501;
 const qcAzaleaPlants=new Set([QC_AZALEA_GREEN,QC_AZALEA]);
 const qcAzaleaGround=new Set([1,2,106,211,229,235,QC_ROOTED_DIRT,QC_COARSE_DIRT]);
 for(const [id,tile,names] of [
  [QC_AZALEA_GREEN,498,['Azalea','Азалия','Азалія','Azalea']],
  [QC_AZALEA_LEAVES,357,['Azalea Leaves','Листва азалии','Листя азалії','Hojas de azalea']],
  [QC_FLOWERING_AZALEA_LEAVES,358,['Flowering Azalea Leaves','Цветущая листва азалии','Квітуче листя азалії','Hojas de azalea florecida']],
- [QC_ROOTED_DIRT,501,['Rooted Dirt','Корнистая земля','Корениста земля','Tierra enraizada']],
+ [QC_ROOTED_DIRT,QC_ROOTED_DIRT_TILE,['Rooted Dirt','Корнистая земля','Корениста земля','Tierra enraizada']],
  [QC_COARSE_DIRT,502,['Coarse Dirt','Каменистая земля','Кам’яниста земля','Tierra estéril']]
 ]){
  T[id]=Array(3).fill(tile);qcNameItem(id,names);
@@ -1695,25 +1696,41 @@ for(const [flower,tile] of [357,358].entries()){
   if(color){cx.fillStyle=color;cx.fillRect(tile*16+x,y,1,1)}
  }
 }
-const qc15RootBranches=[
-  [4,-1,4,4,1.26],[4,4,7,8,1.02],[7,8,6,12,.77],[6,12,7,16,.47],
-  [4,5,1,8,.55],[7,8,11,10,.56],[6,12,3,15,.40],
-  [12,-1,11,4,.82],[11,4,13,7,.60],[11,4,8,6,.47],[13,7,14,13,.45],
-  [10,9,9,12,.39],[3,12,1,13,.37]
- ];
-COL[498]='#657d35';COL[501]='#81563d';COL[502]='#795b48';
+// Flat, exposed roots with three overlapping branches. Keep the existing
+// rooted-dirt tile for pack overrides and all inventory/world renderers.
+const qcRootedDirtPaths=[
+ {w:1.0,points:[[-1,10],[2,9],[5,10],[8,7],[11,8],[14,6],[16,6]],tips:[
+  [[2,9],[3,6],[1,4]],[[5,10],[6,13],[8,16]],[[11,8],[12,11],[15,13]]
+ ]},
+ {w:.86,points:[[4,-1],[5,2],[7,4],[7,6],[9,8],[10,11],[9,14],[11,16]],tips:[
+  [[5,2],[2,2],[0,3]],[[7,4],[10,3],[11,0]],[[10,11],[13,10],[15,10]]
+ ]},
+ {w:.59,points:[[-1,15],[3,13],[4,13],[6,12],[7,12],[9,11]],tips:[
+  [[3,13],[1,12]],[[9,11],[9,9]]
+ ]}
+];
+const qcRootedDirtSegments=qcRootedDirtPaths.flatMap(({w,points,tips},layer)=>[points,...tips].flatMap((path,branch)=>path.slice(1).map(([bx,by],i)=>{
+ const [ax,ay]=path[i],dx=bx-ax,dy=by-ay;
+ return {ax,ay,dx,dy,l:dx*dx+dy*dy,w:branch?Math.max(.35,w*.64-i*.12):w,layer};
+})));
+qcAtlasClaim(QC_ROOTED_DIRT_TILE,'soil/rooted-dirt');
+COL[498]='#657d35';COL[QC_ROOTED_DIRT_TILE]='#805436';COL[502]='#795b48';
+const qcRootedDirtAtlasX=qcAtlasTileX(QC_ROOTED_DIRT_TILE),qcRootedDirtAtlasY=qcAtlasPixelY(QC_ROOTED_DIRT_TILE);
 for(let y=0;y<16;y++)for(let x=0;x<16;x++){
  const grain=(x*13+y*7+x*y*5)%19;
- let root=Infinity,shadow=Infinity;
- for(const [ax,ay,bx,by,width] of qc15RootBranches){
-  const dx=bx-ax,dy=by-ay,d=dx*dx+dy*dy;
-  const distance=(xx,yy)=>{const f=Math.max(0,Math.min(1,((xx-ax)*dx+(yy-ay)*dy)/d));return Math.hypot(xx-ax-f*dx,yy-ay-f*dy)-width;};
-  root=Math.min(root,distance(x,y));shadow=Math.min(shadow,distance(x-.8,y-.85));
+ const rootDistance=(segment,px,py)=>{
+  const {ax,ay,dx,dy,l,w}=segment,t=Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/l));
+  return Math.hypot(px-ax-dx*t,py-ay-dy*t)-w;
+ };
+ const lump=Math.sin(x*.93+y*.25)+Math.cos(y*1.12-x*.38);
+ let soil=grain<3?'#573923':grain>16?'#a27750':lump>.65?'#8c6040':lump<-.5?'#72492f':'#805337';
+ if(qcRootedDirtSegments.some(seg=>rootDistance(seg,x-.46,y-.60)<.32))soil='#513326';
+ for(const seg of qcRootedDirtSegments){
+  if(rootDistance(seg,x,y)>=0)continue;
+  const shine=rootDistance(seg,x+.29,y+.34)<-.22;
+  soil=seg.layer===0?(shine?'#cca171':'#9e704c'):seg.layer===1?(shine?'#e2b581':grain<4?'#9b6d47':'#b98858'):(shine?'#cfaa79':'#ad815b');
  }
- const lump=Math.sin(x*.89+y*.27)+Math.cos(y*.96-x*.33);
- cx.fillStyle=root<0?(root<-.5&&grain<9?'#d5a376':grain<8?'#bc8c64':'#a57652'):shadow<.52?'#57392e':
-  lump>.7?(grain<9?'#986947':'#8b5e43'):(grain<4?'#624331':grain<10?'#724d39':'#80563e');
- cx.fillRect(501*16+x,y,1,1);
+ cx.fillStyle=soil;cx.fillRect(qcRootedDirtAtlasX+x,qcRootedDirtAtlasY+y,1,1);
  const stone=((x-3)**2+(y-5)**2<5)||((x-11)**2+(y-11)**2<7)||(x===8&&y>1&&y<4);
  cx.fillStyle=stone?['#96918a','#777871','#858786'][grain%3]:['#684730','#896047','#77563f','#97694f'][grain%4];
  cx.fillRect(502*16+x,y,1,1);
@@ -2788,7 +2805,9 @@ function setBlock(x,y,z,id,noWater,axis=0,recoverSpike=false){
  if(qcIsPickle(get(x,y,z))&&id===9&&!qcPickleWet(get(x,y,z)))id=get(x,y,z)+4;
  if(qcConcreteByPowder.has(id)&&(isWater(get(x,y,z))||qcConcreteWet(x,y,z)))id=qcConcreteByPowder.get(id);
  if(get(x,y,z)===id)return;
- const k=idx(x,y,z),was=get(x,y,z),covered=qcWaterUnderBlocks.get(k);if(typeof qcTransportChange==="function")qcTransportChange(x,y,z,was,id);if(qcFlowableWater(id)&&qcWaterWashTarget(was))spawnDrop(x+.5,y+.15,z+.5,qcRSCanonical(was));qcBlockAxes.delete(k);qcBedColors.delete(k);qc15BedDirs.delete(k);qc15DoubleSlabs.delete(k);if(was!==id)qc15BlockRemoved(k,was,x,y,z);if(was===QC_LILY_PAD)qc14LilyDirs.delete(k);if(was===QC_CAULDRON){if(qcCauldronState.get(k)?.id===QC_LAVA_FLASK){qcChangeLavaLight(x,y,z,-1);markFurnaceArea(x,z)}qcCauldronState.delete(k);qcDripCauldrons.delete(k);qcDripProgress.delete(k)}if(id===QC_CAULDRON)qcDripCauldrons.add(k);
+ const k=idx(x,y,z),was=get(x,y,z),covered=qcWaterUnderBlocks.get(k);
+ if(!axis&&DOOR.has(was)&&DOOR.has(id)&&canonical(was)===canonical(id))axis=qcBlockAxes.get(k)||0;
+ if(typeof qcTransportChange==="function")qcTransportChange(x,y,z,was,id);if(qcFlowableWater(id)&&qcWaterWashTarget(was))spawnDrop(x+.5,y+.15,z+.5,qcRSCanonical(was));qcBlockAxes.delete(k);qcBedColors.delete(k);qc15BedDirs.delete(k);qc15DoubleSlabs.delete(k);if(was!==id)qc15BlockRemoved(k,was,x,y,z);if(was===QC_LILY_PAD)qc14LilyDirs.delete(k);if(was===QC_CAULDRON){if(qcCauldronState.get(k)?.id===QC_LAVA_FLASK){qcChangeLavaLight(x,y,z,-1);markFurnaceArea(x,z)}qcCauldronState.delete(k);qcDripCauldrons.delete(k);qcDripProgress.delete(k)}if(id===QC_CAULDRON)qcDripCauldrons.add(k);
  if(id===0&&covered){
   qcWaterUnderBlocks.delete(k);
   const sameSource=(a,b,c)=>get(a,b,c)===covered&&!wl.get(idx(a,b,c));
@@ -2830,7 +2849,7 @@ function setBlock(x,y,z,id,noWater,axis=0,recoverSpike=false){
     (was===QC_PUMPKIN||qcFruitFacings.has(was))&&soft(id))&&isSnowLayer(get(x,y+1,z)))
   setBlock(x,y+1,z,0,true);
  if(was===56){iceHeat.delete(k);qcFrostWalkIce.delete(k)}if(QC_SPIKES.get(was)?.[0]===219)icicleHeat.delete(k);
- data[k]=edits[k]=id;if(qcRSContainer(id))qcWorldChests.set(k,Array(9).fill(null));if(id!==was)qcAddonEvent('block:change',id||was);if(qcLavaMeltDelay(was)||qcLavaMeltDelay(id))qcLavaTrackThaw(x,y,z);qcFoleyInvalidate(x,y,z);if(typeof qc15Patch==='function')qc15Patch(x,y,z);if(axis&&(qcAxisBlocks.has(id)||qcAnyTorch(id)||qcLadders.has(id)||qcRSAttachable(id)||id===QC_VILLAGE_BELL||id===QC_GRINDSTONE||QC_LANTERNS.has(id)))qcBlockAxes.set(k,axis);dirty=true;qcSpecialBlockChanged(x,y,z,k,was,id);qcRSNotify(x,y,z,was,id);qcVillageDoorEdited(x,y,z);
+ data[k]=edits[k]=id;if(qcRSContainer(id))qcWorldChests.set(k,Array(9).fill(null));if(id!==was)qcAddonEvent('block:change',id||was);if(qcLavaMeltDelay(was)||qcLavaMeltDelay(id))qcLavaTrackThaw(x,y,z);qcFoleyInvalidate(x,y,z);if(typeof qc15Patch==='function')qc15Patch(x,y,z);if(axis&&(qcAxisBlocks.has(id)||DOOR.has(id)||qcAnyTorch(id)||qcLadders.has(id)||qcRSAttachable(id)||id===QC_VILLAGE_BELL||id===QC_GRINDSTONE||QC_LANTERNS.has(id)||qcTrophyHead(id)))qcBlockAxes.set(k,axis);dirty=true;qcSpecialBlockChanged(x,y,z,k,was,id);qcRSNotify(x,y,z,was,id);qcVillageDoorEdited(x,y,z);
  qcTrackGroundFire(k,id);qcCampfireChanged(k,x,y,z,was,id);
  qcChorusChanged(x,y,z,k,was,id);
  if(QC_SPIKES.has(was)||QC_SPIKES.has(id)){qcTrackSpikeSeed(x,y,z,id);qcTrackSpikeSeed(x,y-1,z);qcTrackSpikeSeed(x,y+1,z)}
@@ -2842,6 +2861,7 @@ function setBlock(x,y,z,id,noWater,axis=0,recoverSpike=false){
   if(qcConcreteByPowder.has(neighbor))setBlock(...p,qcConcreteByPowder.get(neighbor),true);
  }
  qcVillageBellSupportChanged(x,y,z,was,id);
+ qcTrophySupportChanged(x,y,z,was,id);
  qcGrindstoneSupportChanged(x,y,z,was,id);
  qcPanelBlockChanged(x,y,z,was,id);
  qcSignBlockChanged(x,y,z,was,id);
@@ -4133,7 +4153,7 @@ function qcIsoPaint(c,id){
   const uv=(u,v,U,V)=>[[u,v],[U,v],[U,V],[u,V]];
   face([[x,Y,Z],[X,Y,Z],[X,Y,z],[x,Y,z]],color,1,art?.[0],trophy?uv(0,0,16,16):uv(x,16-(Z-start),X,16-(z-start)));
   face([[X,Y,Z],[X,Y,z],[X,y,z],[X,y,Z]],color,.72,art?.[1],trophy?uv(0,0,16,16):uv(16-(Z-start),16-Y,16-(z-start),16-y));
-  face([[x,Y,Z],[X,Y,Z],[X,y,Z],[x,y,Z]],color,.83,trophy?(art?.[3]??art?.[1]):art?.[1],trophy?uv(0,0,16,16):uv(x,16-Y,X,16-y));
+  face([[x,Y,Z],[X,Y,Z],[X,y,Z],[x,y,Z]],color,.83,art?.[3]??art?.[1],trophy?uv(0,0,16,16):uv(x,16-Y,X,16-y));
   for(const f of facets.slice(-3))f.tint=tint;
  };
  const shard=(x,y,z,r,h,dx,dz,pal)=>{
@@ -4152,6 +4172,10 @@ function qcIsoPaint(c,id){
    shard(4,1,9,1.95,7,1.2,-1.6,pal);shard(11,1,11,2,9,1.5,1.5,pal);
   }else shard(8,1,8,id===349?2.8:3.1,14,-.8,id===349?1.8:.2,pal);
   if([219,218,1591,1593].includes(id))for(const f of facets)f.p=f.p.map(([x,y,z])=>[x,16-y,z]);
+ }else if(qcRSFacePreview(id)){
+  box([0,0,0,16,16,16],[[0,1,0],[1,0,0],[0,-1,0],[0,0,1]].map(normal=>qcRSFace(id,normal)));
+ }else if(qcRSGateParts(id)){
+  for(const part of qcHeldParts(id))box(part,part[6]);
  }else if(id===304){
   // Floating End crystal: a luminous faceted core inside two offset corner frames.
   box([3,0,3,13,2,13],null,0x666079);
@@ -5511,10 +5535,12 @@ const RECIPES=[
  for(const [ids,labels] of oakLabels)for(const id of ids)qcNameItem(id,labels);
 }
 const STACK_SIZE=64, QC_INVENTORY_CAP=36;
-const QC_STACK_SINGLES=new Set([QC_WEAKNESS_POTION,QC_LEAP_POTION,QC_SPYGLASS,300,84,85,QC_AWKWARD,QC_HEAL_POTION,QC_SWIFT_POTION,QC_FIRE_POTION,QC_NIGHT_POTION,QC_POWER_POTION,QC_POISON_POTION,QC_FREEZE_POTION,QC_REGEN_POTION,QC_ABSORB_POTION,QC_RESIST_POTION,...QC_STRONG_POTIONS.keys(),...QC_SPLASH_POTIONS.keys(),...QC16_LINGERING.keys()]);
+const QC_STACK_SINGLES=new Set([QC_WEAKNESS_POTION,QC_LEAP_POTION,QC_SPYGLASS,QC_AWKWARD,QC_HEAL_POTION,QC_SWIFT_POTION,QC_FIRE_POTION,QC_NIGHT_POTION,QC_POWER_POTION,QC_POISON_POTION,QC_FREEZE_POTION,QC_REGEN_POTION,QC_ABSORB_POTION,QC_RESIST_POTION,...QC_STRONG_POTIONS.keys(),...QC_SPLASH_POTIONS.keys(),...QC16_LINGERING.keys()]);
 const QC_STACK_BOTTLES=new Set([QC_BOTTLE,QC_HONEY_BOTTLE,QC_WATER_FLASK,QC_PEARL_FLASK,QC_DRAGON_FLASK,QC_LAVA_FLASK,...qcCauldronFlaskDyes.keys()]);
+// Snowball, Ice Shard, Ender Pearl, Eye of Ender and the ordinary chicken egg.
+const QC_STACK_SMALL_AMMO=new Set([84,85,300,303,QC_TABLE_EGG]);
 function qcStackLimit(id){
- if(id===QC_TABLE_EGG)return 16;
+ if(QC_STACK_SMALL_AMMO.has(id))return 16;
  if(id===QC_MILK_BUCKET)return 1;
  if(qcBookIs(id)||id===QC16_MAP)return 1;
  return QC_STACK_BOTTLES.has(id)?16:QC_STACK_SINGLES.has(id)||QC_ENCHANT_BOOKS.has(id)||qcGearMax(id)?1:STACK_SIZE;
@@ -6083,7 +6109,7 @@ function openInv(craftTab,table,pos){
   ['Chests','Сундуки','Скрині',[450,451]],
   ['Books & frames','Книги и рамки','Книги й рамки',[QC_PAPER,QC_LEATHER,QC_PLAIN_BOOK,QC_WRITABLE_BOOK,QC_WRITTEN_BOOK,QC_ITEM_FRAME,QC_GLOW_FRAME,QC16_CARTO,QC16_EMPTY_MAP,QC16_MAP]],
   ['Torches','Факелы','Смолоскипи',[35,QC_SOUL_TORCH,QC_REDSTONE_TORCH]],
-  ['Music & lighting','Музыка и свет','Музика й освітлення',[QC_END_ROD,QC_JACK_O_LANTERN,QC_CAMPFIRE,QC_SOUL_CAMPFIRE,220,221,222,224,320,321,322,323]],
+  ['Music & lighting','Музыка и свет','Музика й освітлення',[QC_END_ROD,QC_JACK_O_LANTERN,QC_CAMPFIRE,QC_SOUL_CAMPFIRE,220,221,222,224,320,321,322]],
   ['Weapons','Оружие','Зброя',[...orderedEquipment('sword'),QC_TRIDENT,QC_SHIELD,92,93,QC_FIREBALL,84,85,300]],
   ['Tools','Инструменты','Інструменти',[...['pick','axe','shovel','hoe'].flatMap(orderedEquipment),37,79,QC_SPYGLASS]],
   ['Armor','Броня','Броня',[...QC_LEATHER_ARMOR,...QC_WOOD_ARMOR,...QC_STONE_ARMOR,...QC_COPPER_ARMOR,65,66,67,68,...QC_GOLD_ARMOR,...QC_DIAMOND_ARMOR,...QC_PEARL_ARMOR,...QC_NETHERITE_ARMOR,QC_TURTLE_HELMET,QC_CARVED_PUMPKIN]],
@@ -6937,6 +6963,8 @@ function qcPlaceBlock(id,h,target){
    if(placing<0)return;
    const bellMount=id===QC_VILLAGE_BELL?qcVillageBellPlacement(p,h):0;
    if(bellMount<0||id===QC_VILLAGE_BELL&&old&&!overgrowth)return;
+   const trophyMount=qcTrophyHead(id)?qcTrophyPlacement(p,h):0;
+   if(trophyMount<0||qcTrophyHead(id)&&old&&!overgrowth)return;
    const grindstoneMount=id===QC_GRINDSTONE?qcGrindstonePlacement(p,h):0;
    if(grindstoneMount<0||id===QC_GRINDSTONE&&old&&!overgrowth)return;
    if(qcEndRod(id))placing=qcEndRodBlock(p,h.c);
@@ -7010,9 +7038,10 @@ function qcPlaceBlock(id,h,target){
   const bedDir=((Math.round(P.yaw/(Math.PI/2))%4)+6)%4,[bdx,bdz]=QC15_BED_DIRS[bedDir];
   const bedHead=[p[0]+bdx,p[1],p[2]+bdz];
   if(qcBed&&(!inside(...bedHead)||get(...bedHead)||soft(get(bedHead[0],bedHead[1]-1,bedHead[2]))))return;
-  const pairedDoor=DOOR_CLOSED.has(id)||panel?.door;
+  const legacyDoor=DOOR_CLOSED.has(id),pairedDoor=legacyDoor||panel?.door;
   if(pairedDoor&&(!inside(...up)||get(...up)))return;
-  setBlock(...p,placing,false,placing===QC_VILLAGE_BELL?bellMount:placing===QC_GRINDSTONE?grindstoneMount:QC_LANTERNS.has(placing)?lanternMount:(qcAnyTorch(placing)||qcLadders.has(placing))?torchMount:qcRSAttachable(placing)?qcRSMount(p,h):qcAxisBlocks.has(placing)?qcSideAxis(p,h):0);if(pairedDoor)setBlock(...up,panel?.door?placing+4:id);if(id===QC_TALL_GRASS||id===QC_SUNFLOWER)setBlock(p[0],p[1]+1,p[2],id===QC_SUNFLOWER?QC_SUNFLOWER_TOP:QC_TALL_GRASS_TOP,true);if(qcBed){
+  const legacyDoorAxis=legacyDoor?qcPanelDirection(p,h)+1:0;
+  setBlock(...p,placing,false,placing===QC_VILLAGE_BELL?bellMount:qcTrophyHead(placing)?trophyMount:placing===QC_GRINDSTONE?grindstoneMount:QC_LANTERNS.has(placing)?lanternMount:(qcAnyTorch(placing)||qcLadders.has(placing))?torchMount:qcRSAttachable(placing)?qcRSMount(p,h):qcAxisBlocks.has(placing)?qcSideAxis(p,h):legacyDoorAxis);if(pairedDoor)setBlock(...up,panel?.door?placing+4:id,false,legacyDoorAxis);if(id===QC_TALL_GRASS||id===QC_SUNFLOWER)setBlock(p[0],p[1]+1,p[2],id===QC_SUNFLOWER?QC_SUNFLOWER_TOP:QC_TALL_GRASS_TOP,true);if(qcBed){
    setBlock(...bedHead,116);qc15BedDirs.set(idx(...p),bedDir);qc15BedDirs.set(idx(...bedHead),bedDir);
    if(QC_BEDS.has(id)){qcBedColors.set(idx(...p),id);qcBedColors.set(idx(...bedHead),id)}
   }
@@ -7124,7 +7153,10 @@ function qcActImpl(put,done,frameChecked=false){
  if(gameMode==='spectator')return put&&!qcChatOpen()&&qcRSSpectatorClick();
  if(put&&qcTryVillageInteract())return true;
  if(qcAdventure&&!put&&done)return false;
- if(typeof qc15Action==='function'&&qc15Action(put?'use':'hit',{done:!!done}))return false;
+ if(typeof qc15Action==='function'&&qc15Action(put?'use':'hit',{done:!!done})){
+  if(!put&&!done&&sneakDown()&&qcAimedNoteBlock())mining=false;
+  return false;
+ }
  if((qcChatOpen()&&!(typeof qc15Remote==='function'&&qc15Remote()))||gameMode==='spectator')return false;
  let id=qcHandItem(put&&qcOffUse);if(gameMode==='survival'&&!(P.inv[id]>0))id=0;
  if(put&&!frameChecked&&qcFrameInteract(true,id,done,1)){handSwing=.24;return true}
@@ -7137,6 +7169,11 @@ function qcActImpl(put,done,frameChecked=false){
  if(put&&typeof qcLoomInteract==='function'&&qcLoomInteract(ray()))return true;
  if(qcSpecialInteract(put,id))return true;
  if(qcFrameInteract(put,id,done,put?2:0))return true;
+ const noteHit=(put||sneakDown())?qcAimedNoteBlock():null;
+ if(noteHit){
+  if(put){qcPlayNoteBlock(noteHit.c,true);haptic();return true}
+  if(!aimMob(Math.min(3.5,noteHit.dist))){mining=false;if(!done){qcPlayNoteBlock(noteHit.c);haptic()}return true}
+ }
  if(put&&qcSulfurInteract(id))return true;
  if(put){const q=ray();if(q&&get(...q.c)===QC15_LECTERN){qc15UseLectern(q.c,id);return true}}
  if(put&&qc16StationInteract((()=>{const h=ray();return h?get(...h.c):0})(),id))return true;
@@ -8932,6 +8969,10 @@ function qcApplyPack(tiles,icons,name,status,locale,audioPack,faceRules=new Map(
  qcPackTiles=tiles;qcPackIcons=icons;qcPackName=name;qcPackStatus=status;
  cx.putImageData(qcPackDefaultAtlas,0,0);cx.imageSmoothingEnabled=false;
  for(const [i,img] of tiles){cx.clearRect(16*i,0,16,16);cx.drawImage(img,16*i,0,16,16)}
+ if(tiles.has(QC_LEGACY_ROOTED_DIRT_TILE)){
+  cx.clearRect(qcRootedDirtAtlasX,qcRootedDirtAtlasY,16,16);
+  cx.drawImage(tiles.get(QC_LEGACY_ROOTED_DIRT_TILE),qcRootedDirtAtlasX,qcRootedDirtAtlasY,16,16);
+ }
  qcPackCommitFaceTiles(faceRules);
  tex.needsUpdate=true;qcLiquidFrame=-1;
  for(const [id,art] of qcItemArt){qcPackPaintIcon(art,id);const t=qcDropTextures.get(id);if(t)t.needsUpdate=true}
@@ -9575,6 +9616,7 @@ addEventListener('mousemove',e=>{
   if(old)look(Math.max(-80,Math.min(80,x-old.x)),Math.max(-80,Math.min(80,y-old.y)),.0025);
  }else if(cfg.captureMouse&&qc14MouseState!=='asking'&&e.target===canvas&&(e.buttons&1))look(e.movementX,e.movementY,.0025);
 });
+function qcAimedNoteBlock(){const hit=ray();return hit&&get(...hit.c)===220?hit:null}
 function qcUsePress(source,capture){
  if(gameMode==='spectator'){if(!qcChatOpen())qcRSSpectatorClick();return false;}
  if(typeof qc15Guest==='function'&&qc15Guest()&&!qcFrameTarget()&&qcTryVillageInteract())return false;
@@ -9587,6 +9629,7 @@ function qcUsePress(source,capture){
   if(qcWithOffHand(off,()=>qcFrameInteract(true,off?secondary:primary,false,1))){qcHeldBlock=0;handSwing=.24;return false}
  }
  if(qcTryVillageInteract())return false;
+ if(qcAimedNoteBlock()){act(true,false,true);qcHeldBlock=0;return false}
  for(const off of [false,true]){
   const id=off?secondary:primary;if(off&&!id)continue;
   if((id===QC_TRIDENT&&qcTridentBegin(source,off))||(id===92&&qcBowBegin(source,off))){capture?.();return false}

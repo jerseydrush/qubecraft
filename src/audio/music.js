@@ -256,6 +256,7 @@ function qcRecordParticle(key,t){
  qcMusicParticle([key%N,qcIndexY(key),(key/N|0)%N],qcRecordNoteStep++);
 }
 function qcNoteTone(pitch,pos){
+ if(!qcWorldAudioLive()||(P.x-pos[0]-.5)**2+(P.y-pos[1])**2+(P.z-pos[2]-.5)**2>20**2)return;
  qcMusicParticle(pos,pitch);
  qcCaption('note');qcStartSound();
  const f=155.56*2**(pitch/12),v=.105*cfg.vol;
@@ -308,21 +309,22 @@ function qcTickRecord(live){
   if(qcAudio.step>=64){qcAudio.finished=true;break}
  }
 }
+function qcPlayNoteBlock(pos,tune=false){
+ if(get(...pos)!==220)return false;
+ const k=idx(...pos);let note=qcNotePitches.get(k)||0;
+ if(tune&&!(typeof qcOnNote==='function'&&qcOnNote(pos,note)===true)){
+  note=(note+1)%25;qcNotePitches.set(k,note);dirty=true;
+  const label={en:'Note',ru:'Нота',uk:'Нота',es:'Nota'}[cfg.lang]||'Note';
+  showItemToast(label+' '+(note+1)+'/25');
+ }
+ qcNoteTone(note,pos);
+ if(typeof qc16NetworkMusicBlock==='function')qc16NetworkMusicBlock('note',pos,note);
+ return true;
+}
 function qcUseMusicBlock(pos,block,item){
  if(block!==220&&block!==221)return false;
  const k=idx(...pos);
- if(block===220){
-  let note=qcNotePitches.get(k)||0;
-  const puzzle=typeof qcOnNote==='function'&&qcOnNote(pos,note)===true;
-  qcNoteTone(note,pos);
-  if(typeof qc16NetworkMusicBlock==='function')qc16NetworkMusicBlock('note',pos,note);
-  if(!puzzle){
-   qcNotePitches.set(k,(note+1)%25);dirty=true;
-   const label={en:'Note',ru:'Нота',uk:'Нота',es:'Nota'}[cfg.lang]||'Note';
-   showItemToast(label+' '+(note+1)+'/25');
-  }
-  return true;
- }
+ if(block===220)return qcPlayNoteBlock(pos,true);
  if(qcRecords.has(k)){qcEjectRecord(k,pos,true);return true}
  if(!Object.hasOwn(QC_SONGS,item))return true;
  if(!(P.inv[item]>0)&&gameMode!=='creative')return true;

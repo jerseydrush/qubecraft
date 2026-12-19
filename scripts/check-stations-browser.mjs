@@ -157,6 +157,21 @@ try {
    ensure(!get(...pos)&&drops.filter(d=>d.id===QC_GRINDSTONE).length===before+1,'support removal drops exactly once '+mount);
   }
   gameMode='creative';ownedOnly=false;openInv(false,false);
+  const ammoIds=[84,85,300,303,QC_TABLE_EGG],summonEgg=EGGS.keys().next().value;
+  ensure(qcStackLimit(summonEgg)===64&&qcStackLimit(93)===64,'spawn eggs and ordinary arrows unchanged');
+  for(const id of ammoIds){
+   ensure(qcStackLimit(id)===16,'ammo stack limit: '+id);
+   giveToHotbar(id,33);ensure(qcStackList(id).join(',')==='16,16,1','real inventory separates ammo above 16: '+id);
+  }
+  const beforeAmmo=worldPayload();qcLoadStacks(beforeAmmo);
+  for(const id of ammoIds)ensure(qcStackList(id).join(',')==='16,16,1','persisted ammo stack boundaries '+id);
+  qcLoadStacks({...beforeAmmo,invStacks:[[303,[33]]]});
+  ensure(P.inv[303]===33&&qcStackList(303).join(',')==='16,16,1','legacy 33-item Eye is split with no loss');
+  const storedAmmo=qcChestArray([[303,64],[303,64],[303,64],[303,64],[303,64]],5);
+  ensure(storedAmmo.filter(Boolean).length===20&&storedAmmo.every(row=>row?.[1]===16),'overflowing transport storage splits all old stacks without loss');
+  const account=qc15NewAccount();account.inv={303:64};account.invStacks=[[303,[64]]];
+  qc15WithPlayer(account,()=>ensure(qcStackList(303).join(',')==='16,16,16,16','host-authoritative guest inventory normalizes old limit'));
+  ensure(account.inv[303]===64&&account.invStacks.find(([id])=>id===303)?.[1].join(',')==='16,16,16,16','host persists the same 16-item boundaries');
   const ironSearch=[['en','iron chestplate','Iron Chestplate'],['ru','\u0436\u0435\u043b\u0435\u0437\u043d\u044b\u0439 \u043d\u0430\u0433\u0440\u0443\u0434\u043d\u0438\u043a','\u0416\u0435\u043b\u0435\u0437\u043d\u044b\u0439 \u043d\u0430\u0433\u0440\u0443\u0434\u043d\u0438\u043a'],['uk','\u0437\u0430\u043b\u0456\u0437\u043d\u0438\u0439 \u043d\u0430\u0433\u0440\u0443\u0434\u043d\u0438\u043a','\u0417\u0430\u043b\u0456\u0437\u043d\u0438\u0439 \u043d\u0430\u0433\u0440\u0443\u0434\u043d\u0438\u043a'],['es','peto de hierro','Peto de hierro']];
   for(const [locale,query,label] of ironSearch){cfg.lang=locale;const field=document.querySelector('#inv-search');field.value=query;field.dispatchEvent(new Event('input'));ensure(document.querySelector('#inv-grid [data-qc-inv-item="66"]')?.getAttribute('aria-label')?.startsWith(label),'creative iron search: '+locale);}
   cfg.lang='en';

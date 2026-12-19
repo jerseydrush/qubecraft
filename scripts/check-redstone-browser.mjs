@@ -322,6 +322,53 @@ try {
   return [manualOpen,manualClosed,...opened,...closed,get(...hatch)===QC_END_HATCH+10];
  }),[true,true,true,true,true,true,true,true,true]);
  console.log('PASS wood doors and trapdoors follow redstone edges but retain manual operation without power');
+ assert.deepEqual(await host(()=>{
+  const ids=[QC_RS_PISTON,QC_RS_STICKY,QC_RS_DROPPER,QC_RS_DISPENSER,QC_RS_REPEATER,QC_RS_COMPARATOR,QC_RS_OBSERVER];
+  const icons=ids.map(id=>qcMakeItemIcon(id).toDataURL());
+  const held=ids.map(id=>{const model=qcMakeHeld(id),kind=model.userData.kind;disposeMesh(model);return kind});
+  const y=37,z=71,base=[63,y,z],head=[64,y,z],trigger=[62,y,z];
+  setBlock(...base,QC_RS_STICKY+3);setBlock(...trigger,QC_REDSTONE_BLOCK);
+  const tick=()=>{for(let i=0;i<8;i++)qcRedstoneTick(.05)};tick();
+  const headId=get(...head),stickySkin=faceTile(headId,...head,[1,0,0]),socketSkin=faceTile(get(...base),...base,[1,0,0]);
+  setBlock(...trigger,0);tick();setBlock(...base,QC_RS_PISTON+3);setBlock(...trigger,QC_REDSTONE_BLOCK);tick();
+  const woodSkin=faceTile(get(...head),...head,[1,0,0]);
+  const rep=[72,y,z];setBlock(rep[0],y-1,z,3);setBlock(...rep,QC_RS_REPEATER);
+  const delays=[],postZ=[];
+  for(let i=0;i<5;i++){const id=get(...rep);delays.push(qcRSForm(id).delay);postZ.push(qcRSGateParts(id).at(-1)[2]);qcRSUse(rep,id);}
+  const comp=[77,y,z];setBlock(comp[0],y-1,z,3);setBlock(...comp,QC_RS_COMPARATOR+3);
+  setBlock(comp[0]-1,y,z,QC_REDSTONE_BLOCK);setBlock(comp[0],y,z-1,QC_REDSTONE_BLOCK);tick();
+  const normal=get(...comp),normalSignal=qcRSOutput(comp,[78,y,z]),normalFront=qcRSGateParts(normal)[2][6];
+  qcRSUse(comp,normal);tick();
+  const subtract=get(...comp),subtractSignal=qcRSOutput(comp,[78,y,z]),subtractFront=qcRSGateParts(subtract)[2][6];
+  return [new Set(icons).size===ids.length,held.every(kind=>kind==='voxel'),
+   headId===QC_RS_HEAD+3&&stickySkin===qcRSTile(14)&&woodSkin===qcRSTile(13)&&socketSkin===qcRSTile(23),
+   delays.join('')==='01230'&&new Set(postZ.slice(0,4)).size===4,
+   qcRSForm(normal).mode===0&&qcRSForm(subtract).mode===1&&normalSignal===15&&subtractSignal===0&&normalFront!==subtractFront,
+   qcRSFace(QC_RS_OBSERVER,[0,0,1])!==qcRSFace(QC_RS_OBSERVER,[0,0,-1])&&qcRSFace(QC_RS_OBSERVER+6,[0,0,-1])!==qcRSFace(QC_RS_OBSERVER,[0,0,-1])];
+ }),[true,true,true,true,true,true]);
+ console.log('PASS seven machine icons and held models; green extended head, four visible repeater delays, comparator modes and observer faces');
+ assert.deepEqual(await host(()=>{
+  const door=QC_RS_IRON_DOOR,hatch=QC_RS_IRON_HATCH,woodDoor=QC_END_DOOR,woodHatch=QC_END_HATCH;
+  const doorIcon=qcMakeItemIcon(door),hatchIcon=qcMakeItemIcon(hatch);
+  const extent=icon=>{
+   const rgba=icon.getContext('2d').getImageData(0,0,32,32).data;
+   let x0=32,y0=32,x1=0,y1=0;
+   for(let y=0;y<32;y++)for(let x=0;x<32;x++)if(rgba[(y*32+x)*4+3]){x0=Math.min(x,x0);y0=Math.min(y,y0);x1=Math.max(x,x1);y1=Math.max(y,y1);}
+   return [x1-x0,y1-y0];
+  };
+  const sizes=[extent(doorIcon),extent(hatchIcon)];
+  const models=[qcMakeHeld(door),qcMakeHeld(hatch)];
+  const heldKinds=models.map(o=>o.userData.kind).join(',');
+  for(const o of models)disposeMesh(o);
+  const canonicalPos=[79,35,75],directions=[[-1,0,0],[1,0,0],[0,0,-1],[0,0,1]].map(d=>qcPanelDirection(canonicalPos,{c:qcRSVec(canonicalPos,d)}));
+  const orient=base=>new Set(directions.map(d=>QC_PANEL_FORMS.get(base+d+(QC_PANEL_FORMS.get(base).door?0:8)).shape.join(','))).size===4;
+  const topBottom=[hatch,woodHatch].every(id=>QC_PANEL_FORMS.get(id+4).shape[1]===13&&QC_PANEL_FORMS.get(id).shape[1]===0);
+  setBlock(...canonicalPos,hatch);
+  return [sizes[0][1]>sizes[0][0]&&sizes[1][1]===sizes[1][0],heldKinds==='door,voxel',
+   faceTile(door,...canonicalPos,[0,0,1])===qcRSTile(18)&&faceTile(hatch,...canonicalPos,[0,1,0])===qcRSTile(19),
+   [door,hatch,woodDoor,woodHatch].every(orient)&&topBottom,!qcRSSpectatorUse({c:canonicalPos})&&get(...canonicalPos)===hatch];
+ }),[true,true,true,true,true]);
+ console.log('PASS distinct iron door/hatch icon silhouettes and held shapes, metal-only power and modern panel orientations');
   assert.deepEqual(log,[]);
 }finally{
  ws?.close();child.kill();await game.close();

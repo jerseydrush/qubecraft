@@ -118,6 +118,34 @@ try{
   assert(row.colors.every(count=>count>=5)&&row.iconOK&&row.held&&row.distinct&&row.ratio===48,JSON.stringify(row));
  }
  console.log('PASS smoker and blast furnace use distinct atlas, idle/heated front, and inventory/held art');
+
+const rooted=await tab.run(`(()=>{
+  const id=QC_ROOTED_DIRT,tile=T[id][0],sample=cx.getImageData(qcAtlasTileX(tile),qcAtlasPixelY(tile),16,16).data;
+  const color=(x,y)=>Array.from(sample.slice((y*16+x)*4,(y*16+x+1)*4)).join(',');
+  const roots=new Set(['204,161,113,255','158,112,76,255','226,181,129,255','155,109,71,255','185,136,88,255','207,170,121,255','173,129,91,255']);
+  const colors=new Set();let coverage=0,transparent=0;for(let y=0;y<16;y++)for(let x=0;x<16;x++){colors.add(color(x,y));coverage+=+roots.has(color(x,y));transparent+=+(sample[(y*16+x)*4+3]===0);}
+  const icon=qcMakeItemIcon(id),pixels=icon.getContext('2d').getImageData(0,0,icon.width,icon.height).data;
+  const group=qcHeldVoxel(id,false),held=new Set();
+  group.traverse(node=>{const a=node.geometry?.attributes.uv;if(a){for(let i=0;i<a.count;i++)held.add(Math.floor(a.getX(i)*TILES)+1024);node.geometry.dispose();}});
+  return {id,tile,coverage,transparent,colors:[...colors],icon: pixels.some((v,i)=>i%4===3&&v===255),held:held.has(tile),faces:T[id]};
+})()`);
+assert.equal(rooted.id,7983);assert.equal(rooted.tile,1516);
+assert(rooted.coverage>=40&&rooted.coverage<128,JSON.stringify(rooted));
+assert.equal(rooted.transparent,0);assert(rooted.icon&&rooted.held);
+assert.deepEqual(rooted.faces,[1516,1516,1516]);
+const rootedPack=await tab.run(`(()=>{
+ const tile=T[QC_ROOTED_DIRT][0],x=qcAtlasTileX(tile),y=qcAtlasPixelY(tile);
+ const pixel=()=>Array.from(cx.getImageData(x,y,1,1).data);
+ const before=pixel(),fixture=document.createElement("canvas");fixture.width=fixture.height=16;
+ const c=fixture.getContext("2d");c.fillStyle="#1234a7";c.fillRect(0,0,16,16);
+ qcApplyPack(new Map([[501,fixture]]),new Map(),"test","volatile");
+ const override=pixel();qcApplyPack(new Map(),new Map(),"","original");
+ return {before,override,restored:pixel()};
+})()`);
+assert.deepEqual(rootedPack.override,[18,52,167,255]);
+assert.deepEqual(rootedPack.restored,rootedPack.before);
+console.log('PASS Rooted Dirt is separate from the brown concrete atlas tile, with fully opaque high-contrast roots on world faces and normal inventory/held rendering');
+
  const beds=await tab.run(`(async()=>{
   const started=await qcEnterWorld([true,null,2558,'creative',{type:'flat',biome:'Plains',structures:false},DEFAULT_RULES],'overworld');
   if(!started)throw Error('Could not enter bed preview world');

@@ -194,13 +194,13 @@ function qcTransportRestore(s){
  }
  if(Array.isArray(state?.h))for(const row of state.h.slice(0,512)){
   if(!Array.isArray(row)||!Array.isArray(row[1]))continue;const h=qcTransportHoppers.get(row[0]);
-  if(h)h.slots=Array.from({length:5},(_,i)=>qcChestSlot(row[1][i]));
+  if(h)h.slots=qcChestArray(row[1],5);
  }
  if(Array.isArray(state?.c))for(const row of state.c.slice(0,64)){
   if(!Array.isArray(row))continue;
   const [key,id,p,slots,fuse]=row;if(!Number.isSafeInteger(key)||key<=0||key>1e8||!Array.isArray(p)||p.length!==3||!p.every(Number.isSafeInteger)||!inside(...p))continue;
   const c=qcTransportNewCart(id,p,key);if(!c)continue;
-  if(Array.isArray(slots))c.slots=Array.from({length:5},(_,i)=>qcChestSlot(slots[i]));
+  if(Array.isArray(slots))c.slots=qcChestArray(slots,5);
   if(id===QC_TNT_CART&&Number.isFinite(fuse))c.fuse=clamp(fuse,0,4,4);
  }
 }

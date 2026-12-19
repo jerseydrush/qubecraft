@@ -540,13 +540,15 @@ function qc15RemoteAction(r,{id,action,data}){
    }
   }else if(action==='drop')dropHeldItem(data.all===true);
   else if(action==='hit'){
-   if(gameMode==='creative')act(false,data.done===true);
+   if(target===220&&data.sneak===true){a.mine=null;if(data.done!==true)withGuestSneak(true,()=>act(false,false));}
+   else if(gameMode==='creative')act(false,data.done===true);
    else if(data.done===true){
     const mine=a.mine,held=hotbar[activeSlot];
     if(h&&mine?.key===h.c.join('/')&&mine.id===target&&mine.held===held&&now-mine.at>=digTime(target,held)*1000-130){a.mine=null;act(false,true)}
    }else{a.mine=h?{key:h.c.join('/'),id:target,held:hotbar[activeSlot],at:now}:null;act(false,false)}
   }else if(action==='use'){
    if(target===48||target===116){qc15UseBed(h.c,target);return}
+   if(target===220&&!qcFrameTarget()){act(true,false);return}
    // Menus that move shared stacks must never run against the host's UI state.
    if([QC_CHEST,479,QC_ENDER_CHEST,QC_BREWER,QC_STONECUTTER].includes(target)||qcRSContainer(target)||target===QC_ENCHANT_TABLE)return;
    if(Object.hasOwn(data,'lecternPage')){
