@@ -192,7 +192,7 @@ function qcGameFrame(t){
  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('item-toast').classList.remove('show')}
   qc15NetTick(dt);
   if(playing&&qc15Guest()){if(qc15Room.ready){physics(dt);updateMining(dt);qcStepPlayerArrows(dt)}}
-  if(!qc15Guest()&&(playing||qc15Room?.host)&&!qc15Room?.awaitingDisk&&!qc15Room?.restoringDisk){if(playing){if(qcStepDimension(dt))return;physics(dt)}else qcStepEmptyBoats(dt);if(playing||qc15Room?.host)updateMobs(dt);updateDrops(dt);qcTransportStep(dt);qcStepFishing(dt);stepWater(dt);qcStepLavaDrips(dt);qcStepFrostWalk(dt);stepIceHeat(dt);qcStepLampParticles(dt);stepLava(dt);stepFall(dt);updateFalling(dt);qcCampfireTick(dt);decayLeaves(dt*gamerules.randomTickSpeed);qcStepGroundFire(dt);qcStepChorusSupport();qcStepNaturalGrowth(dt);qcCoralTick(dt);updateFuses(dt);updateShots(dt);qcTridentTick(dt);qcTickStuckBolts(dt);qcStepPlayerArrows(dt);updateMining(dt);qcRepeatPlacement(dt);updateSurvival(dt);updateEnvironment(dt)}
+  if(!qc15Guest()&&(playing||qc15Room?.host)&&!qc15Room?.awaitingDisk&&!qc15Room?.restoringDisk){if(playing){if(qcStepDimension(dt))return;physics(dt)}else qcStepEmptyBoats(dt);if(playing||qc15Room?.host)updateMobs(dt);qcTransportStep(dt);updateDrops(dt);qcStepFishing(dt);stepWater(dt);qcStepLavaDrips(dt);qcStepFrostWalk(dt);stepIceHeat(dt);qcStepLampParticles(dt);stepLava(dt);stepFall(dt);updateFalling(dt);qcCampfireTick(dt);decayLeaves(dt*gamerules.randomTickSpeed);qcStepGroundFire(dt);qcStepChorusSupport();qcStepNaturalGrowth(dt);qcCoralTick(dt);updateFuses(dt);updateShots(dt);qcTridentTick(dt);qcTickStuckBolts(dt);qcStepPlayerArrows(dt);updateMining(dt);qcRepeatPlacement(dt);updateSurvival(dt);updateEnvironment(dt)}
  if(gameMode==='creative')qcFrozenHud();
  qcEffectUiRender(t,!inMenu&&worldLoaded);
  if(inMenu)updateEnvironment(reducedMotion.matches?0:dt,true);
@@ -202,7 +202,7 @@ function qcGameFrame(t){
  for(const b of qcBoats)qcShadeBoat(b);
  for(const f of falling)qcShadeFalling(f,dt);
  for(const d of drops)if(QC_BOAT_TYPES.has(d.id))d.m.material.color.setScalar(qcEntityLight(d.x,d.y,d.z));
- if(!inMenu){if(!qc15Guest())stepFurnaces(dt);qc14StepOreGlow(dt);renderer.domElement.style.filter=P.qcNightVision>0&&P.hp>0?'brightness(1.55) contrast(.86)':'';if(!qc15Guest()){qcStepBrewing(dt);qcStepCopper(dt);if(playing||qcBookDialog||qc15Room?.host)qcRedstoneTick(dt)}}
+ if(!inMenu){if(!qc15Guest())stepFurnaces(dt);qc14StepOreGlow(dt);renderer.domElement.style.filter=P.qcNightVision>0&&P.hp>0?'brightness(1.55) contrast(.86)':'';if(!qc15Guest()){qcStepBrewing(dt);qcStepCopper(dt);if(playing||qcBookDialog||qc15Room?.host||qcChestOpen?.id===QC_TRAPPED_CHEST||qcRSTrappedSignals.size)qcRedstoneTick(dt)}}
  if(!qc15Guest())qcCommandFlush();
  flushChunks();if(!inMenu){qcCampfireSmoke(dt);updateParticles(dt);qcStepEffectBubbles(dt)}
  hurtFlash=Math.max(0,hurtFlash-dt);$('hurt-overlay').style.background='rgba(255,0,0,'+hurtFlash+')';const targetEye=qcRidingBoat||qcTransportRiding!==null ? .94 : playerHeight()-.2;eyeOffset=mix(eyeOffset,targetEye,1-Math.exp(-dt*18));if(eyeOffset>targetEye)eyeOffset=targetEye;qcRenderPlayerView(inMenu,t,dt);

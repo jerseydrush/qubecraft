@@ -95,8 +95,17 @@ try {
   const notDuplicated=P.inv[disc]===before&&drops.length===floorDrops;
   qcUseMusicBlock(box,221,disc);
   const consumed=(P.inv[disc]||0)===before-1&&qcRecords.get(key)?.returnable===true;
-  qcEjectRecord(key,box);
-  const returned=drops.length===floorDrops+1&&drops.at(-1).id===disc;
+  P.x=65.5;P.y=27.5-eyeOffset;P.z=67.5;P.pitch=0;P.yaw=0;
+  if(!ray()?.c.every((c,i)=>c===box[i]))throw Error('jukebox not aimed');
+  setBlock(65,28,64,5);
+  for(let i=1;i<300&&qcInventoryRoom(disc)>0;i++){
+   if(validItem(i)&&i!==disc)giveToHotbar(i,1,undefined,false);
+  }
+  const full=qcInventoryRoom(disc)===0;
+  const used=act(true,false),drop=drops.at(-1);
+  const returned=used&&full&&drops.length===floorDrops+1&&drop.id===disc&&drop.z===65.5&&drop.y>=27.3&&drop.delay>=.7;
+  act(true,false);
+  const once=drops.length===floorDrops+1&&!qcRecords.has(key);
   qcClearWorldParticles();
   const keyed=idx(...note),tones=[],play=qcNoteTone;
   qcNoteTone=(pitch,pos)=>{if(pos.every((v,i)=>v===note[i]))tones.push(pitch);play(pitch,pos)};
@@ -124,9 +133,9 @@ try {
   cfg.lang='en';gameMode='creative';openInv(false,false);
   $('inv-search').value='Iron Nugget';openInv(false);
   const material=$('inv-grid').querySelector('h4.inv-heading')?.textContent==='Materials';
-  return {art,material,noteFx,creative,recordFx,paused,notDuplicated,consumed,returned,tuned,preview,unpowered,heldPower,retrigger,cleared:particles.length===0};
+  return {art,material,noteFx,creative,recordFx,paused,notDuplicated,consumed,returned,once,tuned,preview,unpowered,heldPower,retrigger,cleared:particles.length===0};
  });
- assert.deepEqual(result,{art:true,material:true,noteFx:true,creative:true,recordFx:true,paused:true,notDuplicated:true,consumed:true,returned:true,tuned:true,preview:true,unpowered:true,heldPower:true,retrigger:true,cleared:true});
+ assert.deepEqual(result,{art:true,material:true,noteFx:true,creative:true,recordFx:true,paused:true,notDuplicated:true,consumed:true,returned:true,once:true,tuned:true,preview:true,unpowered:true,heldPower:true,retrigger:true,cleared:true});
  assert.deepEqual(log,[]);
  console.log('PASS music icons, colorful rising notes, jukebox and pause effects, creative save/no duplication, survival consume and eject, note preview and tuning, redstone rising edges');
 } finally {

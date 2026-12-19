@@ -142,7 +142,7 @@ try{
   giveToHotbar(31,3);const before=P.inv[31];
   const depositing=qcDepositChest(31,true,0)&&cart.slots[0]?.[1]===3;
   qcCloseChest();
-  cartAim(QC_CHEST_CART);const a=qc15NewAccount();a.p=[P.x,P.y,P.z,P.yaw,P.pitch];
+  cartAim(QC_CHEST_CART);const a=qc15NewAccount(),[cx,cy,cz]=cart.pos,ay=Math.floor(cy);a.p=[cx,ay,cz+2.7,0,Math.atan2(cy+.28-ay-(STAND_HEIGHT-.2),2.7)];
   qc15WithPlayer(a,()=>qc15ChestAction(a,'fixture','chest-open',{cartKey:-1,pos:[0,0,0]}));
   const actualTarget=a.chest?.cartKey===key;
   qc15WithPlayer(a,()=>qc15ChestAction(a,'fixture','chest-take',{id:31,index:0,full:false}));
@@ -218,6 +218,55 @@ try{
  const nearExpected={overlaps:true,naturalBlocked:true,torchStopped:true,near:true};
  assert.deepEqual(nearSpawner,[nearExpected,nearExpected]);
  console.log('PASS both spawners spawn within one block, natural spawn still blocked, overlap and torch suppression preserved');
+ const onTheMove=await run('('+function(){
+  const x=70,y=32,z=31,ammo=89;
+  for(let ix=x-1;ix<=x+9;ix++){setBlock(ix,y-1,z,3,true);setBlock(ix,y,z,QC_RAIL,true);setBlock(ix,y+1,z,0,true);setBlock(ix,y+2,z,0,true);}
+  setBlock(x-1,y,z,0,true);
+  setBlock(x+1,y-1,z,QC_CHEST,true);setBlock(x+2,y-1,z,QC_CHEST,true);setBlock(x+3,y-1,z,QC_ENDER_CHEST,true);
+  setBlock(x+3,y-1,z+1,QC_CHEST,true);setBlock(x+6,y-1,z,QC_HOPPER,true);
+  const slots=(xx,zz=z)=>qcChestAt(idx(xx,y-1,zz));
+  slots(x+2).fill(null);for(let i=0;i<27;i++)slots(x+2)[i]=[32,64];
+  const cart=qcTransportNewCart(QC_HOPPER_CART,[x,y,z]);cart.speed=8;
+  const total=rows=>rows.reduce((n,row)=>n+(row?.[0]===ammo?row[1]:0),0);
+  spawnDrop(x+1.06,y+1.1,z+.5,ammo,0,-12,0,0,3);
+  const fallingDrop=drops.at(-1),before=cart.pos[0];qcTransportStep(.05);updateDrops(.05);
+  const caught=cart.pos[0]>before&&total(cart.slots)===3&&!drops.includes(fallingDrop);
+  let exact=false,kept=false,released=false;
+  for(let i=0;i<40;i++){
+   qcTransportStep(.05);updateDrops(.05);const column=Math.floor(cart.pos[0]);
+   if(column===x+1&&total(slots(x+1))===1&&cart.speed>0)exact=true;
+   if(column===x+4&&total(cart.slots)===2&&!total(slots(x+3,z+1)))kept=true;
+   if(column===x+6&&total(qcTransportHopperSlots(idx(x+6,y-1,z)))===1&&cart.speed>0)released=true;
+  }
+  const accounted=total(cart.slots)+total(slots(x+1))+total(slots(x+3,z+1))+total(qcTransportHopperSlots(idx(x+6,y-1,z)));
+  return {caught,exact,kept,released,accounted};
+ }.toString()+')()');
+ assert.deepEqual(onTheMove,{caught:true,exact:true,kept:true,released:true,accounted:3});
+ console.log('PASS moving hopper cart catches falling items and unloads exact chest/hopper, keeps blocked inventory without duplicates');
+ const railFeet=await run('('+function(){
+  const x=62,y=40,z=65,rails=[QC_RAIL,QC_POWERED_RAIL,QC_DETECTOR_RAIL];
+  for(let q=x-2;q<=x+8;q++){setBlock(q,y-1,z,3,true);for(let j=0;j<=2;j++)setBlock(q,y+j,z,0,true);}
+  const hits=[];
+  for(let i=0;i<rails.length;i++){
+   const tx=x+i,id=rails[i];setBlock(tx,y,z,id,true);
+   Object.assign(P,{x:tx+.5,y:y+1,z:z+.5,yaw:0,pitch:-Math.PI*.5});
+   hits.push(ray()?.c.join(',')===[tx,y,z].join(',')&&!collides(tx+.5,y,z+.5)&&!qcSolid(id)&&
+    boxes(tx,y,z,id).some(box=>box[4]===1&&box[1]===0));
+  }
+  const start=x-.45,end=x+3.25;
+  Object.assign(P,{x:start,y,z:z+.5,yaw:0,pitch:0,fly:false,ground:true,vx:0,vy:0,vz:0});
+  gameMode='survival';bodyHeight=STAND_HEIGHT;
+  joy.x=1;let maxY=P.y;
+  try{for(let i=0;i<80&&P.x<end;i++){physics(.025);maxY=Math.max(maxY,P.y);}}finally{joy.x=0;}
+  const walking=P.x>=end&&maxY-y<.015&&Math.abs(P.y-y)<.015;
+  const egg=EGG_ID.get('pig');spawnEggMob(egg,start,y,z+.5);const pig=mobs.at(-1);
+  Object.assign(pig,{walk:true,yaw:Math.PI/2,timer:100,vx:0,vz:0,vy:0});
+  let pigY=pig.y;for(let i=0;i<150&&pig.x<end;i++){updateMobs(.025);pigY=Math.max(pigY,pig.y);}
+  const mobWalking=pig.kind==='pig'&&pig.x>=end&&Math.abs(pig.y-y)<.015&&pigY-y<.015;
+  return {hits,walking,mobWalking};
+ }.toString()+')()');
+ assert.deepEqual(railFeet,{hits:[true,true,true],walking:true,mobWalking:true});
+ console.log('PASS player and pig walk over ordinary, powered and detector rails without bouncing; all three remain targetable');
  console.log('PASS five cart inventory icons and held meshes, real right-click mount/dismount, seated pose and onward/brake controls');
  assert.deepEqual(log,[]);
  console.log('PASS hopper regular chest, not Ender Chest, hopper transfer, rail slopes, detector signal, minecart persistence and replication, protected blast blocks');

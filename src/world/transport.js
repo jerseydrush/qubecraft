@@ -1,8 +1,7 @@
 'use strict';
 /* Qubecraft 1.6 transport: all inventories and impulses are host-owned. */
-const QC_RAIL=13000,QC_POWERED_RAIL=13001,QC_DETECTOR_RAIL=13002,QC_HOPPER=13010;
+const QC_HOPPER=13010;
 const QC_MINECART=13020,QC_HOPPER_CART=13021,QC_TNT_CART=13022;
-const QC_RAIL_TYPES=new Set([QC_RAIL,QC_POWERED_RAIL,QC_DETECTOR_RAIL]);
 const QC_SPAWNER_CART=13281,QC_CHEST_CART=13282;
 const QC_CART_TYPES=new Set([QC_MINECART,QC_HOPPER_CART,QC_TNT_CART,QC_SPAWNER_CART,QC_CHEST_CART]);
 const QC_HOPPER_DIRS=[[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]];
@@ -318,7 +317,43 @@ function qcTransportAbsorbDrop(slots,d,i){
  if(!d.count){disposeMesh(d.m,true);drops.splice(i,1);}
  dirty=true;return true;
 }
-function qcTransportTakeDrop(d,i){
+const qcTransportCollectorKey=(x,z)=>x+z*256;
+function qcTransportIndexCollector(cart,previous){
+ cart.intakeFrom=previous;
+ const [x,,z]=cart.pos,[oldX,,oldZ]=previous,radius=.49;
+ const x0=Math.floor((Math.min(x,oldX)-radius)/2),x1=Math.floor((Math.max(x,oldX)+radius)/2);
+ const z0=Math.floor((Math.min(z,oldZ)-radius)/2),z1=Math.floor((Math.max(z,oldZ)+radius)/2);
+ for(let iz=z0;iz<=z1;iz++)for(let ix=x0;ix<=x1;ix++){
+  const key=qcTransportCollectorKey(ix,iz),list=qcTransportCollectors.get(key);
+  if(list)list.push(cart);else qcTransportCollectors.set(key,[cart]);
+ }
+}
+function qcTransportIntakeHit(cart,drop,fromX,fromY,fromZ){
+ const old=cart.intakeFrom??cart.pos;
+ // Sweep the drop relative to the moving opening, not either endpoint alone.
+ let enter=0,exit=1;
+ for(let axis=0;axis<3;axis++){
+  const from=(axis===0?fromX:axis===1?fromY:fromZ)-old[axis];
+  const to=(axis===0?drop.x:axis===1?drop.y:drop.z)-cart.pos[axis],delta=to-from;
+  const lo=axis===1?.12:-.49,hi=axis===1?1.18:.49;
+  if(Math.abs(delta)<1e-8){if(from<lo||from>hi)return false;continue;}
+  const t0=(lo-from)/delta,t1=(hi-from)/delta;
+  enter=Math.max(enter,Math.min(t0,t1));exit=Math.min(exit,Math.max(t0,t1));
+  if(enter>exit)return false;
+ }
+ return true;
+}
+function qcTransportUnloadMovingCart(cart,dt){
+ cart.unloadLeft=Math.max(0,(cart.unloadLeft??0)-dt);
+ if(cart.unloadLeft>0||!cart.slots.some(Boolean))return;
+ const x=Math.floor(cart.pos[0]),z=Math.floor(cart.pos[2]);
+ // Slopes straddle two rail heights. Use only the rail in the cart's actual column.
+ const rail=cart.to?.[0]===x&&cart.to?.[2]===z?cart.to:cart.p;
+ if(rail[0]!==x||rail[2]!==z)return;
+ const below=[x,rail[1]-1,z];
+ if(qcTransportDrain(cart.slots,below))cart.unloadLeft=.28;
+}
+function qcTransportTakeDrop(d,i,fromX=d.x,fromY=d.y,fromZ=d.z){
  if(gameMode==='spectator'&&typeof qc15Guest==='function'&&qc15Guest())return false;
  const x=Math.floor(d.x),z=Math.floor(d.z);
  for(const y of [Math.floor(d.y),Math.floor(d.y-.25),Math.floor(d.y)-1]){
@@ -327,9 +362,11 @@ function qcTransportTakeDrop(d,i){
   if(qcTransportAbsorbDrop(h.slots,d,i)){qcTransportInventoryChanged(h.p);return true;}
  }
  if(qcTransportCollectors.size){
-  const key=(xx,zz)=>Math.floor(xx/2)+Math.floor(zz/2)*256;
-  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const c of qcTransportCollectors.get(key(x+a*2,z+b*2))||[]){
-   if(qcTransportCarts.has(c.key)&&Math.hypot(d.x-c.pos[0],(d.y-c.pos[1])*.74,d.z-c.pos[2])<.57&&qcTransportAbsorbDrop(c.slots,d,i))return true;
+  const x0=Math.floor(Math.min(d.x,fromX)/2),x1=Math.floor(Math.max(d.x,fromX)/2);
+  const z0=Math.floor(Math.min(d.z,fromZ)/2),z1=Math.floor(Math.max(d.z,fromZ)/2);
+  for(let iz=z0;iz<=z1;iz++)for(let ix=x0;ix<=x1;ix++){
+   const carts=qcTransportCollectors.get(qcTransportCollectorKey(ix,iz));if(!carts)continue;
+   for(const c of carts)if(qcTransportCarts.has(c.key)&&qcTransportIntakeHit(c,d,fromX,fromY,fromZ)&&qcTransportAbsorbDrop(c.slots,d,i))return true;
   }
  }
  return false;
@@ -382,7 +419,7 @@ function qcTransportStep(dt){
     }
    }
   }
-  const to=c.to||c.p,w=Math.min(c.progress,1);
+  const to=c.to||c.p,w=Math.min(c.progress,1),previous=c.pos;
   c.pos=[c.p[0]+(to[0]-c.p[0])*w+.5,c.p[1]+(to[1]-c.p[1])*w+.05,c.p[2]+(to[2]-c.p[2])*w+.5];
   c.mesh.position.fromArray(c.pos);c.mesh.rotation.y=c.yaw;qcTransportCartLight(c,now);
   if(c.rider&&c.rider!=='local'){
@@ -391,8 +428,8 @@ function qcTransportStep(dt){
    else if(c.tick>.12){a.p=[c.pos[0],c.pos[1]+.27,c.pos[2],a.p[3],a.p[4]];qc15Send({type:'move',to:c.rider,data:a.p});c.tick=0;}
   }
   if(c.id===QC_HOPPER_CART){
-   const key=Math.floor(c.pos[0]/2)+Math.floor(c.pos[2]/2)*256;
-   const list=qcTransportCollectors.get(key);if(list)list.push(c);else qcTransportCollectors.set(key,[c]);
+   qcTransportIndexCollector(c,previous);
+   qcTransportUnloadMovingCart(c,dt);
   }
   if(c.id===QC_SPAWNER_CART)qcTransportSpawnTick(c,dt);
   if(get(...c.p)===QC_DETECTOR_RAIL)detectors.set(idx(...c.p),c.p);
@@ -403,7 +440,6 @@ function qcTransportStep(dt){
   const id=get(...h.p);if(!qcHopperId(id)||qcTransportPower(h.p))continue;
   qcTransportDrain(h.slots,qcTransportAdd(h.p,QC_HOPPER_DIRS[id-QC_HOPPER]),h.p);
  }
- for(const c of qcTransportCarts.values())if(c.id===QC_HOPPER_CART)qcTransportDrain(c.slots,[c.p[0],c.p[1]-1,c.p[2]]);
  for(const c of qcTransportCarts.values())if(c.id===QC_CHEST_CART&&c.progress<.25){
   const below=[c.p[0],c.p[1]-1,c.p[2]];
   if(qcHopperId(get(...below))&&!qcTransportPower(below))qcTransportDrain(c.slots,below,c.p);

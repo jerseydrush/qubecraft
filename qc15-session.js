@@ -325,7 +325,7 @@ function qc15CraftRecipe(i,fuel){
  const anyPlanks=new Set([...qc16Stations,QC_BARREL,QC_SHIELD,QC_BOOKSHELF,29,57,...QC_WOOD_ARMOR,220,221,QC_CHARCOAL,...Object.values(QC_TOOL_IDS).map(ids=>ids[0])]);
  const have={...P.inv},spent=[];
  for(const [id,n] of r.req){
-  const options=qcCampfireRecipeOptions(r,id)??(((r.out===QC_COMPOSTER||r.out===QC15_LECTERN||r.out===QC_BARREL)&&id===175)?QC_COMPOST_SLABS:r.out===QC15_SMOKER&&id===8?qc15Logs:r.out===QC_STRING&&id===38?QC_BED_WOOL:id===4&&anyPlanks.has(r.out)?qcPlanks:[id]);
+  const options=qcNameTagNuggets(r,id)??qcCampfireRecipeOptions(r,id)??(((r.out===QC_COMPOSTER||r.out===QC15_LECTERN||r.out===QC_BARREL)&&id===175)?QC_COMPOST_SLABS:r.out===QC15_SMOKER&&id===8?qc15Logs:r.out===QC_STRING&&id===38?QC_BED_WOOL:id===4&&anyPlanks.has(r.out)?qcPlanks:[id]);
   let count=n;for(const j of options){const amount=Math.min(count,have[j]||0);if(amount){spent.push([j,amount]);have[j]-=amount;count-=amount}}
   if(count)return;
  }
@@ -787,7 +787,7 @@ async function qc15Receive(r,m){
      if((P.x-x-.5)**2+(P.y-y)**2+(P.z-z-.5)**2<=20**2&&qcWorldAudioLive())qcNoteTone(value,pos);
     }else if(kind==='record'&&get(...pos)===221&&Number.isInteger(value)&&Object.hasOwn(QC_SONGS,value)){
      qcRecords.set(idx(...pos),{id:value,returnable:false});qcAudio.currentRecord=null;qcRecordNoteKey=null;
-    }else if(kind==='stop')qcRecords.delete(idx(...pos));
+    }else if(kind==='stop'){const key=idx(...pos);qcRecords.delete(key);qcRecordStopped(key);}
     return;
    }
    if(Array.isArray(d?.villageBell)){qcVillageBellVisual(d.villageBell);return;}
@@ -836,7 +836,7 @@ function qc15NetTick(dt){
  if(r.lastData!==data){
   r.lastData=data;r.dim=qcDimension();r.patch.clear();
   qc15ClearRemote();
-  for(const a of r.accounts.values()){a.p=[...findDrySpawn(),0,-.2];a.bed=null}
+  for(const a of r.accounts.values()){a.p=[...findDrySpawn(),0,-.2];a.bed=null;a.chest=null;a.chestVersion=null}
   for(const row of qc15Roster)if(row.id!==r.id)r.snapshotIds.add(row.id);
  }
  if(r.snapshotIds.size){
@@ -1051,7 +1051,7 @@ function qc15CheckChest(a,xyz=a.chest){
  if(!Array.isArray(xyz)||xyz.length!==3||!xyz.every(Number.isInteger)||!inside(...xyz)||Math.hypot(...xyz.map((k,i)=>k+.5-a.p[i]))>6.5)return null;
  const id=get(...xyz);if(!qcChestAccess(id))return null;
  const k=idx(...xyz),keys=id===QC_ENDER_CHEST||qcChestSingle(id)?[k]:qcChestPair(k);
- return !qcChestSingle(id)&&keys.some(k=>!qcChestLidFree(k))?null:{id,keys};
+ return qcChestNeedsLid(id)&&keys.some(k=>!qcChestLidFree(k))?null:{id,keys};
 }
 function qc15ChestState(a,id){
  if(!a.chest)return;

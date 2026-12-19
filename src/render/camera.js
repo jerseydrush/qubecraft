@@ -532,9 +532,9 @@ function qcHeldParts(id){
  if(id===48||QC_BEDS.has(id)){
   return [...qcBedVisualParts(id,false),...qcBedVisualParts(id,true).map(([x,y,z,X,Y,Z,art])=>[x,y,z+16,X,Y,Z+16,art])];
  }
- if(id===450||id===451||id===479||id===489){
+ if(qcJoinedChestId(id)||id===489){
   const provided=typeof qcChestHeldParts==='function'?qcChestHeldParts(id):null;
-  if(provided?.length)return provided.map(b=>[...b,T[id]]);
+  if(provided?.length)return provided.map(([x,y,z,X,Y,Z,tile])=>[x,y,z,X,Y,Z,tile===undefined?T[id]:[tile,tile,tile]]);
   if(id===489)return boxes(-8,-8,-8,id).map(b=>[...b,T[id]]);
   const [top,side,bottom]=T[id];
   return [[1,0,1,15,10,15,[top,side,bottom]], [1,10,1,15,14,15,[top,side,bottom]], [7,7,15,9,12,16,[250,250,250]]];

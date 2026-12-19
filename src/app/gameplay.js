@@ -190,6 +190,28 @@ function updateSurvival(dt){
 /* Individual chest slots; linked chest halves each retain their own 27 slots. */
 const QC_CHEST=450,QC_ENDER_CHEST=451,QC_CHEST_SIZE=27,QC_CHEST_STACK=64;
 const QC_BARREL=13280,QC_BARREL_LID=1517,QC_BARREL_SIDE=1518,QC_BARREL_BASE=1519;
+const QC_TRAPPED_CHEST=13283,QC_TRAPPED_CHEST_CAP=1506,QC_TRAPPED_CHEST_SIDE=1507,QC_TRAPPED_CHEST_LATCH=1508;
+T[QC_TRAPPED_CHEST]=[QC_TRAPPED_CHEST_CAP,QC_TRAPPED_CHEST_SIDE,QC_TRAPPED_CHEST_CAP];
+SHAPED.add(QC_TRAPPED_CHEST);QC_AXE_BLOCKS.add(QC_TRAPPED_CHEST);
+qcNameItem(QC_TRAPPED_CHEST,['Trapped Chest','Сундук-ловушка','Скриня-пастка','Cofre trampa']);
+for(const [tile,kind] of [[QC_TRAPPED_CHEST_CAP,'cap'],[QC_TRAPPED_CHEST_SIDE,'side'],[QC_TRAPPED_CHEST_LATCH,'latch']]){
+ if(!qcAtlasClaim(tile,'trapped-chest-'+kind))continue;
+ const X=qcAtlasTileX(tile),Y=qcAtlasPixelY(tile),fill=(x,y,w,h,c)=>{cx.fillStyle=c;cx.fillRect(X+x,Y+y,w,h)};
+ COL[tile]='#9e6a55';fill(0,0,16,16,'#653c35');
+ fill(1,1,14,14,kind==='cap'?'#b27b59':'#a87453');
+ for(let y=3;y<15;y+=4){
+  fill(1,y,14,1,'#77513c');fill(2,y+1,12,1,'#c08d69');
+  fill(3+(y%5),y+2,5,1,'#a16e53');
+ }
+ fill(0,1,2,14,'#473844');fill(14,1,2,14,'#4b3e45');
+ fill(1,2,1,12,'#8a6670');fill(14,2,1,12,'#8a6670');
+ if(kind==='side'){fill(2,6,12,3,'#693a3f');fill(2,7,12,1,'#a54143');}
+ if(kind==='latch'){
+  fill(0,0,16,16,'#382d38');fill(1,1,14,14,'#69333a');fill(2,2,12,11,'#b95151');
+  fill(4,3,8,2,'#ee9384');fill(6,6,4,7,'#502c34');fill(7,7,2,4,'#2f2731');
+ }
+}
+tex.needsUpdate=true;
 const qcBarrelNames=['Barrel','Бочка','Бочка','Barril'];
 T[QC_BARREL]=[QC_BARREL_LID,QC_BARREL_SIDE,QC_BARREL_BASE];
 QC_AXE_BLOCKS.add(QC_BARREL);qcNameItem(QC_BARREL,qcBarrelNames);
@@ -231,7 +253,7 @@ let qcEnderSlots=[],qcChestOpen=null;
 const qcChestLang=(en,ru,uk,es)=>({en,ru,uk,es})[cfg.lang]||en;
 const qcBlankChest=()=>Array.from({length:QC_CHEST_SIZE},()=>null);
 const qcChestPos=k=>[k%N,qcIndexY(k),Math.floor(k/N)%N];
-const qcOrdinaryChest=pos=>{const id=get(...pos);return id===QC_CHEST||id===479||id===QC_BARREL||qcRSContainer(id)};
+const qcOrdinaryChest=pos=>{const id=get(...pos);return id===QC_CHEST||id===479||id===QC_BARREL||id===QC_TRAPPED_CHEST||qcRSContainer(id)};
 // Old saves used both 86 and 97 for bones.
 const qcSavedItem=id=>id===97?86:id;
 function qcChestSlot(value){
@@ -366,9 +388,9 @@ function qcChestPair(k){
  const n=qcChestNeighbors(k)[0];
  return n!==undefined&&qcChestNeighbors(n)[0]===k?[k,n].sort((a,b)=>a-b):[k];
 }
-function qcJoinedChestId(id){return id===450||id===451||id===479}
+function qcJoinedChestId(id){return id===450||id===451||id===479||id===QC_TRAPPED_CHEST}
 function qcChestJoin(x,y,z,id){
- if(id===451)return null;
+ if(id===451||id===QC_TRAPPED_CHEST)return null;
  const k=idx(x,y,z),o=qcChestPair(k).find(key=>key!==k);
  if(o===undefined)return null;
  const [xx,,zz]=qcChestPos(o);
@@ -376,7 +398,7 @@ function qcChestJoin(x,y,z,id){
 }
 // All coordinates are sixteenths of a block; index 6 optionally selects an atlas tile for the hardware.
 function qcChestParts(id,join){
- const latch=id===451?110:29;
+ const latch=id===QC_TRAPPED_CHEST?QC_TRAPPED_CHEST_LATCH:id===451?110:29;
  if(!join)return [[1,0,1,15,9,15],[1,9.35,1,15,14,15],[6.25,7,.3,9.75,12,1.3,latch]];
  const [dx,dz]=join;
  const x0=dx<0?0:1,x1=dx>0?16:15,z0=dz<0?0:1,z1=dz>0?16:15;
@@ -390,7 +412,7 @@ function qcChestHeldParts(id){
  return qcJoinedChestId(id)?qcChestParts(id,null):null;
 }
 function qcChestBroken(x,y,z,was){
- if(was!==QC_CHEST&&was!==479&&was!==QC_BARREL&&!qcRSContainer(was))return;
+ if(was!==QC_CHEST&&was!==479&&was!==QC_BARREL&&was!==QC_TRAPPED_CHEST&&!qcRSContainer(was))return;
  const k=idx(x,y,z),slots=qcChestAt(k);
  qcWorldChests.delete(k);qcGeneratedLoot.delete(k);
  for(const row of slots)if(row)spawnDrop(x+.5,y+.5,z+.5,row[0],(Math.random()-.5)*1.6,2.0,(Math.random()-.5)*1.6,.45,row[1],row[2]);
@@ -403,13 +425,14 @@ function qcChestLidFree(k){
  const [x,y,z]=qcChestPos(k),id=get(x,y+1,z);
  return soft(id)||id===7||SHAPED.has(id);
 }
-const qcChestSingle=id=>id===QC_BARREL||qcRSContainer(id)||qcHopperId(id);
+const qcChestNeedsLid=id=>id===QC_TRAPPED_CHEST||!qcChestSingle(id);
+const qcChestSingle=id=>id===QC_BARREL||id===QC_TRAPPED_CHEST||qcRSContainer(id)||qcHopperId(id);
 const qcChestAccess=id=>id===QC_CHEST||id===QC_ENDER_CHEST||id===479||qcChestSingle(id);
 function qcOpenChest(pos){
  if(typeof qc15Remote==='function'&&qc15Remote())return false;
  const id=get(...pos);if(!qcChestAccess(id))return false;
  const k=idx(...pos),keys=id!==QC_ENDER_CHEST&&!qcChestSingle(id)?qcChestPair(k):[k];
- if(!qcChestSingle(id)&&keys.some(x=>!qcChestLidFree(x))){showItemToast(qcChestLang('The lid is blocked','Крышка заблокирована','Кришка заблокована','La tapa está bloqueada'));return true}
+ if(qcChestNeedsLid(id)&&keys.some(x=>!qcChestLidFree(x))){showItemToast(qcChestLang('The lid is blocked','Крышка заблокирована','Кришка заблокована','La tapa está bloqueada'));return true}
  if(!$('chat-box').classList.contains('hide'))toggleChat(false,false);
  const resume=playing;playing=false;resetControls();qc14ReleaseMouse();
  qcChestOpen={id,keys,resume};
@@ -1007,6 +1030,11 @@ function qcDurabilityIndicator(el,id,rem){
 
 /* Copper ages in the world, not in storage. Waxed stages use their own persistent block IDs. */
 const QC_COPPER_ORE=469,QC_COPPER_TORCH=478,QC_COPPER_CHEST=479,QC_LIGHTNING_ROD=489,QC_COPPER_INGOT=518,QC_HONEYCOMB=570;
+const QC_COPPER_NUGGET=13284;
+const QC_NAME_TAG_NUGGETS=[323,QC14_GOLD_NUGGET,QC_COPPER_NUGGET];
+ITEM_EMOJI[QC_COPPER_NUGGET]='';
+qcNameItem(QC_COPPER_NUGGET,['Copper Nugget','Медный самородок','Мідний самородок','Pepita de cobre']);
+const qcNameTagNuggets=(recipe,ingredient)=>recipe.out===481&&ingredient===323?QC_NAME_TAG_NUGGETS:null;
 const QC_COPPER_COLOR=[
  ['#e08852',[1.17,.68,.39]],['#b58c62',[1.02,.79,.59]],['#82a37a',[.66,.94,.73]],['#61a18f',[.49,.91,.80]]
 ];
@@ -2980,7 +3008,7 @@ function setBlock(x,y,z,id,noWater,axis=0,recoverSpike=false){
  else if(qcTurtleEggCount(was))qcTurtleEggs.delete(k);
  if(was===QC_WART)qcWartTimers.delete(k);if(id===QC_WART)qcWartTimers.set(k,12+Math.random()*24);
  if(was===QC_BREWER){const s=qcBrewStore()[qcBrewKey([x,y,z])];if(s){if(s.bottle)spawnDrop(x+.5,y+.5,z+.5,s.bottle);if(s.ingredient)spawnDrop(x+.5,y+.5,z+.5,s.ingredient);delete qcBrewStore()[qcBrewKey([x,y,z])];}}
- qcChestBroken(x,y,z,was);if(id===450||id===479||id===QC_BARREL||qcRSContainer(id))qcChestPrepareNew(x,y,z);qcCopperTouch(k,id);
+ qcChestBroken(x,y,z,was);if(id===450||id===479||id===QC_BARREL||id===QC_TRAPPED_CHEST||qcRSContainer(id))qcChestPrepareNew(x,y,z);qcCopperTouch(k,id);
  if(was===452||id===452)qcSpawnerBlocks.delete(k);
  if(was===567||id===567)qcChangedHive(k,[x,y,z],was,id);
  if(QC_LANTERNS.has(was)||QC_LANTERNS.has(id)){
@@ -4336,6 +4364,8 @@ function qcIsoPaint(c,id){
   if([219,218,1591,1593].includes(id))for(const f of facets)f.p=f.p.map(([x,y,z])=>[x,16-y,z]);
  }else if(qcHopperId(id)){
   for(const part of qcHeldParts(id))box(part,part[6]);
+ }else if(id===QC_TRAPPED_CHEST){
+  for(const part of qcHeldParts(id))box(part,part[6]);
  }else if(qcRSFacePreview(id)){
   box([0,0,0,16,16,16],[[0,1,0],[1,0,0],[0,-1,0],[0,0,1]].map(normal=>qcRSFace(id,normal)));
  }else if(qcRSGateParts(id)){
@@ -4356,7 +4386,7 @@ function qcIsoPaint(c,id){
   const model=(typeof qcTrophyHead==='function'&&qcTrophyHead(id))||qcRSAttachable(id)||QC_BEDS.has(id)||T[id]&&(QC_LANTERNS.has(id)||qcCampfireId(id)||QC_PANEL_FORMS.has(id)||QC_PANE_IDS.has(id)||FENCE.has(id)||
    GATE.has(id)||OPEN_GATE.has(id)||DOOR.has(id)||qcWalls.has(id)||qcStairs.has(id)||SLAB_VARIANTS.has(id)||
    QC_SPIKES.has(id)||qcForgeParts.has(id)||qcIsTorch(id)||QC_CARPETS.has(id)||QC_BEDS.has(id)||id===489||
-   id===48||id===450||id===451||id===479||id===QC_DRAGON_EGG||id===QC_ENCHANT_TABLE||id===QC15_LECTERN);
+   id===48||qcJoinedChestId(id)||id===QC_DRAGON_EGG||id===QC_ENCHANT_TABLE||id===QC15_LECTERN);
   if(!model)return false;
   let pieces=qcHeldParts(id);
   if(id===QC_ENCHANT_TABLE)pieces=[[0,0,0,16,12,16,T[id]],[4,12,6,12,13,11,null,0x673849],[4,13,6,8,14,11,null,0xf1dbc1],[8,13,6,12,14,11,null,0xe6bf94]];
@@ -4457,9 +4487,10 @@ function qcPaintItem(c,id){
  if(id===82){qcPaintCompostBonemeal(c);return;}
  if(id===QC_COMPOSTER){qcPaintCompostIcon(c);return;}
  if(id===QC_VILLAGE_BELL){qcPaintVillageBellIcon(c);return;}
- if(id===323||id===QC14_GOLD_NUGGET||id===QC14_GOLD_CARROT){
-  const carrot=id===QC14_GOLD_CARROT,gold=id!==323, colors=carrot?['#744718','#d58c12','#ffca3b','#fff0a2','#58964d','#8ac76b']:
-    gold?['#84500c','#cd8e1c','#ffd44d','#fff0a2']:['#526171','#8896a3','#c4d3da','#ebf1f5'];
+ if(id===323||id===QC14_GOLD_NUGGET||id===QC_COPPER_NUGGET||id===QC14_GOLD_CARROT){
+  const carrot=id===QC14_GOLD_CARROT,colors=carrot?['#744718','#d58c12','#ffca3b','#fff0a2','#58964d','#8ac76b']:
+    id===QC_COPPER_NUGGET?['#743d30','#a7563a','#dd8051','#ffbe92']:
+    id===QC14_GOLD_NUGGET?['#84500c','#cd8e1c','#ffd44d','#fff0a2']:['#526171','#8896a3','#c4d3da','#ebf1f5'];
   const rows=carrot?['.......5..','......454.','.....1445.','....1215..','...1321...','..1321....','.1321.....','.121......','01........','0.........']:
     ['..........','....00....','..001200..','.0133210..','.02222100.','..012210..','...0000...','..........'];
   rows.forEach((row,y)=>[...row].forEach((k,x)=>{if(k!=='.'){c.fillStyle=colors[k];c.fillRect(6+x*2,6+y*2,2,2)}}));return;
@@ -5604,9 +5635,9 @@ const RECIPES=[
  {out:467,n:1,req:[[QC_GLOW_DUST,4]]},
  {out:212,n:3,req:[[211,2]]},
  ...QC_WOOL_CARPETS.map((out,i)=>({out,n:3,req:[[QC_BED_WOOL[i],2]]})),
- {out:QC_SPYGLASS,n:1,req:[[349,1],[32,2]]},
+ {out:QC_SPYGLASS,n:1,req:[[349,1],[QC_COPPER_INGOT,2]]},
  {out:450,n:1,req:[[4,8]]},{out:451,n:1,req:[[197,8],[303,1]]},
- {out:453,n:1,req:[[31,7]]},{out:481,n:1,req:[[57,1],[31,1]]},
+ {out:453,n:1,req:[[31,7]]},{out:481,n:1,req:[[QC_PAPER,1],[323,1]]},
  {out:143,n:1,req:[[61,1],[33,1]],furnace:true},{out:145,n:1,req:[[QC_CACTUS_FLOWER,1]]},
  {out:47,n:2,req:[[QC_SUNFLOWER,1]]},
  ...QC_DYE_FLOWERS.map(([flower,out])=>({out,n:1,req:[[flower,1]]})),
@@ -5641,7 +5672,7 @@ const RECIPES=[
  {out:304,n:1,req:[[7,7],[303,1],[302,1]]},
  {out:251,n:4,req:[[203,1]]},{out:252,n:4,req:[[204,1]]},{out:253,n:4,req:[[243,1]]},
 
- {out:QC_BARREL,n:1,req:[[4,6],[175,2]]},{out:220,n:1,req:[[4,8],[33,1]]},{out:221,n:1,req:[[4,8],[89,1]]},{out:323,n:9,req:[[31,1]]},
+ {out:QC_TRAPPED_CHEST,n:1,req:[[QC_CHEST,1],[31,1],[QC_REDSTONE_DUST,1]]},{out:QC_BARREL,n:1,req:[[4,6],[175,2]]},{out:220,n:1,req:[[4,8],[33,1]]},{out:221,n:1,req:[[4,8],[89,1]]},{out:323,n:9,req:[[31,1]]},
  {out:222,n:1,req:[[323,8],[35,1]]},{out:224,n:1,req:[[323,8],[35,1],[198,1]]},
  {out:320,n:1,req:[[33,4],[46,1],[57,1]]},{out:321,n:1,req:[[33,4],[47,1],[23,1]]},
  {out:322,n:1,req:[[33,4],[85,1],[32,1]]},
@@ -5684,7 +5715,8 @@ const RECIPES=[
  {out:41,n:1,req:[[38,1],[47,1]]},{out:105,n:1,req:[[17,1],[33,1]],furnace:true},
  {out:101,n:4,req:[[100,1]]},{out:111,n:4,req:[[101,4]]},{out:112,n:2,req:[[101,2]]},{out:113,n:3,req:[[101,6]]},...dyeRecipes,
  {out:42,n:1,req:[[38,1],[406,1]]},
- ...qcCampfireRecipes(),...qcMeatRecipes()
+ ...qcCampfireRecipes(),...qcMeatRecipes(),
+ {out:QC_COPPER_NUGGET,n:9,req:[[QC_COPPER_INGOT,1]]},{out:QC_COPPER_INGOT,n:1,req:[[QC_COPPER_NUGGET,9]]}, {out:227,n:1,req:[[349,4]]}
 ];
 {
  const oakLabels=[
@@ -5911,6 +5943,7 @@ const foldItemName=s=>String(s??'').toLowerCase().replace(/ё/g,'е').normalize(
 function matchCreativeItem(id,query){
  const words=foldItemName(query).split(' ').filter(Boolean);
  const names=['en','ru','uk','es'].map(l=>foldItemName(I18N[l].items[id]));
+ if(id===QC_RS_QUARTZ)names.push(foldItemName('Незерский кварц Незерський кварц'));
  const book=QC_ENCHANT_BOOKS.get(id);
  if(book){
   names.push(foldItemName('Enchanted Book Enchanted Books Зачарованная книга Зачарованные книги Зачарована книга Зачаровані книги Libro encantado Libros encantados'));
@@ -6226,6 +6259,52 @@ function qcFilterCraft(){
  const scroller=grid.closest('.qc-inv-body');if(scroller.scrollTop>scroller.scrollHeight-scroller.clientHeight)scroller.scrollTop=0;
 }
 $('craft-search').addEventListener('input',()=>{$('craft-grid').closest('.qc-inv-body').scrollTop=0;qcFilterCraft()});
+function qcCreativeInventoryGroups(creative=true){
+ const orderedEquipment=kind=>{
+  const row=QC_TOOL_IDS[kind];
+  return [row[0],row[1],QC_COPPER_TOOLS[kind],row[2],row[3],row[4],QC_PEARL_TOOLS[kind],row[5]];
+ };
+ const groups=[
+  ['Redstone','Редстоун','Редстоун',[QC_RS_TARGET,QC_RS_LAMP,QC_RS_REPEATER,QC_RS_COMPARATOR,QC_RS_OBSERVER,QC_RS_DROPPER,QC_RS_DISPENSER,QC_RS_PISTON,QC_RS_STICKY,QC_RS_LEVER,QC_RS_BUTTON,...qcRSExtraButtons,QC_RS_WOOD_PLATE,...qcRSExtraPlates,QC_RS_STONE_PLATE,QC_RS_GOLD_PLATE,QC_RS_IRON_PLATE,QC_REDSTONE_BLOCK]],
+  ['Copper','Медь','Мідь',QC_COPPER_NAMES.map(x=>x[0])],
+  ['Chests','Сундуки','Скрині',[450,451,QC_BARREL,...(typeof QC_TRAPPED_CHEST==='number'?[QC_TRAPPED_CHEST]:[])]],
+  ['Books & frames','Книги и рамки','Книги й рамки',[QC_PAPER,QC_LEATHER,QC_PLAIN_BOOK,QC_WRITABLE_BOOK,QC_WRITTEN_BOOK,QC_ITEM_FRAME,QC_GLOW_FRAME,QC16_EMPTY_MAP,QC16_MAP]],
+  ['Torches','Факелы','Смолоскипи',[35,QC_SOUL_TORCH,QC_REDSTONE_TORCH]],
+  ['Music & lighting','Музыка и свет','Музика й освітлення',[QC_END_ROD,QC_JACK_O_LANTERN,QC_CAMPFIRE,QC_SOUL_CAMPFIRE,220,221,222,224,...Object.keys(QC_SONGS).map(Number)]],
+  ['Weapons','Оружие','Зброя',[...orderedEquipment('sword'),QC_TRIDENT,QC_SHIELD,92,93,...QC16_TIPPED.keys(),QC_FIREBALL,84,85,300]],
+  ['Tools','Инструменты','Інструменти',[...['pick','axe','shovel','hoe'].flatMap(orderedEquipment),37,79,QC_SPYGLASS]],
+  ['Armor','Броня','Броня',[...QC_LEATHER_ARMOR,...QC_WOOD_ARMOR,...QC_STONE_ARMOR,...QC_COPPER_ARMOR,65,66,67,68,...QC_GOLD_ARMOR,...QC_DIAMOND_ARMOR,...QC_PEARL_ARMOR,...QC_NETHERITE_ARMOR,QC_TURTLE_HELMET,QC_CARVED_PUMPKIN]],
+  ['Buckets','Вёдра','Відра',[QC_BUCKET,QC_WATER_BUCKET,QC_PEARL_BUCKET,QC_LAVA_BUCKET,QC_MILK_BUCKET]],
+  ['Transport','Транспорт','Транспорт',[QC_RAIL,QC_POWERED_RAIL,QC_DETECTOR_RAIL,QC_HOPPER,QC_MINECART,QC_HOPPER_CART,QC_TNT_CART,QC_SPAWNER_CART,QC_CHEST_CART,...QC_BOAT_TYPES.keys()]],
+  ['Fishing','Рыбалка','Риболовля',[QC_ROD]],
+  ['Ladders','Лестницы','Драбини',[...qcLadders.keys()]],
+  ['Vines','Лозы и лианы','Лози й ліани',[103,QC_BERRY_VINE,QC_BARE_VINE,QC_CRIMSON_VINE,QC_WARPED_VINE]],
+  ['Food','Еда','Їжа',[QC_CHEESE,QC_CHEESE_BLOCK,QC_CAKE,QC_TABLE_EGG,QC_DRIED_KELP,QC_DRIED_KELP_BLOCK,...QC_FARM14_EDIBLES.map(a=>a[0]),QC_GOLD_APPLE,QC_ENCHANTED_APPLE,...qcMeatTiles.keys(),15,16,17,18,105,QC_ROTTEN_FLESH,341,342,344,345,346,QC14_GOLD_CARROT]],
+  ['Concrete','Бетон','Бетон',[...qcConcreteByPowder.keys(),...qcConcreteBlocks]],
+  ['Terrain & ores','Природа и руды','Природа й руди',[QC_END_SOIL,QC_RS_QUARTZ_ORE,...qcRawMetals.map(row=>row[1]),QC_ROOTED_DIRT,QC_COARSE_DIRT,QC_DEEPSLATE,QC_COBBLED_DEEPSLATE,...qcDeepOreById.keys(),QC_POWDER_SNOW,QC14_NETHERITE_BLOCK,1,2,3,23,5,64,55,56,83,106,11,24,25,26,88,QC_EMERALD_ORE,QC_IRON_BLOCK,QC_DIAMOND_BLOCK,QC_EMERALD_BLOCK,9,87,52,...QC_CAVE_BLOCKS.filter(id=>id!==212),229,235,...QC_DUNGEON_BRICKS,466,QC_REDSTONE_ORE,QC_MAGMA_BLOCK,QC_LAPIS_ORE,QC_LAPIS_BLOCK]],
+  ['Dimensions','Измерения','Виміри',[QC_PEARL_BLOCK,QC_SOUL_SOIL,...QC_DIM_BLOCKS.map(b=>b[0]).filter(id=>id===236||!QC_PORTAL_BLOCKS.has(id)&&![234,240,241].includes(id)),...QC_DIM_ITEMS.map(i=>i[0]).filter(id=>![240,241,300,305,306].includes(id)),239]],
+  ['Stonework','Каменные блоки','Кам’яні блоки',[QC_SNOW_BRICKS,...qcStoneCatalog.filter(id=>id!==QC_STONECUTTER),...qcFarmBuilds,...qcFoodBuildCatalog,qc141CheeseForms.lower,qc141CheeseForms.stairs,qc141CheeseForms.wall,...QC_FARM14_BLOCKS.slice(2).map(a=>a[0])]],
+  ['Doors & trapdoors','Двери и люки','Двері й люки',[...DOOR_CLOSED,QC_RS_IRON_DOOR,QC_RS_IRON_HATCH,QC_END_DOOR,QC_BAMBOO_DOOR,...QC_COPPER_PANEL_ITEMS.filter(id=>QC_PANEL_FORMS.get(id).door),...QC_HATCH_ITEMS,...QC_COPPER_PANEL_ITEMS.filter(id=>!QC_PANEL_FORMS.get(id).door)]],
+  ['Building','Строительство','Будівництво',[QC_END_LOG,QC_END_PLANKS,QC_END_SLAB,QC_END_STAIRS,QC_END_FENCE,QC_END_GATE,...qcExtraFenceCatalog,...qcWood14All,QC_BAMBOO_BLOCK,QC_BAMBOO_PLANKS,QC_BAMBOO_SLAB,QC_BAMBOO_STAIRS,QC_BAMBOO_FENCE,QC_BAMBOO_GATE,QC_COMPOSTER,QC_VILLAGE_BELL,QC_HONEYCOMB_BLOCK,...QC_COMPOST_MORE_SLABS.map(a=>a[0]),...QC_SIGN_IDS,8,19,21,100,4,20,22,101,53,54,111,112,6,27,28,48,49,QC_WET_SPONGE,...SLABS.filter(([lower])=>lower<700).map(([lower])=>lower),36,78,99]],
+  ['Beds','Кровати','Ліжка',[...QC_BEDS.keys()]],
+  ['Springy & sticky','Пружинящие и липкие','Пружні та липкі',[QC_SLIME_BLOCK,QC_HONEY_BLOCK]],
+  ['Carpets','Ковры','Килими',[212,...QC_WOOL_CARPETS]],
+  ['Spawn eggs','Яйца призыва','Яйця виклику',[452,...EGGS.keys()]],
+  ...(creative?[['Creative tools','Инструменты креатива','Інструменти креативу',[QC_BARRIER,...qcLightTools]]]:[]),
+  ['Brewing','Зельеварение','Зіллєваріння',[QC_CAULDRON,QC_LAVA_FLASK,...QC_BREW_LABELS.map(a=>a[0]),...qcCauldronFlaskDyes.keys()]],
+  ['Workstations','Рабочие блоки','Робочі блоки',[29,30,QC15_SMOKER,QC15_BLAST_FURNACE,QC16_SMITH,QC16_FLETCH,QC16_CARTO,QC_STONECUTTER,QC_GRINDSTONE,QC_LOOM]],
+   ['Anvil & tags','Зачарования и бирки','Зачарування та бирки',[QC_ENCHANT_TABLE,QC_BOOKSHELF,QC15_LECTERN,453,481,...QC_ENCHANT_BOOKS.keys()]],
+  ['Plants','Растения','Рослини',[...qcCoralCatalog,QC_COBWEB,QC_END_SAPLING,QC_END_LEAVES,QC_END_GRASS,QC_END_MUSHROOM,QC_END_MUSHROOM_PALE,QC_SIFT_SAPLING,...qcHugeMushroomMaterial.keys(),QC_SUNFLOWER,QC_AZALEA_GREEN,QC_AZALEA_LEAVES,QC_FLOWERING_AZALEA_LEAVES,240,241,...qcRegionalPlantRows.map(a=>a[0]),QC_KELP,QC_TALL_GRASS,QC_FERN,QC_DESERT_GRASS,QC_CACTUS_FLOWER,...QC_DYE_FLOWERS.map(v=>v[0]),...QC_FARM14_SEEDS.map(a=>a[0]),QC_WHEAT_SEEDS,QC_WHEAT,QC_LILY_PAD,567,43,44,45,91,...LEAF_IDS,61,62,75,76,QC_SPRUCE_SAPLING,77,81,102,117,237,255,158,556,QC_GLOW_BERRY,QC_PICKLE]],
+  ['Glass & panes','Стекло и панели','Скло й панелі',[7,QC_CLEAR_PANE,...QC_STAINED_BLOCKS,...QC_STAINED_PANES,QC_IRON_BARS]],
+  ['Wool & dyes','Шерсть и красители','Вовна й барвники',[38,40,41,42,46,47,405,406,...colorNames.map((_,i)=>120+i),...colorNames.map((_,i)=>140+i),QC_MAGENTA_WOOL,QC_MAGENTA_DYE]],
+  ['Materials','Материалы','Матеріали',[QC_RS_QUARTZ,QC16_TEMPLATE,QC15_COAL_BLOCK,QC_HEART_OF_THE_SEA,QC_NAUTILUS_SHELL,QC_TURTLE_SCUTE,QC_TURTLE_EGG,QC_POPPED_CHORUS,QC_GLISTERING_MELON,...qcRawMetalChunkColors.keys(),QC_INK_SAC,QC_GLOW_INK_SAC,323,QC14_GOLD_NUGGET,...(typeof QC_COPPER_NUGGET==='number'?[QC_COPPER_NUGGET]:[]),QC_REDSTONE_DUST,QC_LAPIS,570,571,572,57,31,32,33,39,82,86,89,QC_EMERALD,94,95,96,98,QC_NETHERITE_SCRAP,QC_NETHERITE_INGOT,349,QC_CHARCOAL,QC_PEARLESCENT,QC_GLOW_DUST]]];
+ if(typeof QC_LOOM!=='undefined')groups.unshift(['Banners & heads','Флаги и головы','Прапори та голови',[305,...QC_DECOR_HEADS.keys(),...QC_BANNER_CATALOG,...QC_BANNER_MOTIFS.slice(1).map(row=>row[0])]]);
+ const seen=new Set();
+ return groups.map(([en,ru,uk,ids])=>[en,ru,uk,ids.filter(id=>{
+  if(!Number.isInteger(id)||!validItem(id)||seen.has(id))return false;
+  seen.add(id);return true;
+ })]);
+}
 function openInv(craftTab,table,pos){
  $('craft-grid').classList.remove('qc-craft-recipes');
  if(typeof qc15Remote==='function'&&qc15Remote())return;
@@ -6263,44 +6342,8 @@ function openInv(craftTab,table,pos){
  search.placeholder={en:'Search items…',es:'Buscar objetos…',ru:'Поиск предметов…',uk:'Пошук предметів…'}[cfg.lang];search.setAttribute('aria-label',search.placeholder);
  const query=canSearch?search.value.trim():'';
  $('tab-owned').classList.toggle('hide',surv);
- const orderedEquipment=kind=>{
-  const row=QC_TOOL_IDS[kind];
-  return [row[0],row[1],QC_COPPER_TOOLS[kind],row[2],row[3],row[4],QC_PEARL_TOOLS[kind],row[5]];
- };
- const groups=[
-  ['Redstone','Редстоун','Редстоун',[QC_RS_TARGET,QC_RS_LAMP,QC_RS_REPEATER,QC_RS_COMPARATOR,QC_RS_OBSERVER,QC_RS_DROPPER,QC_RS_DISPENSER,QC_RS_PISTON,QC_RS_STICKY,QC_RS_LEVER,QC_RS_BUTTON,...qcRSExtraButtons,QC_RS_WOOD_PLATE,...qcRSExtraPlates,QC_RS_STONE_PLATE,QC_RS_GOLD_PLATE,QC_RS_IRON_PLATE,QC_RS_QUARTZ,QC_RS_QUARTZ_ORE,QC_RS_IRON_DOOR,QC_RS_IRON_HATCH]],
-  ['Copper','Медь','Мідь',QC_COPPER_NAMES.map(x=>x[0])],
-  ['Chests','Сундуки','Скрині',[450,451,QC_BARREL]],
-  ['Books & frames','Книги и рамки','Книги й рамки',[QC_PAPER,QC_LEATHER,QC_PLAIN_BOOK,QC_WRITABLE_BOOK,QC_WRITTEN_BOOK,QC_ITEM_FRAME,QC_GLOW_FRAME,QC16_CARTO,QC16_EMPTY_MAP,QC16_MAP]],
-  ['Torches','Факелы','Смолоскипи',[35,QC_SOUL_TORCH,QC_REDSTONE_TORCH]],
-  ['Music & lighting','Музыка и свет','Музика й освітлення',[QC_END_ROD,QC_JACK_O_LANTERN,QC_CAMPFIRE,QC_SOUL_CAMPFIRE,220,221,222,224,320,321,322]],
-  ['Weapons','Оружие','Зброя',[...orderedEquipment('sword'),QC_TRIDENT,QC_SHIELD,92,93,QC_FIREBALL,84,85,300]],
-  ['Tools','Инструменты','Інструменти',[...['pick','axe','shovel','hoe'].flatMap(orderedEquipment),37,79,QC_SPYGLASS]],
-  ['Armor','Броня','Броня',[...QC_LEATHER_ARMOR,...QC_WOOD_ARMOR,...QC_STONE_ARMOR,...QC_COPPER_ARMOR,65,66,67,68,...QC_GOLD_ARMOR,...QC_DIAMOND_ARMOR,...QC_PEARL_ARMOR,...QC_NETHERITE_ARMOR,QC_TURTLE_HELMET,QC_CARVED_PUMPKIN]],
-  ['Buckets','Вёдра','Відра',[QC_BUCKET,QC_WATER_BUCKET,QC_PEARL_BUCKET,QC_LAVA_BUCKET]],
-  ['Transport','Транспорт','Транспорт',[QC_RAIL,QC_POWERED_RAIL,QC_DETECTOR_RAIL,QC_HOPPER,QC_MINECART,QC_HOPPER_CART,QC_TNT_CART,QC_SPAWNER_CART,QC_CHEST_CART]],
-  ['Fishing','Рыбалка','Риболовля',[340,...QC_BOAT_TYPES.keys()]],
-  ['Ladders','Лестницы','Драбини',[...qcLadders.keys()]],
-  ['Vines','Лозы и лианы','Лози й ліани',[103,QC_BERRY_VINE,QC_BARE_VINE,QC_CRIMSON_VINE,QC_WARPED_VINE]],
-  ['Food','Еда','Їжа',[QC_CHEESE,QC_CHEESE_BLOCK,QC_CAKE,QC_TABLE_EGG,QC_MILK_BUCKET,QC_DRIED_KELP,QC_DRIED_KELP_BLOCK,...QC_FARM14_EDIBLES.map(a=>a[0]),QC_GOLD_APPLE,QC_ENCHANTED_APPLE,...qcMeatTiles.keys(),15,16,17,18,105,QC_ROTTEN_FLESH,341,342,344,345,346,QC14_GOLD_CARROT]],
-  ['Concrete','Бетон','Бетон',[...qcConcreteByPowder.keys(),...qcConcreteBlocks]],
-  ['Terrain & ores','Природа и руды','Природа й руди',[QC_END_SOIL,...qcRawMetals.map(row=>row[1]),QC_ROOTED_DIRT,QC_COARSE_DIRT,QC_DEEPSLATE,QC_COBBLED_DEEPSLATE,...qcDeepOreById.keys(),QC_POWDER_SNOW,QC14_NETHERITE_BLOCK,1,2,3,23,5,64,55,56,83,106,11,24,25,26,88,QC_EMERALD_ORE,QC_IRON_BLOCK,QC_DIAMOND_BLOCK,QC_EMERALD_BLOCK,9,87,52,...QC_CAVE_BLOCKS,229,235,...QC_DUNGEON_BRICKS,466,QC_REDSTONE_ORE,QC_REDSTONE_BLOCK,QC_MAGMA_BLOCK,QC_LAPIS_ORE,QC_LAPIS_BLOCK]],
-  ['Dimensions','Измерения','Виміри',[QC_PEARL_BLOCK,QC_SOUL_SOIL,...QC_DIM_BLOCKS.map(b=>b[0]).filter(id=>id===236||!QC_PORTAL_BLOCKS.has(id)&&id!==234),...QC_DIM_ITEMS.map(i=>i[0]),239]],
-  ['Stonework','Каменные блоки','Кам’яні блоки',[QC_SNOW_BRICKS,...qcStoneCatalog,...qcFarmBuilds,...qcFoodBuildCatalog,QC_CHEESE_BLOCK,qc141CheeseForms.lower,qc141CheeseForms.stairs,qc141CheeseForms.wall,...QC_FARM14_BLOCKS.slice(2).map(a=>a[0])]],
-  ['Doors & trapdoors','Двери и люки','Двері й люки',[...DOOR_CLOSED,QC_END_DOOR,QC_BAMBOO_DOOR,...QC_COPPER_PANEL_ITEMS.filter(id=>QC_PANEL_FORMS.get(id).door),...QC_HATCH_ITEMS,...QC_COPPER_PANEL_ITEMS.filter(id=>!QC_PANEL_FORMS.get(id).door)]],
-  ['Building','Строительство','Будівництво',[QC_END_LOG,QC_END_PLANKS,QC_END_SLAB,QC_END_STAIRS,QC_END_FENCE,QC_END_GATE,...qcExtraFenceCatalog,...qcWood14All,QC_BAMBOO_BLOCK,QC_BAMBOO_PLANKS,QC_BAMBOO_SLAB,QC_BAMBOO_STAIRS,QC_BAMBOO_FENCE,QC_BAMBOO_GATE,QC_COMPOSTER,QC_VILLAGE_BELL,QC_HONEYCOMB_BLOCK,...QC_COMPOST_MORE_SLABS.map(a=>a[0]),...QC_SIGN_IDS,8,19,21,100,4,20,22,101,53,54,111,112,6,27,28,29,30,48,49,QC_WET_SPONGE,...SLABS.filter(([lower])=>lower<700).map(([lower])=>lower),36,78,99]],
-  ['Beds','Кровати','Ліжка',[...QC_BEDS.keys()]],
-  ['Springy & sticky','Пружинящие и липкие','Пружні та липкі',[QC_SLIME_BLOCK,QC_HONEY_BLOCK]],
-  ['Carpets','Ковры','Килими',[212,...QC_WOOL_CARPETS]],
-  ['Spawn eggs','Яйца призыва','Яйця виклику',[452,...EGGS.keys()]],
-  ...(gameMode==='creative'?[['Creative tools','Инструменты креатива','Інструменти креативу',[QC_BARRIER,...qcLightTools]]]:[]),
-  ['Brewing','Зельеварение','Зіллєваріння',[QC_CAULDRON,QC_LAVA_FLASK,...QC_BREW_LABELS.map(a=>a[0]),...qcCauldronFlaskDyes.keys()]],
-   ['Anvil & tags','Зачарования и бирки','Зачарування та бирки',[QC_GRINDSTONE,QC_ENCHANT_TABLE,QC_BOOKSHELF,QC15_LECTERN,QC15_SMOKER,QC15_BLAST_FURNACE,453,481,...QC_ENCHANT_BOOKS.keys()]],
-  ['Plants','Растения','Рослини',[...qcCoralCatalog,QC_COBWEB,QC_END_SAPLING,QC_END_LEAVES,QC_END_GRASS,QC_END_MUSHROOM,QC_END_MUSHROOM_PALE,QC_SIFT_SAPLING,...qcHugeMushroomMaterial.keys(),QC_SUNFLOWER,QC_AZALEA_GREEN,QC_AZALEA_LEAVES,QC_FLOWERING_AZALEA_LEAVES,240,241,...qcRegionalPlantRows.map(a=>a[0]),QC_KELP,QC_TALL_GRASS,QC_FERN,QC_DESERT_GRASS,QC_CACTUS_FLOWER,...QC_DYE_FLOWERS.map(v=>v[0]),...QC_FARM14_SEEDS.map(a=>a[0]),QC_WHEAT_SEEDS,QC_WHEAT,QC_LILY_PAD,567,43,44,45,91,...LEAF_IDS,61,62,75,76,QC_SPRUCE_SAPLING,77,81,102,103,117,237,255,158,556,QC_BERRY_VINE,QC_GLOW_BERRY,QC_PICKLE]],
-  ['Glass & panes','Стекло и панели','Скло й панелі',[7,QC_CLEAR_PANE,...QC_STAINED_BLOCKS,...QC_STAINED_PANES,QC_IRON_BARS]],
-  ['Wool & dyes','Шерсть и красители','Вовна й барвники',[38,40,41,42,46,47,405,406,...colorNames.map((_,i)=>120+i),...colorNames.map((_,i)=>140+i),QC_MAGENTA_DYE]],
-  ['Materials','Материалы','Матеріали',[QC16_SMITH,QC16_FLETCH,QC16_TEMPLATE,QC15_COAL_BLOCK,QC_HEART_OF_THE_SEA,QC_NAUTILUS_SHELL,QC_TURTLE_SCUTE,QC_TURTLE_EGG,QC_POPPED_CHORUS,QC_GLISTERING_MELON,...qcRawMetalChunkColors.keys(),QC_INK_SAC,QC_GLOW_INK_SAC,323,QC14_GOLD_NUGGET,QC_REDSTONE_DUST,QC_LAPIS,570,571,572,57,31,32,33,39,82,86,89,QC_EMERALD,94,95,96,98,QC_NETHERITE_SCRAP,QC_NETHERITE_INGOT,349,QC_CHARCOAL,QC_PEARLESCENT,QC_GLOW_DUST]]];
- if(typeof QC_LOOM!=='undefined')groups.unshift(['Banners & heads','Флаги и головы','Прапори та голови',[QC_LOOM,QC_MAGENTA_WOOL,QC_GHAST_DISC,305,...QC_DECOR_HEADS.keys(),...QC_BANNER_CATALOG,...QC_BANNER_MOTIFS.slice(1).map(row=>row[0])]]);
+ const groups=qcCreativeInventoryGroups(gameMode==='creative');
+ const groupFor=new Map(groups.flatMap(g=>g[3].map(id=>[id,g])));
  const ORDER=[...new Set([...groups.flatMap(g=>g[3]),...qcAddonItemIds(),...Object.keys(P.inv).map(Number).filter(validItem)])];
  const item=(g,id,title,fn,index=null)=>{
   const b=document.createElement('button');b.type='button';b.dataset.qcInvItem=id;if(index!==null)b.dataset.qcStack=index;if(spectate)b.setAttribute('aria-disabled','true');else{b.setAttribute('aria-pressed',String(qcInvSelection===id));b.classList.toggle('qc-picked',qcInvSelection===id)}drawIcon(b,id,surv||ownedOnly,index===null?undefined:qcInvWear[id]?.[qcStackOffset(id,index)]??qcGearMax(id),index===null?undefined:qcStackList(id)[index]);b.title=(title||String(id))+(b.title?' • '+b.title:'');
@@ -6318,8 +6361,8 @@ function openInv(craftTab,table,pos){
   qcRenderStackPage(g,records.length,'inventory',(from,to)=>{for(let row=from;row<to;row++){
    const [id,index]=records[row];
    shown++;
-   const group=groups.find(o=>o[3].includes(id));
-   if(!surv&&group!==previousGroup&&group){const h=document.createElement('h4');h.className='inv-heading';h.textContent=cfg.lang==='es'?({'Weapons':'Armas','Tools':'Herramientas','Armor':'Armadura','Buckets':'Cubos','Food':'Comida','Terrain & ores':'Terreno y minerales','Glass & panes':'Cristales y paneles','Stonework':'Cantería','Concrete':'Hormigón','Building':'Construcción','Doors & trapdoors':'Puertas y trampillas','Spawn eggs':'Huevos generadores','Creative tools':'Herramientas creativas','Plants':'Plantas','Wool & dyes':'Lana y tintes','Materials':'Materiales','Dimensions':'Dimensiones','Torches':'Antorchas','Music':'Música','Music & lighting':'Música e iluminación','Fishing':'Pesca','Beds':'Camas','Springy & sticky':'Elásticos y pegajosos','Carpets':'Alfombras'}[group[0]]||group[0]):group[{en:0,ru:1,uk:2}[cfg.lang]];g.append(h);previousGroup=group}
+   const group=groupFor.get(id);
+   if(!surv&&group!==previousGroup&&group){const h=document.createElement('h4');h.className='inv-heading';h.textContent=cfg.lang==='es'?({'Weapons':'Armas','Tools':'Herramientas','Armor':'Armadura','Buckets':'Cubos','Food':'Comida','Terrain & ores':'Terreno y minerales','Glass & panes':'Cristales y paneles','Stonework':'Cantería','Concrete':'Hormigón','Building':'Construcción','Doors & trapdoors':'Puertas y trampillas','Spawn eggs':'Huevos generadores','Creative tools':'Herramientas creativas','Plants':'Plantas','Wool & dyes':'Lana y tintes','Materials':'Materiales','Dimensions':'Dimensiones','Torches':'Antorchas','Workstations':'Bloques de trabajo','Transport':'Transporte','Chests':'Cofres','Banners & heads':'Estandartes y cabezas','Music':'Música','Music & lighting':'Música e iluminación','Fishing':'Pesca','Beds':'Camas','Springy & sticky':'Elásticos y pegajosos','Carpets':'Alfombras'}[group[0]]||group[0]):group[{en:0,ru:1,uk:2}[cfg.lang]];g.append(h);previousGroup=group}
    item(g,id,names[id],stack=>{
     if(spectate)return;
     if(QC_GEAR_ARMOR.has(id)&&(surv||gameMode==='creative'&&ownedOnly)){qcInvSelection=0;if(qcArmorEquip(id,true,index??0)){save();sfx('craft')}openInv(false);return}
@@ -6337,9 +6380,9 @@ function openInv(craftTab,table,pos){
    g.classList.remove('qc-brew-grid');qcBrewLive=null;
   const qcPlanks=[4,20,22,101,251,252,253,QC_BAMBOO_PLANKS,QC_END_PLANKS];
   const qcAnyPlanks=new Set([...qc16Stations,QC_BARREL,QC_SHIELD,QC_BOOKSHELF,29,57,...QC_WOOD_ARMOR,220,221,QC_CHARCOAL,...Object.values(QC_TOOL_IDS).map(ids=>ids[0])]);
-  const substitute=(r,i)=>qcCampfireRecipeOptions(r,i)??(((r.out===QC_COMPOSTER||r.out===QC15_LECTERN||r.out===QC_BARREL)&&i===175)?QC_COMPOST_SLABS:r.out===QC15_SMOKER&&i===8?qc15Logs:r.out===QC_STRING&&i===38?QC_BED_WOOL:r.furnace&&i===33?[33,QC_CHARCOAL]:i===4&&qcAnyPlanks.has(r.out)?qcPlanks:[i]);
+  const substitute=(r,i)=>qcNameTagNuggets(r,i)??qcCampfireRecipeOptions(r,i)??(((r.out===QC_COMPOSTER||r.out===QC15_LECTERN||r.out===QC_BARREL)&&i===175)?QC_COMPOST_SLABS:r.out===QC15_SMOKER&&i===8?qc15Logs:r.out===QC_STRING&&i===38?QC_BED_WOOL:r.furnace&&i===33?[33,QC_CHARCOAL]:i===4&&qcAnyPlanks.has(r.out)?qcPlanks:[i]);
   const amount=(r,i)=>substitute(r,i).reduce((n,j)=>n+have(j),0);
-  const label=(r,i)=>qcCampfireRecipeLabel(r,i)??(r.out===QC15_SMOKER&&i===8?qc13Text('Logs (any)','Брёвна (любые)','Колоди (будь-які)','Troncos (cualquiera)'):(r.out===QC_COMPOSTER||r.out===QC15_LECTERN||r.out===QC_BARREL)&&i===175?qc13Text("Any wooden slabs","Любые деревянные плиты","Будь-які дерев’яні плити","Losas de madera (cualquiera)"):r.out===QC_STRING&&i===38?qc13Text('Any wool','Любая шерсть','Будь-яка вовна','Cualquier lana'):r.furnace&&i===33?names[33]+' / '+names[QC_CHARCOAL]:i===4&&qcAnyPlanks.has(r.out)?({en:'Planks (any)',ru:'Доски (любые)',uk:'Дошки (будь-які)',es:'Tablones (cualquiera)'})[cfg.lang]:names[i]);
+  const label=(r,i)=>qcNameTagNuggets(r,i)?.map(id=>names[id]).join(' / ')??qcCampfireRecipeLabel(r,i)??(r.out===QC15_SMOKER&&i===8?qc13Text('Logs (any)','Брёвна (любые)','Колоди (будь-які)','Troncos (cualquiera)'):(r.out===QC_COMPOSTER||r.out===QC15_LECTERN||r.out===QC_BARREL)&&i===175?qc13Text("Any wooden slabs","Любые деревянные плиты","Будь-які дерев’яні плити","Losas de madera (cualquiera)"):r.out===QC_STRING&&i===38?qc13Text('Any wool','Любая шерсть','Будь-яка вовна','Cualquier lana'):r.furnace&&i===33?names[33]+' / '+names[QC_CHARCOAL]:i===4&&qcAnyPlanks.has(r.out)?({en:'Planks (any)',ru:'Доски (любые)',uk:'Дошки (будь-які)',es:'Tablones (cualquiera)'})[cfg.lang]:names[i]);
   const can=r=>r.furnace?(!qc15Furnaces.get(qc15FurnaceKey(furnacePos))?.job&&(!surv||qc15FuelFor(qc15Furnaces.get(qc15FurnaceKey(furnacePos))||{fuel:0})>=0&&qc15KitchenInputs(r).every(([i,n])=>have(i)>=n))):!surv||r.req.every(([i,q])=>amount(r,i)>=q),
     near=r=>r.furnace?atFurnace&&qc15KitchenRecipe(r,furnacePos):atFurnace?false:!surv||atTable||r.req.reduce((n,a)=>n+a[1],0)<=4;
    if(atFurnace)qc15KitchenHeader(g,names);
@@ -7293,6 +7336,7 @@ function qcFortuneDropCount(target,drop,tool,silk,luck,rand=Math.random){
  if(target===QC_CHORUS_FLOWER&&drop===QC_CHORUS_FRUIT)return qcChorusfruitCount();
  if(target===QC_BOOKSHELF)return rand()<.5?2:3;
  const kind=qcToolStats(tool)?.kind;
+ if(qcAmethystCluster(target))return kind==='pick'?4*(luck>0?Math.max(1,Math.floor(rand()*(luck+2))):1):2;
  if(target===QC_MELON)return Math.min(9,3+Math.floor(rand()*5)+qcFortuneExtra(kind==='axe'?luck:0,rand));
  if(target===467)return 2+Math.floor(rand()*3)+qcFortuneExtra(kind==='axe'?luck:0,rand);
  const base=target===QC_LAPIS_ORE||target===7907?3+Math.floor(rand()*3):qcDeepRedOre(target)?2+Math.floor(rand()*3):
@@ -7326,6 +7370,12 @@ function qcActImpl(put,done,frameChecked=false){
  let id=qcHandItem(put&&qcOffUse);if(gameMode==='survival'&&!(P.inv[id]>0))id=0;
  if(put&&!frameChecked&&qcFrameInteract(true,id,done,1)){handSwing=.24;return true}
  if(put&&id===QC_ROD&&qcBobber?.rodIndex===qcHeldStack(id)&&qcBobber.off===qcOffUse)return qcUseFishingRod(id);
+ if(put&&qcRecords.size){
+  const musicHit=ray();
+  if(musicHit&&get(...musicHit.c)===221&&qcRecords.has(idx(...musicHit.c))){
+   qcUseMusicBlock(musicHit.c,221,id,musicHit.prev);haptic();return true;
+  }
+ }
  if(put&&!sneakDown()&&!(typeof qc15Remote==='function'&&qc15Remote())){
   const hit=ray();if(hit&&qcHopperId(get(...hit.c)))return qcOpenChest(hit.c);
  }
@@ -7454,7 +7504,7 @@ function qcActImpl(put,done,frameChecked=false){
    if(gameMode==='survival'){qcTakeInvStack(id,qcHeldStack(id),1);renderBar()}spawnParticles(x,y+1,z,'#9f9',10);sfx('plc');return true;
   }
   const target=get(...h.c);
-  if(qcUseMusicBlock(h.c,target,id)){haptic();return true}
+  if(qcUseMusicBlock(h.c,target,id,h.prev)){haptic();return true}
   if(target===QC_STONECUTTER&&!sneakDown()){openInv(true,'stonecutter',h.c);return true}
   if((target===29||qc15IsFurnace(target))&&!sneakDown()){openInv(true,qc15IsFurnace(target)?'furnace':true,h.c);return true}
   if(target===QC_VILLAGE_BELL&&!sneakDown())return qcVillageRingBell(h.c);

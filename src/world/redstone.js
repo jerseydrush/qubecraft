@@ -18,7 +18,7 @@ const qcRSSame=(a,b)=>a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2];
 const qcRSForm=id=>qcRSForms.get(id);
 const qcRSIron=id=>id>=QC_RS_IRON_DOOR&&id<QC_RS_IRON_HATCH+16;
 const qcRSWoodPanel=id=>DOOR.has(id)||QC_PANEL_FORMS.get(id)?.metal===-1;
-const qcRSDetect=id=>qcRSIron(id)||qcRSWoodPanel(id)||id===12709||id===QC_REDSTONE_BLOCK||id===QC_REDSTONE_TORCH||id===QC15_LECTERN||id===78||id===220||qcRSForms.has(id);
+const qcRSDetect=id=>id===QC_TRAPPED_CHEST||qcRSIron(id)||qcRSWoodPanel(id)||id===12709||id===QC_REDSTONE_BLOCK||id===QC_REDSTONE_TORCH||id===QC15_LECTERN||id===78||id===220||qcRSForms.has(id);
 const qcRSContainer=id=>qcRSForm(id)?.kind==='dropper'||qcRSForm(id)?.kind==='dispenser';
 const qcRSQuasiDevice=id=>qcRSForm(id)?.kind==='piston'||qcRSContainer(id);
 const qcRSWire=id=>id>=QC_RS_WIRE&&id<QC_RS_WIRE+16;
@@ -367,7 +367,9 @@ function qcRSNotify(x,y,z,was,id){
   const q=qcRSVec([x,y+a,z],d);if(qcRSWire(get(...q)))qcRSQueue(q);
  }
 }
+const qcRSTrappedSignals=new Map();
 function qcRSReset(){
+ qcRSTrappedSignals.clear();
  qcRSData=data;qcRSDevices.clear();qcRSPlates.clear();qcRSDirty.clear();qcRSDelayed.clear();qcRSPulses.clear();qcRSPowered.clear();qcRSDirectKeys.clear();qcRSObserve.clear();qcRSLecternPage.clear();qcRSTime=qcRSAccumulator=0;
  // Redstone components are only placed by the player except naturally generated torches.
  for(const key of Object.keys(edits)){
@@ -379,6 +381,7 @@ function qcRSOutput(p,to,wire=true){
  const id=get(...p),f=qcRSForm(id);
  const rail=typeof qcRailRedstoneOutput==='function'?qcRailRedstoneOutput(p,to,id):0;if(rail)return rail;
  if(id===QC_REDSTONE_BLOCK)return 15;
+ if(id===QC_TRAPPED_CHEST)return qcRSTrappedSignals.get(qcRSKey(p))||0;
  if(id===QC_REDSTONE_TORCH){return qcRSSame(to,qcTorchBase(...p,qcTorchMount(...p)))?0:15}
  if(id===QC15_LECTERN){
   const k=qcRSKey(p),book=qc15Lecterns.get(k);if(!book)return 0;
@@ -710,10 +713,37 @@ function qcRSRunOne(k,p){
  }
 }
 function qcRSPlateEntity(p,e,height=.32){return e.x>p[0]+.02&&e.x<p[0]+.98&&e.z>p[2]+.02&&e.z<p[2]+.98&&e.y>=p[1]-.12&&e.y<=p[1]+height}
+function qcRSTrappedUpdate(){
+ const local=qcChestOpen?.id===QC_TRAPPED_CHEST&&P.hp>0?qcChestOpen.keys[0]:null;
+ const room=qc15Room;
+ if(local===null&&!qcRSTrappedSignals.size&&!room?.host)return;
+ const next=new Map();
+ if(local!==null&&data[local]===QC_TRAPPED_CHEST&&qcChestLidFree(local)){
+  const p=qcChestPos(local);
+  if(Math.hypot(P.x-p[0]-.5,P.y-p[1]-.5,P.z-p[2]-.5)<=6.5)next.set(local,1);
+ }
+ if(room?.host){
+  const ready=new Set(qc15Roster.filter(row=>row.ready&&row.id!==room.id).map(row=>row.id));
+  for(const [id,a] of room.accounts){
+   if(!a.chest||get(...a.chest)!==QC_TRAPPED_CHEST)continue;
+   if(!ready.has(id)){a.chest=null;a.chestVersion=null;continue;}
+   if(a.hp<=0||a.bed||qc15AccountMode(a,room)==='spectator')continue;
+   const open=qc15CheckChest(a);if(!open)continue;
+   const key=open.keys[0];next.set(key,Math.min(15,1+(next.get(key)||0)));
+  }
+ }
+ const keys=new Set([...qcRSTrappedSignals.keys(),...next.keys()]);
+ for(const key of keys){
+  const old=qcRSTrappedSignals.get(key)||0,level=next.get(key)||0;
+  if(old===level)continue;
+  if(level)qcRSTrappedSignals.set(key,level);else qcRSTrappedSignals.delete(key);
+  const p=qcChestPos(key);if(inside(...p))qcRSNotify(...p,QC_TRAPPED_CHEST,get(...p));
+ }
+}
 function qcRedstoneTick(dt){
  if(data!==qcRSData)qcRSReset();
  qcRSAccumulator+=dt;if(qcRSAccumulator<.05)return;
- qcRSTime+=qcRSAccumulator;qcRSAccumulator=0;
+ qcRSTime+=qcRSAccumulator;qcRSAccumulator=0;qcRSTrappedUpdate();
  for(const [k,t] of qcRSDelayed)if(qcRSTime>=t.at)qcRSDirty.add(k);
  for(const k of qcRSPulses.keys())qcRSDirty.add(k);
  for(const k of qcRSPlates)if(qcRSDirty.size<QC_RS_ARM_LIMIT*3)qcRSDirty.add(k);

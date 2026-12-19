@@ -1062,6 +1062,7 @@ for(const id of [460,461,462])QC_PICK_BLOCKS.add(id);
 const QC_AXE_BLOCKS=new Set([4,8,19,20,21,22,27,29,48,49,53,54,58,59,60,71,72,73,74,100,101,111,112,113,114,115,116,203,204,220,221,243,251,252,253]);
 const QC_SHOVEL_BLOCKS=new Set([466,1,2,5,52,55,64,83,106,198,209,230]);
 function qcMiningProfile(id){
+ if(qcAmethystCluster(id))return ['pick',1.5,0];
  if(id===QC_IRON_BARS)return ['pick',2,1];
  if(id===QC_COBWEB)return ['sword',1.35,0];
  if(id===QC_DEEPSLATE||id===QC_COBBLED_DEEPSLATE)return ['pick',5.1,1];
@@ -2648,7 +2649,10 @@ function qcSpecialInteract(put,held){
  return false;
 }
 
-const soft=id=>!id||qcRSWire(id)||qcRSPlate(id)||id===QC_RS_TORCH_OFF||id===QC_POWDER_SNOW||id===QC_REDSTONE_TORCH||id===QC_STRING||id===9||id===210||QC_CARPETS.has(id)||QC_PORTAL_BLOCKS.has(id)||PLANT.has(id)||qcIsTorch(id)||QC_LANTERNS.has(id)||id===81||isSnowLayer(id)||isLava(id);
+// Rails keep their shaped ray and render geometry, but do not support or bump bodies.
+const QC_RAIL=13000,QC_POWERED_RAIL=13001,QC_DETECTOR_RAIL=13002;
+const QC_RAIL_TYPES=new Set([QC_RAIL,QC_POWERED_RAIL,QC_DETECTOR_RAIL]);
+const soft=id=>!id||qcRSWire(id)||qcRSPlate(id)||id===QC_RS_TORCH_OFF||id===QC_POWDER_SNOW||id===QC_REDSTONE_TORCH||id===QC_STRING||id===9||id===210||QC_CARPETS.has(id)||QC_PORTAL_BLOCKS.has(id)||PLANT.has(id)||qcIsTorch(id)||QC_LANTERNS.has(id)||id===81||isSnowLayer(id)||isLava(id)||QC_RAIL_TYPES.has(id);
 const qcChorusFlowerBox=[[4,3,4,12,13,12]];
 // Generated doorways keep their own orientation, independent of which jambs are still standing.
 const QC_VILLAGE_BELL=12000,qcVillageDoorways=new Map(),qcNativeVillageAxes=new Map();
@@ -8151,7 +8155,7 @@ function qcDropSurface(d){
 }
 function updateDrops(dt){
  for(let i=drops.length-1;i>=0;i--){
-  const d=drops[i];d.t+=dt;d.age+=dt;
+  const d=drops[i],fromX=d.x,fromY=d.y,fromZ=d.z;d.t+=dt;d.age+=dt;
   if(d.age>=QC_DROP_LIFE||d.y<MIN_Y){disposeMesh(d.m,true);drops.splice(i,1);dirty=true;continue}
   if(d.delay>0)d.delay=Math.max(0,d.delay-dt);
   if(!qcFluidContacts.has(d))qcFluidContact(d,0,-.12);
@@ -8184,7 +8188,7 @@ function updateDrops(dt){
   d.light.value+=(d.lightTarget-d.light.value)*(1-Math.exp(-15*dt));
   d.m.rotation.y+=3.4*dt;d.m.rotation.x+=1.1*dt;
   d.m.position.set(d.x,d.y+Math.sin(d.t*3.5)*(floating?.035:.10),d.z);
-  if(typeof qcTransportTakeDrop==="function"&&qcTransportTakeDrop(d,i))continue;
+  if(typeof qcTransportTakeDrop==="function"&&qcTransportTakeDrop(d,i,fromX,fromY,fromZ))continue;
   if(qcBarterDrop(d)){if(!d.count){disposeMesh(d.m,true);drops.splice(i,1)}continue}
   qcCollectDrop(i);
  }
