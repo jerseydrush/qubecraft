@@ -9649,7 +9649,6 @@ function applyLang(){
  $('lbl-seed').textContent=t.seed;$('seed-in').placeholder=t.seedPh;
  $('dead-title').textContent=t.dead;$('respawn').textContent=t.respawn;
  const extra={es:['Seleccionar','Agacharse','Tipo de mundo','Bioma','Reglas de juego','Conservar inventario','Velocidad del juego','Ciclo día/noche','Ciclo del clima','Normal','Plano','Un solo bioma','Llanuras','Jungla','Pantano','Invierno','Desierto','Océano','Montañas'],en:['Pick','Crouch','World type','Biome','Game rules','Keep inventory','Game speed','Day/night cycle','Weather cycle','Normal','Flat','Single biome','Plains','Jungle','Swamp','Winter','Desert','Ocean'],ru:['Выбор','Присесть','Тип мира','Биом','Правила игры','Сохранять инвентарь','Скорость игры','Смена дня и ночи','Смена погоды','Обычный','Плоский','Один биом','Равнины','Джунгли','Болото','Зима','Пустыня','Океан'],uk:['Вибір','Присісти','Тип світу','Біом','Правила гри','Зберігати інвентар','Швидкість гри','Зміна дня й ночі','Зміна погоди','Звичайний','Плаский','Один біом','Рівнини','Джунглі','Болото','Зима','Пустеля','Океан']}[cfg.lang];
- $('sprint-btn').textContent='» '+(qcActionLabels[cfg.lang]||qcActionLabels.en)[6];
  $('pick-btn').textContent=extra[0];$('crouch-btn').textContent=extra[1];
  $('structures-label').textContent=qc13Text('Generate structures','Генерировать структуры','Генерувати споруди','Generar estructuras');
  qcStructuresHint();

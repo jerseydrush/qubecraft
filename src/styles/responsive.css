@@ -47,6 +47,7 @@ canvas[data-qc-lamp-tint="blue"]{--qc-glow:#82dfff}canvas[data-qc-lamp-tint="pur
 
 .qc-touch-icons .qc-touch-glyph{font-size:0!important}
 .qc-touch-icons .qc-touch-glyph::before{content:"";display:block;width:24px;height:24px;margin:auto;background:var(--qc-touch-glyph) center / contain no-repeat;pointer-events:none}
+.qc-touch-icons :is(#sprint-btn,.qc-preview-sprint-btn){display:grid;place-items:center;box-sizing:border-box;width:46px;min-width:0;height:44px;padding:0;line-height:0}
 .qc-touch-style-option span{display:flex;align-items:center;gap:6px}
 #qc-touch-style-sample{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;padding:6px 0 9px}
 #qc-touch-style-sample span{display:grid;place-items:center;min-width:34px;min-height:34px;padding:2px 6px;background:#233243;color:#effff9;border:1px solid #49635f;border-radius:7px;font-size:11px;white-space:nowrap}

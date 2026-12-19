@@ -58,7 +58,7 @@ try {
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:3},sessionId);
   await cdp('Page.navigate',{url:base},sessionId);
   await poll(()=>run('typeof THREE==="object" && !!P && typeof qc15NetTick==="function" && typeof qc15Translate==="function" && !!document.getElementById("qc15-tab")'));
-  return {run,dispatch:(type,touchPoints)=>cdp('Input.dispatchTouchEvent',{type,touchPoints},sessionId),reload:()=>cdp('Page.reload',{},sessionId)};
+  return {run,dispatch:(type,touchPoints)=>cdp('Input.dispatchTouchEvent',{type,touchPoints},sessionId),reload:()=>cdp('Page.reload',{},sessionId),resize:(width,height)=>cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:2,mobile:true},sessionId)};
  }
 
 
@@ -67,22 +67,27 @@ try {
 
 
 
- const {run,dispatch,reload}=await page();
+ const {run,dispatch,reload,resize}=await page();
  const styles=await run(()=>{
   if(!touch)throw Error('touch emulation required');
   $('settings').classList.remove('hide');$('touch-layout').open=true;
   const toggle=$('qc-touch-button-text'),jump=$('jump'),sample=$('qc-touch-style-sample');
   const rendersIcon=el=>getComputedStyle(el,'::before').backgroundImage.startsWith('url("data:image/svg');
   const original=!toggle.checked&&rendersIcon(jump)&&rendersIcon(sample.firstElementChild)&&jump.getAttribute('aria-label')===tr().jump;
+  const sprint=$('sprint-btn');
+  qcPreviewTouch();
+  const isCompact=el=>el.textContent===''&&rendersIcon(el)&&el.getBoundingClientRect().width===46&&el.getBoundingClientRect().height===44;
+  const sprintIcon=isCompact($('qc-touch-preview').querySelector('.qc-preview-sprint-btn'))&&sprint.getAttribute('aria-label')===(qcActionLabels[cfg.lang]||qcActionLabels.en)[6];
   toggle.click();
   const liveText=toggle.checked&&!rendersIcon(jump)&&!rendersIcon(sample.firstElementChild)&&sample.firstElementChild.textContent===tr().jump;
   const overlay=$('qc-touch-preview');
   const placementPreview=!overlay.hidden&&!!overlay.querySelector('.qc-preview-jump');
-  return {original,liveText,placementPreview};
+  return {original,liveText,placementPreview,sprintIcon,sprintText:sprint.textContent.endsWith(sprint.getAttribute('aria-label'))&& !rendersIcon(sprint)};
  });
- assert.deepEqual(styles,{original:true,liveText:true,placementPreview:true});
+ assert.deepEqual(styles,{original:true,liveText:true,placementPreview:true,sprintIcon:true,sprintText:true});
+ await run("globalThis.qcTestBeforeReload=true");
  await reload();
- await poll(()=>run('typeof qcSetupControls==="function" && document.getElementById("qc-touch-button-text")?.checked'));
+ await poll(()=>run('!globalThis.qcTestBeforeReload && typeof qcSetupControls==="function" && typeof qcEnterWorld==="function" && document.getElementById("qc-touch-button-text")?.checked'));
  const pos=await run(async()=>{
   if(!await qcEnterWorld([true,null,14592,'creative',{type:'flat',structures:false}], 'overworld'))throw Error('world');
   $('settings').classList.add('hide');show(true);hasStarted=true;
@@ -95,8 +100,21 @@ try {
  assert.equal(await run('jumping'),true);
  await dispatch('touchEnd',[]);
  assert.equal(await run('jumping'),false);
+ for(const [width,height] of [[390,844],[844,390]]){
+  await resize(width,height);
+  await poll(()=>run('innerWidth==='+width+' && innerHeight==='+height));
+  const sprint=await run(()=>{
+   const el=$('sprint-btn'),r=el.getBoundingClientRect(),icon=getComputedStyle(el,'::before');
+   return {width:r.width,height:r.height,icon:icon.height,label:el.textContent,x:r.x+r.width/2,y:r.y+r.height/2};
+  });
+  assert.deepEqual([sprint.width,sprint.height,sprint.icon,sprint.label],[46,44,width>height?'21px':'24px','']);
+  await dispatch('touchStart',[{x:sprint.x,y:sprint.y}]);
+  await dispatch('touchEnd',[]);
+  const pressed=width<height;
+  await poll(()=>run('touchSprint==='+pressed+' && $("sprint-btn").getAttribute("aria-pressed")==="'+pressed+'"'));
+ }
  assert.deepEqual(log,[]);
- console.log('PASS mobile SVG controls, localized accessible label, live text option and preview, persisted mode, and real touch jump');
+ console.log('PASS mobile SVG controls, localized accessible label, live text option and preview, persisted mode, real touch jump, and compact sprint toggle in portrait and landscape');
 } finally {
  ws?.close();child.kill();await game.close();
  await rm(root,{recursive:true,force:true,maxRetries:7,retryDelay:200});

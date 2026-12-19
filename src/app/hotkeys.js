@@ -88,6 +88,7 @@ function qcUpdateTouchButtonStyle(){
    for(const el of [button,preview]){el.classList.add('qc-touch-glyph');el.style.setProperty('--qc-touch-glyph',image)}
   }
   button.setAttribute('aria-label',names[i]);preview.textContent=names[i];
+  if(id==='sprint-btn')button.textContent=cfg.touchButtonText?'\u00bb '+names[i]:'';
  });
 }
 function qcSetupTouchButtonStyle(){
