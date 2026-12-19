@@ -318,13 +318,25 @@ function qcUpdateAvatarLighting(dt){
  for(const mat of qcPumpkinHelmet.material)mat.color.setScalar(qcAvatarLight);
  return qcAvatarLight;
 }
+const qcSleepVeil=document.createElement('div');
+qcSleepVeil.setAttribute('aria-hidden','true');
+qcSleepVeil.style.cssText='position:fixed;inset:0;z-index:2;background:#070d19;opacity:0;pointer-events:none';
+document.body.append(qcSleepVeil);
+let qcSleepVeilAlpha=0;
 const qcViewEye=new THREE.Vector3(),qcViewDirection=new THREE.Vector3(),qcViewShoulder=new THREE.Vector3(),qcViewOffset=new THREE.Vector3(),qcViewFocus=new THREE.Vector3();
 function qcRenderPlayerView(inMenu,t,dt){
  const eye=qcEyeOrigin(qcViewEye),dir=qcEyeDirection(qcViewDirection),mode=inMenu?0:qcViewMode;
+ const bed=!inMenu&&playing&&P.hp>0?qc15Sleeping:null;
+ const progress=bed?Math.min(1,bed.waking?Math.max(0,bed.t/.65):bed.elapsed/.65):0;
+ const lean=progress*progress*(3-2*progress);
+ const veil=bed?(bed.waking?Math.min(.9,progress):Math.min(.9,bed.elapsed/1.3)):0;
+ if(veil!==qcSleepVeilAlpha){qcSleepVeilAlpha=veil;qcSleepVeil.style.opacity=veil;}
+ if(bed&&!reducedMotion.matches){eye.x=mix(eye.x,bed.x+Math.sin(bed.yaw)*.58,lean);eye.y=mix(eye.y,bed.y+.38,lean);eye.z=mix(eye.z,bed.z+Math.cos(bed.yaw)*.58,lean);}
  if(!mode){
   const pan=inMenu&&!reducedMotion.matches?Math.sin(t*.00032)*.36:0;
   camera.position.copy(eye);
-  camera.rotation.set(inMenu?Math.max(-.70,Math.min(.4,P.pitch)):P.pitch,P.yaw+pan,inMenu?0:hurtFlash*Math.sin(hurtFlash*20)*.15);
+  const tilt=bed&&!reducedMotion.matches?lean:0;
+  camera.rotation.set(inMenu?Math.max(-.70,Math.min(.4,P.pitch)):mix(P.pitch,1.16,tilt),P.yaw+pan,inMenu?0:mix(hurtFlash*Math.sin(hurtFlash*20)*.15,-.22,tilt));
  }else{
   const shoulder=qcViewShoulder.set(Math.cos(P.yaw),0,-Math.sin(P.yaw));
   const offset=qcViewOffset.copy(dir).multiplyScalar(mode===1?-3.55:3.35).addScaledVector(shoulder,mode===1?.63:0);
@@ -337,7 +349,7 @@ function qcRenderPlayerView(inMenu,t,dt){
  }
  camera.updateMatrixWorld();
  qcWorldAvatar.visible=mode!==0&&gameMode!=='spectator'&&camera.position.distanceToSquared(eye)>.57;
- if(qc15Sleeping&&(!qc15Sleeping.network&&(qc15Sleeping.t-=dt)<=0||P.hp<=0))qc15CancelSleep();
+
  if(!qcWorldAvatar.visible)return;
  qcProfileDrawName();
  const light=qcUpdateAvatarLighting(dt);
@@ -347,7 +359,7 @@ function qcRenderPlayerView(inMenu,t,dt){
  const prone=playerHeight()===CRAWL_HEIGHT;
  const speed=Math.hypot(P.vx,P.vz,qcSwimming?P.vy:0);
  const motion=reducedMotion.matches?0:Math.min(1,speed/(qcSwimming?5.6:prone?.9:4.5));
- if(qc15Sleeping){const b=qc15Sleeping;qcWorldAvatar.position.set(b.x,b.y,b.z);qcWorldAvatar.rotation.y=b.yaw;qcPosePlayer(true,0,0);qcAvatarPose.position.set(0,.14,-.85);qcAvatarPose.rotation.x=Math.PI/2;qcAvatarHead.rotation.set(-Math.PI/2,0,0);}
+ if(bed){qcWorldAvatar.position.set(mix(P.x,bed.x,lean),mix(P.y,bed.y,lean),mix(P.z,bed.z,lean));qcWorldAvatar.rotation.y=bed.yaw;qcPosePlayer(true,0,0);qcAvatarPose.position.set(0,.14*lean,-.85*lean);qcAvatarPose.rotation.x=Math.PI/2*lean;qcAvatarHead.rotation.set(-Math.PI/2*lean,0,0);}
  else if(seat)qcPoseBoatRider(seat);
  else qcPosePlayer(prone,motion,dt);
  qcRenderOffHand(t,true);
@@ -495,10 +507,8 @@ function qcHeldParts(id){
  if(QC_PANEL_FORMS.has(id))return [[...QC_PANEL_FORMS.get(id).shape,T[id]]];
  if(QC_SIGN_FORMS.has(id))return QC_SIGN_FORMS.get(id).boxes.map(b=>[...b,T[id]]);
  if(qcForgeParts.has(id))return qcForgeParts.get(id).map(([a,b,c,d,e,f,tile])=>[a,b,c,d,e,f,tile==null?T[id]:[tile,tile,tile]]);
- if(QC_BEDS.has(id)){
-  const tile=QC_BEDS.get(id).tile;
-  const legs=[[1,0,1],[13,0,1],[1,0,28],[13,0,28]].map(([x,y,z])=>[x,y,z,x+2,y+4,z+2,[2,2,2]]);
-  return [[0,4,0,16,8,16,[tile,tile,tile]],[0,4,16,16,8,32,[tile+16,tile,tile]],...legs];
+ if(id===48||QC_BEDS.has(id)){
+  return [...qcBedVisualParts(id,false),...qcBedVisualParts(id,true).map(([x,y,z,X,Y,Z,art])=>[x,y,z+16,X,Y,Z+16,art])];
  }
  if(id===450||id===451||id===479||id===489){
   const provided=typeof qcChestHeldParts==='function'?qcChestHeldParts(id):null;
@@ -530,7 +540,7 @@ function qcHeldVoxel(id,drop=false){
  const parts=drop&&QC_CARPETS.has(id)?[[0,0,0,16,1,16,T[id]]]:qcHeldParts(id),g=new THREE.Group(),pos=[],uv=[],rgb=[],indices=[],packUV=[];
  const glass=QC_GLASS.get(id),tint=qcCopperTint(id),fruit=qcFruitFacings.get(id);
  const lo=[0,1,2].map(i=>Math.min(...parts.map(b=>b[i]))),hi=[0,1,2].map(i=>Math.max(...parts.map(b=>b[i+3])));
- const scale=(QC_BEDS.has(id)?.34:qcIsTorch(id)?.32:.27)/Math.max(...hi.map((v,i)=>v-lo[i]));
+ const scale=(id===48||QC_BEDS.has(id)?.34:qcIsTorch(id)?.32:.27)/Math.max(...hi.map((v,i)=>v-lo[i]));
  const middle=hi.map((v,i)=>(v+lo[i])*.5);
  for(const b of parts){
   if(b[7]!==undefined||!b[6]){
@@ -563,7 +573,7 @@ function qcHeldVoxel(id,drop=false){
  }
  g.rotation.set(.28,-.49,.13);
  if(qcIsTorch(id))g.rotation.set(.25,-.25,-.32);
- if(QC_BEDS.has(id))g.rotation.set(.22,-.60,.11);
+ if(id===48||QC_BEDS.has(id))g.rotation.set(.22,-.60,.11);
  g.userData.kind='voxel';g.userData.partCount=parts.length;return g;
 }
 function qcHeldRod(){
@@ -626,7 +636,7 @@ function qcMakeHeld(id,dye=0){
   const model=qcBoatModel(id),{mesh}=model;mesh.scale.setScalar(.23);mesh.rotation.set(.49,-.51,.18);
   mesh.userData.kind='boat';mesh.userData.qcBoatPreview={boards:model.boards,x:0,y:0,z:0};return mesh;
  }
- if(QC_BEDS.has(id)||T[id]&&!PLANT.has(id)&&!ITEM_EMOJI[id])return qcHeldVoxel(id);
+ if(id===48||QC_BEDS.has(id)||T[id]&&!PLANT.has(id)&&!ITEM_EMOJI[id])return qcHeldVoxel(id);
  const mat=materialForHand('item'+id,ctx=>ctx.drawImage(qcMakeItemIcon(id),0,0));
  const paint=dye?mat.clone():mat;if(dye)paint.color.set(qcCauldronDyes.get(dye).hex);
  const card=new THREE.Mesh(handCard,paint);card.rotation.z=-.25;card.userData.kind='icon';return card;

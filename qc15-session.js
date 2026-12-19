@@ -281,26 +281,51 @@ function qc15CraftRecipe(i,fuel){
  if(r.returns)giveToHotbar(...r.returns);giveToHotbar(r.out,r.n);
 }
 function qc15TrySleep(id,x,y,z){
- const r=qc15Room,a=r?.accounts.get(id);
- if(!r?.host||!isNight||qcDimName!=='overworld'||get(x,y,z)!==48)return false;
- const pos=a?.p||[P.x,P.y,P.z],head=qc15BedPair([x,y,z],48);
- if(get(...head)!==116||Math.hypot(pos[0]-x-.5,pos[1]-y-.5,pos[2]-z-.5)>6.3)return false;
- const q=[(head[0]+x+1)*.5,y+.65,(head[2]+z+1)*.5,Math.atan2(head[0]-x,head[2]-z),0];
- if(typeof qcVillageReleaseBedForPlayer==='function')qcVillageReleaseBedForPlayer([x,y,z]);
- if(a){a.sp=[x+.5,y+1,z+.5];a.bed={p:[x,y,z],pose:q};
-  qc15MoveAvatar(id,q,true);qc15Send({type:'notice',to:id,data:{bed:q}})}
- return qc15Send({type:'sleep',id,value:true});
+ const r=qc15Room,a=r?.accounts.get(id),foot=[x,y,z];
+ if(!r?.host||!r.ready||qcDimName!=='overworld'||(a?.hp??P.hp)<=0||!qc15BedComplete(foot))return false;
+ const pos=a?.p||[P.x,P.y,P.z],head=qc15BedPair(foot,48);
+ if(!pos||Math.min(Math.hypot(pos[0]-x-.5,pos[1]-y-.5,pos[2]-z-.5),Math.hypot(pos[0]-head[0]-.5,pos[1]-y-.5,pos[2]-head[2]-.5))>6.3)return false;
+ if(a){
+  a.sp=[x+.5,y+1,z+.5];
+  qc15Send({type:'notice',to:id,data:{bedSpawn:a.sp,bedDay:!isNight}},r);
+ }
+ if(!isNight)return false;
+ const sameBed=b=>b?.every((v,i)=>v===foot[i]);
+ if([...r.accounts.values()].some(other=>other!==a&&sameBed(other.bed?.p))||a&&sameBed(qc15Sleeping?.foot))return false;
+ if(typeof qcVillageReleaseBedForPlayer==='function')qcVillageReleaseBedForPlayer(foot);
+ if(a){
+  if(a.bed)return false;
+  const q=[(head[0]+x+1)*.5,y+.58,(head[2]+z+1)*.5,Math.atan2(head[0]-x,head[2]-z),0];
+  a.bed={p:foot,pose:q,voteAt:performance.now()+QC15_SLEEP_SECONDS*1000,voted:false};
+  qc15MoveAvatar(id,q,true);qc15Send({type:'notice',to:id,data:{bed:q,bedFoot:foot}},r);
+ }
+ return true;
 }
 window.qc15NetworkSleep=({x,y,z})=>{
  if(!qc15Room)return false;
  if(qc15Guest())return qc15Action('sleep',{x,y,z});
  if(qc15Acting)return qc15TrySleep(qc15Acting.netId,x,y,z);
- qc15TrySleep(qc15Room.id,x,y,z);return true;
+ return qc15TrySleep(qc15Room.id,x,y,z);
 };
 window.qc15NetworkWake=()=>{
  if(qc15Guest())qc15Action('wake');
  else if(qc15Room?.host)qc15Send({type:'sleep',id:qc15Room.id,value:false});
 };
+function qc15VoteReadySleep(r){
+ const local=qc15Sleeping;
+ if(local?.network&&!local.waking&&!local.voted&&local.elapsed>=QC15_SLEEP_SECONDS)
+  local.voted=qc15Send({type:'sleep',id:r.id,value:true},r);
+ for(const [id,a] of r.accounts){
+  const bed=a.bed;if(!bed)continue;
+  if(!isNight||!qc15BedComplete(bed.p)){
+   a.bed=null;
+   if(bed.voted)qc15Send({type:'sleep',id,value:false},r);
+   qc15Send({type:'notice',to:id,data:{bedWake:true}},r);
+   continue;
+  }
+  if(!bed.voted&&performance.now()>=bed.voteAt)bed.voted=qc15Send({type:'sleep',id,value:true},r);
+ }
+}
 function qc15RemoteVillageTrade(r,id,account,intent){
  const respond=(result)=>qc15Send({type:'notice',to:id,data:{villageTrade:result}},r);
  if(!qc15VillageId(intent.id)||!Number.isSafeInteger(intent.trade)||intent.trade<0||intent.trade>=16||
@@ -450,7 +475,7 @@ function qc15RemoteAction(r,{id,action,data}){
  if(action==='use'&&Object.hasOwn(data,'villageVerb')){qc15RemoteVillagerUse(r,id,a,data);return}
  if(action==='wake'){a.bed=null;qc15Send({type:'sleep',id,value:false});return}
  if(action==='sleep'&&[data.x,data.y,data.z].every(Number.isInteger)){qc15TrySleep(id,data.x,data.y,data.z);return}
- if(action==='jump'&&a.hp<=0){a.p=[...(a.sp&&(qcRespawnSafe(a.sp)||qcRespawnSafe(a.sp,true))?a.sp:findDrySpawn()),0,-.2];a.hp=a.hg=20;a.deathCause=null;qc15Send({type:'move',to:id,data:a.p});qc15SendInventory(id,a);return}
+ if(action==='jump'&&a.hp<=0){a.p=[...(qcDimName==='overworld'?(qcResolveBedSpawn(a.sp)||(qcCustomWorldSpawn&&qcRespawnSafe(qcCustomWorldSpawn)?qcCustomWorldSpawn:null)):null)||findDrySpawn(),0,-.2];a.hp=a.hg=20;a.deathCause=null;qc15Send({type:'move',to:id,data:a.p});qc15SendInventory(id,a);return}
  if(a.hp<=0||a.bed)return;
  const now=performance.now();
  if(action==='hit'||action==='use'){
@@ -638,7 +663,13 @@ async function qc15Receive(r,m){
    if(d?.villageTrade&&typeof qcVillageTradeFeedback==='function')qcVillageTradeFeedback(d.villageTrade);
    if(d?.villagerCure==='weakness')addChat(qc13Text('Weaken the zombie villager first.','Сначала ослабьте зомби-жителя.','Спочатку ослабте зомбі-селянина.','Debilita primero al aldeano zombi.'));
    if(d&&Object.hasOwn(d,'chest'))qc15ViewChest(d.chest);
-   if(d?.bed){const [x,y,z,yaw]=d.bed;qc15Sleeping={x,y,z,yaw,t:1,network:true}}
+   if(Array.isArray(d?.bedSpawn)&&d.bedSpawn.length===3&&d.bedSpawn.every(Number.isFinite))P.spawn=d.bedSpawn;
+   if(d?.bedDay===true)qc15BedDayMessage();
+   if(d?.bedWake===true)qc15CancelSleep();
+   if(d?.bed){
+    const [x,y,z,yaw]=d.bed;
+    qc15Sleeping={foot:Array.isArray(d.bedFoot)?d.bedFoot:null,x,y,z,yaw,elapsed:0,t:0,network:true,waking:false};
+   }
    return;
   }
   if(m.type==='drops'){qc15ApplyDrops(d);return}
@@ -662,6 +693,7 @@ function qc15NetTick(dt){
   qc15Send({type:'pose',p:r.host&&s?[s.x,s.y,s.z,s.yaw,0]:[P.x,P.y,P.z,P.yaw,P.pitch],held:hotbar[activeSlot],bed:!!s},r);
  }
  if(!r.host)return;
+ qc15VoteReadySleep(r);
  qc15FlushPvP(r);
  if(r.lastData!==data){
   r.lastData=data;r.dim=qcDimension();r.patch.clear();

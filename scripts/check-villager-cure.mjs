@@ -82,6 +82,31 @@ try{
  assert(registry.registryOK&&registry.eggMapping&&!registry.otherCollisions.length,JSON.stringify(registry));
  assert.deepEqual(registry.results.sort((a,b)=>a-b),registry.ids);
  console.log('PASS creative search shows two distinct villager eggs; all eight saved stair IDs and both slabs remain blocks',registry);
+ const footing=await run(`(()=>{
+  const before={x:P.x,y:P.y,z:P.z,yaw:P.yaw,pitch:P.pitch},itemBefore=hotbar[activeSlot],modeBefore=gameMode;
+  const x=Math.floor(P.x)+3,z=Math.floor(P.z)+2,y=Math.floor(P.y)+4,results=[];
+  gameMode='creative';
+  try{
+   for(const [offset,block,expected] of [[0,9002,y-.5],[2,3,y]]){
+    const at=x+offset;
+    setBlock(at,y-1,z,block,true);
+    Object.assign(P,{x:at+.5,y:y+3,z:z+.5,yaw:0,pitch:-1.55});
+    hotbar[activeSlot]=QC_VILLAGER_EGG;
+    const count=mobs.length;
+    act(true,false);
+    const m=mobs.length===count+1?mobs.at(-1):null;
+    if(!m||m.kind!=='villager')throw Error('Village egg was not placed by the normal use action');
+    m.cooldown=99;m.qcVillageBedWait=99;
+    for(let i=0;i<30;i++)qcUpdateVillager(m,.05);
+    results.push({terrain:block,y:m.y,expected,meshY:m.mesh.position.y,vy:m.vy});
+    disposeMesh(m.mesh);mobs.splice(mobs.indexOf(m),1);
+    setBlock(at,y-1,z,0,true);
+   }
+  }finally{hotbar[activeSlot]=itemBefore;Object.assign(P,before);gameMode=modeBefore}
+  return results;
+ })()`);
+ assert(footing.every(({y,expected,meshY,vy})=>y===expected&&meshY===expected&&vy===0),JSON.stringify(footing));
+ console.log('PASS using a villager spawn egg settles feet and model flush on bottom slabs and full blocks');
  const placement=await run(`(()=>{
   const before={x:P.x,y:P.y,z:P.z,yaw:P.yaw,pitch:P.pitch},itemBefore=hotbar[activeSlot];
   const x=Math.floor(P.x)+2,y=Math.floor(P.y)+4,z=Math.floor(P.z),beforeMobs=mobs.length;

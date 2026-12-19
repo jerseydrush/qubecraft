@@ -381,7 +381,7 @@ async function qc15Close(send,message=''){
  const r=qc15Room;if(!r){qc15Status.textContent=message;return}
  if(r.host&&(!r.persistent||r.canSave)){if(send&&r.persistent)qc15SaveRoom(r);save();qc15RoomArchive=qc15ArchivePlayers(r)}
  if(send){qc15Send({type:'leave'},r);if(!r.persistent||!r.host)safe(()=>sessionStorage.removeItem(qc15SessionKey(r)))}
- qc15Room=null;clearTimeout(r.retry);r.ws?.close();qc15Roster=[];qc15ClearRemote();qc15SetBanner();qc15ShowTab(false);
+ qc15Room=null;qc15CancelSleep();clearTimeout(r.retry);r.ws?.close();qc15Roster=[];qc15ClearRemote();qc15SetBanner();qc15ShowTab(false);
  if(typeof qc15CancelSleep==='function')qc15CancelSleep();
  if(!r.host){
   if(qcChestOpen){qcChestOpen=null;$('qc-chest-panel').classList.add('hide')}

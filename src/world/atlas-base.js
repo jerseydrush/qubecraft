@@ -1,7 +1,7 @@
 /* Vanilla canvas and OffscreenCanvas share the same deterministic painter. */
 'use strict';
 (function(scope){
-const VERSION='qc-atlas-base-3', WIDTH=512*16, HEIGHT=16;
+const VERSION='qc-atlas-base-4', WIDTH=512*16, HEIGHT=16;
 const QC_ROCKS=[
  [600,'Granite','Гранит','Граніт','Granito','#aa6c58','#754339','#edb397'],
  [601,'Andesite','Андезит','Андезит','Andesita','#777d80','#51565d','#a6aba7'],
@@ -120,10 +120,15 @@ COL.forEach((c,i)=>{for(let x=0;x<16;x++)for(let y=0;y<16;y++){
   const alpha=kind===1||kind===2&&border?'db':gleam?(clear?'80':'8e'):(p===4||p===13?'66':'46');
   writeBase(i,x,y,(kind===1||kind===2&&border?edgeTone:gleam?'#f1faff':c)+alpha);continue;
  }
-  if(i>=156&&i<=186){
-   if(x===0||x===15||y===0||y===15)col='#8e6950';
-   else if(i>=172&&y>=3&&y<=8&&x>=3&&x<=12)col=y===8?'#d1d3d0':'#f1efdf';
-   else if((x+y)%11===0)col=c;
+  if(i===35||i>=156&&i<=186){
+   const seam=x===1||x===14||y===2||y===13,join=x===7||x===8;
+   const tuck=i>=172&&y>=2&&y<=4;
+   const stitch=seam&&(x+y)%3!==0,quilt=(x+2*y)%13===0&&!join;
+   const tint=stitch?.69:tuck?1.24:quilt?1.13:join?.95:1;
+   if(tint!==1){
+    const hex=Number.parseInt(c.slice(1),16),channel=shift=>Math.round(Math.min(255,((hex>>shift)&255)*tint+(tuck?7:0)));
+    col='#'+((channel(16)<<16)|(channel(8)<<8)|channel(0)).toString(16).padStart(6,'0');
+   }
   }
  if(i>=149&&i<=154){
   const noise=(x*29+y*17+(x*y)%31)%19;

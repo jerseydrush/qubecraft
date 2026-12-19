@@ -312,6 +312,7 @@ try {
  assert.deepEqual(gravity.settled,[5,5,5]);
  console.log('PASS collapsing three-block sand column has no stale source geometry or missing landing frame',gravity);
 
+
  const lava=await host(()=>{
   const x=Math.floor(P.x)+2,y=Math.floor(P.y)+5,z=Math.floor(P.z)+2,pos=[x,y,z],oldMode=gameMode;
   const oldPlayer={x:P.x,y:P.y,z:P.z,yaw:P.yaw,pitch:P.pitch},oldHeld=hotbar[activeSlot];
@@ -436,6 +437,36 @@ try {
  }
  assert.equal(await host('qcHeldBlock'),0);
  console.log('PASS trusted held RMB paints repeated block placements before release',heldWrites);
+ const kelp=await host(()=>{
+  const x=Math.floor(P.x)+2,y=Math.floor(P.y)+5,z=Math.floor(P.z)+2;
+  const oldMode=gameMode,oldPlayer={x:P.x,y:P.y,z:P.z,yaw:P.yaw,pitch:P.pitch},oldHeld=hotbar[activeSlot];
+  const aimDown=(a,b)=>Object.assign(P,{x:a+.5,y:b,z:z+.5,yaw:0,pitch:-1.55});
+  const dropsOf=(start,id)=>drops.slice(start).filter(d=>d.id===id).reduce((n,d)=>n+d.count,0);
+  gameMode='survival';playing=true;
+  try{
+   for(const a of [x,x+1,x+2]){
+    setBlock(a,y-1,z,4,true);
+    for(let h=y;h<=y+5;h++)setBlock(a,h,z,0,true);
+    setBlock(a,y,z,QC_KELP,true);
+   }
+   setBlock(x,y+1,z,QC_KELP,true);setBlock(x,y+2,z,9,true);
+   giveToHotbar(5,2,undefined,false);qcSetHotStack(activeSlot,5);
+   aimDown(x,y+4);const startFall=drops.length,first={h:ray(true),held:qcHandItem(false),inv:P.inv[5],activeSlot};
+   const placedAbove=!!act(true,false)&&get(x,y+2,z)===5;first.after=[get(x,y+2,z),get(x,y+3,z)];
+   for(let i=0;i<92;i++){stepFall(.02);updateFalling(.02);}
+   const landed=get(x,y,z)===5&&get(x,y+1,z)===9;
+   const crushedBoth=dropsOf(startFall,QC_KELP)===2&&dropsOf(startFall,5)===0;
+   aimDown(x+1,y+2);const startDirect=drops.length,second={h:ray(true),held:qcHandItem(false),inv:P.inv[5]};
+   const direct=!!act(true,false)&&get(x+1,y,z)===5&&dropsOf(startDirect,QC_KELP)===1;second.after=[get(x+1,y,z),dropsOf(startDirect,QC_KELP)];
+   hotbar[activeSlot]=0;qcSyncHotStacks();aimDown(x+2,y+1);
+   const startMine=drops.length,targeted=ray()?.c.join(',')===[x+2,y,z].join(',');
+   mining=true;mineKey='';mineT=0;updateMining(.06);mining=false;
+   const hand=get(x+2,y,z)===9&&dropsOf(startMine,QC_KELP)===1;
+   return {placedAbove,landed,crushedBoth,direct,targeted,hand,diag:{first,second,landed:[get(x,y,z),get(x,y+1,z),get(x,y+2,z)],drops:drops.slice(startFall).map(q=>[q.id,q.count])}};
+  }finally{mining=false;playing=false;gameMode=oldMode;Object.assign(P,oldPlayer);hotbar[activeSlot]=oldHeld;qcSyncHotStacks();}
+ });
+ assert(Object.entries(kelp).every(([k,v])=>k==="diag"||v===true),JSON.stringify(kelp));
+ console.log('PASS sand crushes kelp in a water column and on direct placement; survival bare-hand harvest yields kelp');
  console.log(await host("qc15MeshStats"));
  assert.deepEqual(log,[]);
 } finally {

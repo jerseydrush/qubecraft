@@ -5475,6 +5475,26 @@ function qc14SoilTile(x,z){
  const biome=getBiome(x,z);
  return biome==='Winter'?QC14_SOIL_WINTER:biome==='Taiga'?QC14_SOIL_TAIGA:biome==='Swamp'?QC14_SOIL_SWAMP:QC_DIRT_TILE;
 }
+const qcBedVisualCache=new Map();
+function qcBedVisualParts(item,head,dir=0){
+ const key=item*8+Number(head)*4+dir;
+ if(qcBedVisualCache.has(key))return qcBedVisualCache.get(key);
+ const info=QC_BEDS.get(item),quilting=(info?.tile??35)+(info&&head?16:0);
+ const wood=[4,4,4],linen=[27,27,27],quilt=[quilting,quilting,quilting];
+ const near=head?0:1,far=head?15:16;
+ const model=[[1,3,near,15,5,far,wood],[.5,5,near,15.5,8,far,linen]];
+ const legZ=head?12:1;
+ for(const x of [1,12])model.push([x,0,legZ,x+3,3,legZ+3,wood]);
+ if(head){
+  model.push([.5,8,0,15.5,9,6,quilt],[2,8,7,14,9,13,linen],[1,5,15,15,9,16,wood]);
+ }else model.push([.5,8,1,15.5,9,16,quilt]);
+ const rotate=(x,z)=>dir===1?[z,16-x]:dir===2?[16-x,16-z]:dir===3?[16-z,x]:[x,z];
+ const shapes=model.map(([x,y,z,X,Y,Z,tile])=>{
+  const [a,b]=rotate(x,z),[c,d]=rotate(X,Z);
+  return [Math.min(a,c),y,Math.min(b,d),Math.max(a,c),Y,Math.max(b,d),tile];
+ });
+ qcBedVisualCache.set(key,shapes);return shapes;
+}
 function faceTile(id,x,y,z,n){
  if(id===235&&n[1]<=0)return qc15PodzolTiles.get(qc14SoilTile(x,z))??150;
  if(id===2||id===QC_FARM_RECOVERY||n[1]<0&&(id===1||id===106||id===229))return qc14SoilTile(x,z);
@@ -5975,7 +5995,11 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
    doorHalf=(y-below)&1;
   }
   const litOre=qcDeepRedOre(id)&&qc14OreGlow.has(idx(x,y,z));
-  const shapes=shaped?boxes(x,y,z,id):qcMeshUnitBoxes;
+  const bedCell=id===48||id===116,bedKey=bedCell?idx(x,y,z):0;
+  const bedDir=bedCell?(qc15BedDirs.get(bedKey)||0):0;
+  const bedItem=bedCell?(qcBedColors.get(bedKey)||48):0;
+  const bedJoin=bedCell&&get(...qc15BedPair([x,y,z],id))===(id===48?116:48)?QC15_BED_DIRS[bedDir]:null;
+  const shapes=bedCell?qcBedVisualParts(bedItem,id===116,bedDir):shaped?boxes(x,y,z,id):qcMeshUnitBoxes;
   if(id===QC_STONECUTTER){recordOwner(geo[6]);qcEmitStoneSaw(geo[6],x,y,z)}
   if(id===QC_ENCHANT_TABLE){recordOwner(geo[7]);qcEmitTableBook(geo[7],x,y,z)}
   const axisFaces=!shaped&&data===qcBlockAxisData&&qcAxisBlocks.has(id)?qcAxisMeshFaces[qcBlockAxes.get(idx(x,y,z))]:null;
@@ -5987,6 +6011,8 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
    const ax=x+n[0],ay=y+n[1],az=z+n[2];let o=qcAquaticFluid(get(ax,ay,az));if(o===QC_BARRIER)o=0;
    if(joined&&n[0]===joined[0]&&n[2]===joined[1]&&n[1]===0&&
       (n[0]?(n[0]<0?bx[0]===0:bx[3]===16):(n[2]<0?bx[2]===0:bx[5]===16)))continue;
+   if(bedJoin&&!n[1]&&(n[0]||n[2])===(id===48?1:-1)*(n[0]?bedJoin[0]:bedJoin[1])&&
+     (n[0]?(n[0]<0?bx[0]===0:bx[3]===16):(n[2]<0?bx[2]===0:bx[5]===16)))continue;
    if(isLeaf(id)&&isLeaf(o))continue;
    if(isLava(id)){
     if(isLava(o)&&(n[1]!==0||lavaHeight(ax,ay,az)>=bx[4]))continue;

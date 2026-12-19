@@ -118,6 +118,49 @@ try{
   assert(row.colors.every(count=>count>=5)&&row.iconOK&&row.held&&row.distinct&&row.ratio===48,JSON.stringify(row));
  }
  console.log('PASS smoker and blast furnace use distinct atlas, idle/heated front, and inventory/held art');
+ const beds=await tab.run(`(async()=>{
+  const started=await qcEnterWorld([true,null,2558,'creative',{type:'flat',biome:'Plains',structures:false},DEFAULT_RULES],'overworld');
+  if(!started)throw Error('Could not enter bed preview world');
+  playing=false;
+  const artFor=id=>Array.from(qcMakeItemIcon(id).getContext("2d").getImageData(0,0,32,32).data);
+  const icons=[48,...QC_BEDS.keys()].map(artFor);
+  const coverage=icons.map(art=>art.filter((alpha,i)=>i%4===3&&alpha).length);
+  const distinctColors=new Set(icons.slice(1).map(art=>art.join(","))).size;
+  const originalIcon=document.createElement("canvas");originalIcon.width=originalIcon.height=32;
+  const painter=originalIcon.getContext("2d");painter.fillStyle="#11fe74";painter.fillRect(0,0,32,32);
+  const packedIcon=document.createElement("canvas");packedIcon.width=packedIcon.height=32;
+  qcPackIcons.set(391,originalIcon);qcPackPaintIcon(packedIcon,391);qcPackIcons.delete(391);
+  const packPixel=Array.from(packedIcon.getContext("2d").getImageData(16,16,1,1).data);
+  const held=qcMakeHeld(394),tiles=new Set();
+  held.traverse(node=>{const uv=node.geometry?.attributes.uv;if(uv)for(let i=0;i<uv.count;i++)tiles.add(Math.floor(uv.getX(i)*TILES));});
+  const worlds=[];
+  for(let dir=0;dir<4;dir++){
+   const x=7+dir*4,y=30,z=9,[dx,dz]=QC15_BED_DIRS[dir],head=[x+dx,y,z+dz];
+   const keys=[idx(x,y,z),idx(...head)],old=keys.map(key=>data[key]);
+   data[keys[0]]=48;data[keys[1]]=116;
+   for(const key of keys){qc15BedDirs.set(key,dir);qcBedColors.set(key,394);}
+   const sample=([a,b,c])=>{
+    const columns=new Map([[(a%C)*C+c%C,[b]]]);
+    const batches=qcBuildMeshRows(Math.floor(a/C),Math.floor(c/C),null,false,true,columns,false).next().value;
+    const pos=batches.flatMap(batch=>batch.p),uv=batches.flatMap(batch=>batch.u);
+    const heights=[...new Set(pos.filter((_,i)=>i%3===1).map(v=>Math.round((v-b)*16)))].sort((n,m)=>n-m);
+    return [heights,[...new Set(uv.filter((_,i)=>i%2===0).map(u=>Math.floor(u*TILES)))]];
+   };
+   worlds.push({foot:sample([x,y,z]),head:sample(head),canonical:qc15BedPair([x,y,z],48).join()===head.join()});
+   keys.forEach((key,i)=>{data[key]=old[i];qc15BedDirs.delete(key);qcBedColors.delete(key);});
+  }
+  return {coverage,distinctColors,packPixel,parts:held.userData.partCount,tiles:[...tiles],worlds};
+ })()`);
+ assert(beds.coverage.every(count=>count>100&&count<750),JSON.stringify(beds.coverage));
+ assert.equal(beds.distinctColors,15);assert.deepEqual(beds.packPixel,[17,254,116,255]);
+ assert(beds.parts>=10&&[4,27,160,176].every(tile=>beds.tiles.includes(tile)));
+ for(const world of beds.worlds){
+  assert(world.canonical);
+  for(const [[heights,tiles],quilt] of [[world.foot,160],[world.head,176]]){
+   assert.deepEqual(heights,[0,3,5,8,9]);assert([4,27,quilt].every(tile=>tiles.includes(tile)));
+  }
+ }
+ console.log('PASS all 15 bed inventory colors, explicit resource-pack icon priority, held bed and both placed halves in all four facings');
  if(process.env.QC_RENDER_LIFECYCLE==='1'){
   const life=await tab.run("(async()=>{\n const rules={...DEFAULT_RULES,doMobSpawning:false};\n const enter=seed=>qcEnterWorld([true,null,seed,'creative',{type:'flat',biome:'Plains',structures:false},rules],'overworld');\n if(!await enter(68570))throw Error('Could not start disposable world');\n playing=false;\n const watched={},watch=(key,object)=>{watched[key]=0;object.addEventListener('dispose',()=>watched[key]++)};\n const woodCalls=[],drawWood=qcAnimateDimWoodEnds;\n qcAnimateDimWoodEnds=phase=>{woodCalls.push(phase);return drawWood(phase)};\n try{for(const t of [12000,12200,12400,12600,12800,13000,13201])qcAnimateLiquids(t)}\n finally{qcAnimateDimWoodEnds=drawWood}\n const oldChunk=chunks.filter(Boolean).flat()[0];if(!oldChunk)throw Error('Warm world has no chunks');\n watch('chunk',oldChunk.geometry);watch('worldMaterial',oldChunk.material);\n const bolt=qcArrowModel();let firstBolt;bolt.traverse(o=>{if(o.geometry&&!firstBolt)firstBolt=o});\n watch('bolt',firstBolt.geometry);scene.add(bolt);qcMobShots.push({mesh:bolt});\n const elemental=new THREE.Mesh(qcShotGeo,new THREE.MeshBasicMaterial());watch('sharedShotGeo',qcShotGeo);watch('shotMat',elemental.material);scene.add(elemental);qcMobShots.push({mesh:elemental});\n qcMakeParticles(P.x,P.y,P.z,'#ffffff',2);watch('particleMat',particles[0].m.material);watch('sharedParticleGeo',pGeo);\n qcEffectBubble(P,{color:0xffa500});watch('bubbleMap',qcBubbleFxTexture);watch('bubbleMats',qcEffectBubbles[0].sprite.material);\n const id=[...QC_SPLASH_POTIONS.keys()][0];qcThrowSplash(id);watch('potionMap',qcItemDropTexture(id));watch('potionMat',qcSplashShots[0].mesh.material);\n spawnDrop(P.x+.7,P.y,P.z,QC_CARVED_PUMPKIN);\n const g=qcDropModels.get(QC_CARVED_PUMPKIN);let mesh;g.traverse(o=>{if(o.geometry&&!mesh)mesh=o});\n watch('dropMesh',mesh.geometry);watch('dropSharedMaterial',mesh.material);\n handItem=qcMakeHeld(QC_CARVED_PUMPKIN);qcHeldModels.set(QC_CARVED_PUMPKIN,handItem);heldPivot.add(handItem);\n let hand;handItem.traverse(o=>{if(o.geometry&&!hand)hand=o});watch('handMesh',hand.geometry);\n const spriteM=new THREE.Sprite(new THREE.SpriteMaterial());watch('spriteGeom',spriteM.geometry);watch('spriteMat',spriteM.material);disposeMesh(spriteM);\n if(!await enter(68571))throw Error('Could not switch disposable world');\n return {watched,woodCalls:woodCalls.length,state:{mobs:qcMobShots.length,particles:particles.length,splashes:qcSplashShots.length,bubbles:qcEffectBubbles.length,oldChunk:!!oldChunk.parent,holding:!!handItem,dropModel:qcDropModels.has(QC_CARVED_PUMPKIN)}};\n})()");
   assert.equal(life.woodCalls,2);

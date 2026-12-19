@@ -268,7 +268,7 @@ function qcVillageSleepStep(m,dt){
  if(m.qcVillageBedCheck<=0)m.qcVillageBedCheck=.2;
  if(m.qcVillageSleeping)return true;
  if(!isNight||qcDimName!=='overworld'||m.qcVillageBedWait>0&&!berth)return false;
- const start=[Math.floor(m.x),Math.floor(m.y+.06),Math.floor(m.z)];
+ const start=[Math.floor(m.x),Math.ceil(m.y),Math.floor(m.z)];
  if(!berth){
   m.qcVillageBedWait=1.6+Math.random();
   if(qcVillageThreat(m)||!qcVillageFeet(...start))return false;
@@ -355,17 +355,40 @@ function qcVillageWakeFromUse(m){
  if(m?.kind!=='villager'||m.dead||m.hp<=0||!m.qcVillageSleeping)return false;
  qcVillageWake(m);m.qcVillageBedWait=15;return true;
 }
+// Use the actual top face under the villager, rather than treating slabs and stairs as full blocks.
+function qcVillageSupportTop(x,y,z,px,pz,maxTop=Infinity){
+ if(!inside(x,y,z))return -Infinity;
+ const block=get(x,y,z);
+ if(!qcSolid(block))return -Infinity;
+ const localX=(px-x)*16,localZ=(pz-z)*16;
+ let top=-Infinity;
+ for(const box of boxes(x,y,z,block)){
+  const surface=y+box[4]/16;
+  if(surface<=maxTop&&localX>=box[0]&&localX<=box[3]&&localZ>=box[2]&&localZ<=box[5])top=Math.max(top,surface);
+ }
+ return top;
+}
 function qcUpdateVillager(m,dt){
  if((m.qcVillageFedUntil||0)>Date.now()&&(m.qcVillageBreedCheck=(m.qcVillageBreedCheck||0)-dt)<=0){m.qcVillageBreedCheck=1.8;qcVillageTryBirth(m)}
  if(qcVillageSleepStep(m,dt))return;
  m.cooldown-=dt;
- const x=Math.floor(m.x),z=Math.floor(m.z),y=Math.floor(m.y+.06);
- if(!inside(x,y,z)||!qcSolid(get(x,y-1,z))){
-  m.vy=Math.max(-12,m.vy-18*dt);m.y+=m.vy*dt;
-  if(m.y<MIN_Y+.5){m.hp=0;m.dead=.45}m.mesh.position.set(m.x,m.y,m.z);
-  return;
+ const x=Math.floor(m.x),z=Math.floor(m.z);
+ m.vy=Math.max(-12,m.vy-18*dt);
+ const fallingY=m.y+m.vy*dt,landingSlack=.065;
+ let floor=-Infinity;
+ // Sweep downward so a slow frame can't leave the feet stuck above (or under) the floor.
+ for(let level=Math.min(H-1,Math.floor(m.y+landingSlack));level>=Math.max(MIN_Y,Math.floor(fallingY-1e-6));level--){
+  floor=qcVillageSupportTop(x,level,z,m.x,m.z,m.y+landingSlack);
+  if(floor>=fallingY-1e-6)break;
  }
- m.vy=0;
+ if(floor<fallingY-1e-6){
+  m.y=fallingY;
+  if(m.y<MIN_Y+.5){m.hp=0;m.dead=.45}
+  m.mesh.position.set(m.x,m.y,m.z);return;
+ }
+ m.y=floor;m.vy=0;
+ // Routes use a cell above the support even when its collision box is only half a block high.
+ const y=Math.ceil(m.y);
  if(m.qcProfession==='unemployed'&&!(m.qcBaby>0)&&!isNight&&(m.qcVillagerJobWait-=dt)<=0){
   m.qcVillagerJobWait=2+Math.random();qcVillageFindWork(m,x,y,z);
  }
@@ -398,10 +421,11 @@ function qcUpdateVillager(m,dt){
      setBlock(doorX,doorY,doorZ,opened);setBlock(doorX,doorY+1,doorZ,opened);
     }
    }
-   if(d<=pace){m.x=next[0]+.5;m.z=next[2]+.5;m.y=next[1];m.qcPathIndex++;}
-   else{
-    m.x+=dx/d*pace;m.z+=dz/d*pace;
-    if(Math.floor(m.x)===next[0]&&Math.floor(m.z)===next[2])m.y=next[1];
+   if(d<=pace){m.x=next[0]+.5;m.z=next[2]+.5;m.qcPathIndex++;}
+   else{m.x+=dx/d*pace;m.z+=dz/d*pace;}
+   if(Math.floor(m.x)===next[0]&&Math.floor(m.z)===next[2]){
+    const surface=qcVillageSupportTop(next[0],next[1]-1,next[2],m.x,m.z);
+    if(Number.isFinite(surface))m.y=surface;
    }
    if(d>.025)m.yaw=Math.atan2(dx,dz);
    stride=1;m.qcWalkPhase+=dt*9;

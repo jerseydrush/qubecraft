@@ -63,10 +63,12 @@ function qcProfileInit(){
  qcProfileBack=qcProfileButton(row,['Back','Назад','Назад','Atrás'],()=>qcProfileClose(false));
  qcLanguageScreen=qcProfileElt(document.body,'div');qcLanguageScreen.id='qc-language-screen';qcLanguageScreen.className='screen hide';
  const langPanel=qcProfileElt(qcLanguageScreen,'div');langPanel.className='panel';langPanel.setAttribute('role','dialog');
- qcProfileLabel(qcProfileElt(langPanel,'h2'),['Language','Язык','Мова','Idioma']);
- const languages=$('lang').cloneNode(true);languages.removeAttribute('id');languages.value=cfg.lang;langPanel.append(languages);
+ const languageTitle=qcProfileLabel(qcProfileElt(langPanel,'h2'),['Language','Язык','Мова','Idioma']);
+ languageTitle.id='qc-language-title';langPanel.setAttribute('aria-labelledby',languageTitle.id);
+ const languages=qcProfileElt(langPanel,'select');languages.id='lang';languages.setAttribute('aria-labelledby',languageTitle.id);
+ for(const [code,name] of [['en','English'],['uk','Українська'],['ru','Русский'],['es','Español']])languages.add(new Option(name,code));
  const langBack=()=>{qcLanguageScreen.classList.add('hide');$('menu').classList.remove('hide')};
- languages.onchange=()=>{const select=$('lang');select.value=languages.value;select.dispatchEvent(new Event('input',{bubbles:true}));qcProfileTranslate()};
+ languages.onchange=()=>{if(!Object.hasOwn(I18N,languages.value)||cfg.lang===languages.value)return;cfg.lang=languages.value;store('qc_cfg',cfg);applyLang()};
  qcProfileButton(langPanel,['Back','Назад','Назад','Atrás'],langBack);
  const actions=qcProfileElt(menu,'div');actions.className='qc-profile-actions';
  $('opts').insertAdjacentElement('beforebegin',actions);

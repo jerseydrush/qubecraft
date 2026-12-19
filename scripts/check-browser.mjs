@@ -65,7 +65,24 @@ try {
   };
   await cdp('Page.navigate',{url:telegram?base+'/?mock-telegram=1':base},sessionId);
   await poll(()=>run('typeof qc15NetTick==="function" && typeof qc15Translate==="function" && !!document.getElementById("qc15-tab")'));
+  run.reload=()=>cdp('Page.reload',{},sessionId);
   return run;
+ }
+ async function checkLanguages(host){
+  assert.equal(await host(`(()=>{document.querySelector('#opts').click();return !document.querySelector('#settings').classList.contains('hide')&&!document.querySelector('#settings #lang')})()`),true);
+  assert.deepEqual(await host(`(()=>{
+   document.querySelector('#back').click();qcLanguageMenuButton.click();
+   const select=document.querySelector('#qc-language-screen #lang');
+   select.value='ru';select.dispatchEvent(new Event('change',{bubbles:true}));
+   return [!qcLanguageScreen.classList.contains('hide'),document.documentElement.lang,load('qc_cfg').lang,document.querySelectorAll('#lang').length];
+  })()`),[true,'ru','ru',1]);
+  const pageStart=await host('performance.timeOrigin');
+  await host.reload();
+  await poll(()=>host('performance.timeOrigin!=='+pageStart+' && typeof qc15NetTick==="function" && document.documentElement.lang==="ru"'));
+  assert(await host("qcLanguageMenuButton.click();document.querySelector('#qc-language-screen #lang').value==='ru'"));
+  assert(await host(`(()=>{const select=document.querySelector('#qc-language-screen #lang');select.value='en';select.dispatchEvent(new Event('change',{bubbles:true}));
+   window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));return qcLanguageScreen.classList.contains('hide')&&!document.querySelector('#menu').classList.contains('hide')&&document.documentElement.lang==='en'})()`));
+  console.log('PASS language is only in its dedicated menu; translation persists after reload and Escape returns to the menu');
  }
  async function checkTelegram(host){
   const mobile=await page({telegram:true});
@@ -80,7 +97,7 @@ try {
 
  const host=await page();
  if(process.env.QC15_ONLY_TG==='1'){
-  await checkTelegram(host);assert.deepEqual(log,[]);
+  await checkLanguages(host);await checkTelegram(host);assert.deepEqual(log,[]);
  }else if(standalone){
   await host(async()=>{qc15ShowNet();qc15SetMode('private');qc15PrivateUrl.value=location.origin.replace('http','ws');await qc15CheckServer()});
   assert.match(await host('qc15ServerInfo.textContent'),/Qubecraft Fixture.*1\.5.*Key required.*7654/);
