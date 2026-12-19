@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { VERSION,serverConfig,cliHelp } from './config.mjs';
+import { readFileSync } from 'node:fs';
 import { createLanDiscovery } from './lan-discovery.mjs';
 import { createHttpHandler } from './http.mjs';
 import { createRelay } from './relay.mjs';
@@ -27,6 +28,7 @@ export function createGameServer(overrides={}){
 export async function runServer(standalone,args=process.argv.slice(2)){
  const options=serverConfig(process.env,args,standalone);
  if(options.help){console.log(cliHelp);return;}
+ const release=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version;
  const service=createGameServer(options);
  let stopping=false;
  async function stop(){
@@ -42,7 +44,7 @@ export async function runServer(standalone,args=process.argv.slice(2)){
    service.server.once('error',reject);
    service.server.listen(options.port,options.host,()=>{
     service.server.removeListener('error',reject);
-    console.log(options.name+' '+VERSION+' on '+options.host+':'+service.server.address().port+(standalone?' (standalone)':' (relay)'));
+    console.log(options.name+' '+release+' (protocol '+VERSION+') on '+options.host+':'+service.server.address().port+(standalone?' (standalone)':' (relay)'));
     resolve();
    });
   });

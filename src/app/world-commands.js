@@ -64,10 +64,12 @@ function qcCommandItem(token,block=false){
  const by=lower.startsWith('#')||/^\d+$/.test(raw)?Number(raw.replace(/^#/,'')):null;
  const aliases={grass_block:1,dirt:2,stone:3,oak_planks:4,glass:7,obsidian:197};
  const id=addon??by??aliases[raw.replaceAll(' ','_')]??qcClearFindItem(raw).filter(id=>!block||Object.hasOwn(T,id))[0];
+ if(qcCBItem(id)&&!qcCBCanEdit())return null;
  if(!Number.isSafeInteger(id)||block&&(!Object.hasOwn(T,id)||id===LAVA_FLOW)||!block&&!validItem(id))return null;
  return id;
 }
 function qcCommandPosition(args,block=true,origin){
+ origin=qcCBOrigin||origin;
  if(args.length!==3)return null;
  const coords=origin?args.map((part,i)=>{
   const rel=part.startsWith('~'),raw=rel?part.slice(1):part;
@@ -90,7 +92,7 @@ function qcCommandFlush(){
    setBlock(x,y,z,task.id);task.changed++;
   }
  }while(task.index<task.length&&++count<48&&performance.now()<deadline);
- if(task.index>=task.length){qcCommandJobs.shift();save();qcCommandSay('Blocks changed: '+task.changed,'Изменено блоков: '+task.changed)}
+ if(task.index>=task.length){qcCommandJobs.shift();save();if(!task.fromBlock||gamerules.commandBlockOutput!==false)qcCommandSay('Blocks changed: '+task.changed,'Изменено блоков: '+task.changed)}
 }
 function qcCommandBlock(entry){
  const fill=entry.head==='fill',tokens=entry.tokens,a=qcCommandPosition(tokens.slice(0,3)),b=fill?qcCommandPosition(tokens.slice(3,6)):a;
@@ -102,9 +104,9 @@ function qcCommandBlock(entry){
  if(filter===null||mode==='keep'&&tokens.length>8){addChat(usage);return}
  const area=QCCommandSyntax.cuboid(a,b,QC_COMMAND_FILL_MAX);
  if(!area){qcCommandSay('Fill size limit: '+QC_COMMAND_FILL_MAX,'Лимит /fill: '+QC_COMMAND_FILL_MAX+' блоков');return}
- if(!fill){if(mode==='keep'&&get(...a))return;setBlock(...a,id);save();qcCommandSay('Block updated.','Блок обновлён.');return}
+ if(!fill){if(mode==='keep'&&get(...a))return;if(qcCBExec&&get(...a)===id)return;setBlock(...a,id);save();qcCBReport(true);qcCommandSay('Block updated.','Блок обновлён.');return}
  if(qcCommandJobs.length>=2){qcCommandSay('Wait for the current fill to finish.','Подожди завершения предыдущего /fill.');return}
- qcCommandJobs.push({...area,id,filter,index:0,changed:0,world:data});
+ qcCommandJobs.push({...area,id,filter,index:0,changed:0,world:data,fromBlock:!!qcCBExec});qcCBReport(true);
 }
 function qcCommandRespawn(entry){
  const globalSpawn=entry.head==='setworldspawn',args=entry.tokens.slice();
@@ -124,7 +126,7 @@ function qcCommandRespawn(entry){
  if(collides(...safePoint,STAND_HEIGHT)){qcCommandSay('That spawn is obstructed.','В этой точке нет места для возрождения.');return}
  if(globalSpawn){qcCustomWorldSpawn=safePoint;qcCompassSpawn=safePoint.slice();}
  else if(target){target.sp=safePoint;qc15SendInventory(target.netId,target)}
- else {P.spawn=safePoint;qcCommandPlayerSpawn=safePoint.slice();}
+ else {P.spawn=safePoint;qcCommandPlayerSpawn=safePoint.slice();}qcCBReport(true);
  dirty=true;save();addChat((globalSpawn?'World spawn: ':'Spawn point: ')+safePoint.map(v=>Math.floor(v)).join(' '));
 }
 // Generation records only actual built sites, without persisting extra fields or rescanning chests.
@@ -233,6 +235,171 @@ function qcLocateCommand(args){
  addChat(label+': X '+point[0]+', Y '+point[1]+', Z '+point[2]);
 }
 
+
+function qcPlayerTargetRef(raw){
+ const value=String(raw??'').trim();
+ if(!value)return null;
+ if(!value.startsWith('@'))return {name:value.toLowerCase()};
+ const match=/^@([sapr])(?:\[([^\[\]]*)\])?$/iu.exec(value);
+ if(!match)return null;
+ const selector=match[1].toLowerCase(),q={selector},used=new Set();
+ if(match[2]===undefined||!match[2].trim())return q;
+ const parts=match[2].match(/(?:[^,"']|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')+/gu);
+ if(!parts||parts.join(',')!==match[2])return null;
+ for(const part of parts){
+  const eq=/^([a-z]+)\s*=\s*(.+)$/iu.exec(part.trim());
+  if(!eq)return null;
+  const field=eq[1].toLowerCase(),value=eq[2].trim();
+  if(used.has(field))return null;used.add(field);
+  if(field==='name'||field==='gamemode'){
+   const neg=value.startsWith('!'),text=qcClearUnquote((neg?value.slice(1):value).trim()).toLowerCase();
+   if(!text||field==='gamemode'&&!Object.hasOwn(QCCommandSyntax.modes,text))return null;
+   q[field]={neg,text:field==='gamemode'?QCCommandSyntax.modes[text]:text};
+  }else if(field==='limit'){
+   const n=Number(value);if(!/^\d+$/u.test(value)||!Number.isSafeInteger(n)||n<1||n>64)return null;q.limit=n;
+  }else if(field==='sort'){
+   if(!['nearest','furthest','random','arbitrary'].includes(value))return null;q.sort=value;
+  }else if(field==='distance'){
+   const n=/^(\d+(?:\.\d+)?)?(?:\.\.(\d+(?:\.\d+)?)?)?$/u.exec(value);
+   if(!n||!n[1]&&!n[2]&&value!=='0'||value==='..')return null;
+   const lo=n[1]===undefined?0:Number(n[1]),hi=value.includes('..')?(n[2]===undefined?Infinity:Number(n[2])):lo;
+   if(!Number.isFinite(lo)||lo>hi)return null;q.distance=[lo,hi];
+  }else return null;
+ }
+ return q;
+}
+function qcPlayerTargetRows(ref='@s',issuer=null){
+ const q=qcPlayerTargetRef(ref);if(!q)return null;
+ const r=typeof qc15Room==='undefined'?null:qc15Room;
+ const host=(!r||r.host)?{id:r?.id??null,nick:(r&&qc15Roster.find(p=>p.id===r.id)?.nick)||qcProfileName(),p:[P.x,P.y,P.z,P.yaw,P.pitch],mode:qcCurrentMode(),account:null}:null;
+ const guests=r?.host&&r.ready?qc15Roster.filter(p=>p.ready&&p.id!==r.id).map(p=>{
+  const account=r.accounts.get(p.id);
+  return account?{id:p.id,nick:p.nick,p:account.p,mode:qc15AccountMode(account,r),account}:null;
+ }).filter(Boolean):[];
+ const rows=[...(host?[host]:[]),...guests],self=issuer?rows.find(p=>p.account===issuer):host;
+ if(!self)return [];
+ if(!q.selector){
+  const named=rows.filter(p=>p.nick.toLowerCase()===q.name);
+  return named.length===1?named:!named.length&&q.name==='player'?[self]:[];
+ }
+ const origin=(typeof qcCBOrigin!=='undefined'&&Array.isArray(qcCBOrigin)?qcCBOrigin:self.p)?.slice(0,3);
+ const distance=p=>p.p?.slice(0,3).every(Number.isFinite)&&origin?.every(Number.isFinite)?Math.hypot(...p.p.slice(0,3).map((v,i)=>v-origin[i])):Infinity;
+ let selected=(q.selector==='s'?(typeof qcCBOrigin!=='undefined'&&Array.isArray(qcCBOrigin)?[]:[self]):rows).filter(p=>
+  (!q.name||q.name.neg!==(p.nick.toLowerCase()===q.name.text))&&
+  (!q.gamemode||q.gamemode.neg!==(p.mode===q.gamemode.text))&&
+  (!q.distance||distance(p)>=q.distance[0]&&distance(p)<=q.distance[1]));
+ const sort=q.sort??(q.selector==='r'?'random':q.selector==='p'?'nearest':'arbitrary');
+ if(sort==='nearest'||sort==='furthest')selected.sort((a,b)=>sort==='nearest'?distance(a)-distance(b):distance(b)-distance(a));
+ else if(sort==='random')for(let i=selected.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[selected[i],selected[j]]=[selected[j],selected[i]]}
+ return selected.slice(0,q.limit??(['p','r'].includes(q.selector)?1:64));
+}
+function qcLooksLikePlayerTarget(token){
+ if(!token)return false;
+ const raw=token.toLowerCase(),room=typeof qc15Room==='undefined'?null:qc15Room;
+ return raw.startsWith('@')||raw==='player'||raw===String(qcProfileName()).toLowerCase()||
+  !!room&&qc15Roster.some(p=>p.ready&&p.nick.toLowerCase()===raw);
+}
+function qcPlayerCommandChoices(prefix=''){
+ const room=typeof qc15Room==='undefined'?null:qc15Room,all=['@s','@a','@p','@r','@a[limit=1]','@a[distance=..10]',qcProfileName(),...(room?qc15Roster.filter(p=>p.ready).map(p=>p.nick):[])];
+ return [...new Set(all.filter(Boolean))].filter(v=>v.toLowerCase().startsWith(prefix.replace(/^["']/u,'').toLowerCase()))
+  .map(n=>/\s/u.test(n)?JSON.stringify(n):n);
+}
+function qcCommandPlayerTargetArgs(entry){
+ const {head,tokens}=entry,[first,second]=tokens,lower=v=>v?.toLowerCase(),effect=lower(first),mark=v=>v?.startsWith('@');
+ if(head==='give')return mark(first)||tokens.length>=3||qcLooksLikePlayerTarget(first)&&qcCommandItem(first)===null&&tokens.length>=2?0:-1;
+ if(head==='clear')return mark(first)||qcLooksLikePlayerTarget(first)&&(tokens.length>1||!qcClearFindItem(first).length)?0:-1;
+ if(head==='effect'){
+  const at=effect==='give'||effect==='clear'?1:0,target=tokens[at];
+  return mark(target)||qcLooksLikePlayerTarget(target)&&!qcEffectKey(target)?at:-1;
+ }
+ if(head==='gamemode')return second!==undefined?1:-1;
+ if(head==='spawnpoint')return tokens.length===1||tokens.length===4?0:-1;
+ if(head==='enchant')return mark(first)||qcLooksLikePlayerTarget(first)&&!!second&&!qcFindCommandEnchant(first)?0:-1;
+ if(head==='tp')return tokens.length===4&&qcLooksLikePlayerTarget(first)?0:-1;
+ return -1;
+}
+function qcDispatchPlayerCommand(entry,issuer=null){
+ const {head,tokens}=entry,at=qcCommandPlayerTargetArgs(entry),room=typeof qc15Room==='undefined'?null:qc15Room;
+ const origin=issuer?.p??(typeof qcCBOrigin!=='undefined'&&Array.isArray(qcCBOrigin)?qcCBOrigin:[P.x,P.y,P.z,P.yaw,P.pitch]),issuerMode=issuer?qc15AccountMode(issuer,room):qcCurrentMode();
+ const forbidden=()=>qcCommandSay('Command unavailable in this mode.','Команда недоступна в этом режиме.');
+ const empty=()=>qcCommandSay('No matching player, or invalid selector.','Игрок не найден или селектор неверный.');
+ const action=(row,fn)=>{
+  if(!row.account)return fn();
+  const result=qc15WithPlayer(row.account,fn);if(head!=='gamemode')qc15SendInventory(row.id,row.account,head==='effect');
+  return result;
+ };
+ const move=(row,point)=>{
+  if(row.account){
+   row.account.p=[...point,...(row.account.p?.slice(3,5)??[0,0])];
+   row.account.poseSeen=false;row.account.fallTop=null;
+   qc15Send({type:'move',to:row.id,data:row.account.p},room);
+  }else qcSetTravelPoint(point);
+ };
+ // Player-to-player teleport allows a group source but exactly one destination.
+ if(head==='tp'&&tokens.length<=2&&tokens.length>0&&qcLooksLikePlayerTarget(tokens.at(-1))&&
+    (tokens.length===1||qcLooksLikePlayerTarget(tokens[0]))){
+  if(qcHardcore||issuerMode==='spectator'||!worldLoaded||(issuer?.hp??P.hp)<=0){forbidden();return true}
+  const from=qcPlayerTargetRows(tokens.length===1?'@s':tokens[0],issuer),to=qcPlayerTargetRows(tokens.at(-1),issuer);
+  if(!from?.length||to?.length!==1||!to[0].p){empty();return true}
+  const [x,y,z]=to[0].p,point=qcSpectatorExitPoint(x+.75,y,z)||[x,y,z];
+  for(const row of from)if(row.id!==to[0].id)move(row,point);
+  dirty=true;save();qcCommandSay('Player teleported.','Игрок телепортирован.');return true;
+ }
+ if(at<0){
+  if(!issuer||!['give','clear','effect','gamemode','enchant','spawnpoint'].includes(head))return false;
+ }
+ const rows=qcPlayerTargetRows(at<0?'@s':tokens[at],issuer);
+ if(!rows?.length){empty();return true}
+ if(qcHardcore&&['give','clear','enchant','effect','tp'].includes(head)||
+    issuerMode==='spectator'&&['give','clear','enchant','tp'].includes(head)||
+    head==='tp'&&(!worldLoaded||(issuer?.hp??P.hp)<=0)){forbidden();return true}
+ const tail=tokens.filter((_,i)=>i!==at),body=tail.join(' '),sub={...entry,tokens:tail,body,raw:'/'+head+(body?' '+body:'')};
+ if(head==='give'){const item=qcCommandItem(tail[0]);if(item!==null&&qcCreativeOnly(item)&&issuerMode!=='creative'){forbidden();return true}}
+ if(head==='tp'){
+  const point=qcCommandPosition(tail,false,origin);
+  if(!point){addChat('/tp <player> <x> <y> <z>');return true}
+  const safe=[qcCommandEdge(point[0]),point[1],qcCommandEdge(point[2])];
+  if(collides(...safe,STAND_HEIGHT)){qcCommandSay('That destination is blocked.','В месте назначения нет места.');return true}
+  for(const row of rows)move(row,safe);
+  dirty=true;save();qcCBReport(true);qcCommandSay('Players teleported: '+rows.length,'Игроков телепортировано: '+rows.length);return true;
+ }
+ if(head==='spawnpoint'){
+  if(qcDimName!=='overworld'){qcCommandSay('Set spawn in the Overworld.','Точку возрождения можно задать только в обычном мире.');return true}
+  if(tail.length!==0&&tail.length!==3){addChat('/spawnpoint [player] [x y z]');return true}
+  let done=0;
+  for(const row of rows){
+   const pos=tail.length?qcCommandPosition(tail,false,origin):row.p?.slice(0,3);
+   if(!pos)continue;
+   const point=[qcCommandEdge(pos[0]),pos[1],qcCommandEdge(pos[2])];
+   if(collides(...point,STAND_HEIGHT))continue;
+   if(row.account){row.account.sp=point;row.account.commandSpawn=point;qc15SendInventory(row.id,row.account)}
+   else{P.spawn=point;qcCommandPlayerSpawn=point.slice()}
+   done++;
+  }
+  dirty=true;save();qcCBReport(done>0);qcCommandSay('Spawn points set: '+done,'Точек возрождения задано: '+done);return true;
+ }
+ if(head==='gamemode'){
+  const mode=tail.length===1&&QCCommandSyntax.modes[tail[0].toLowerCase()];if(!mode){addChat('/gamemode <mode> [player]');return true}
+  let changed=false;
+  for(const row of rows){
+   if(!row.account){changed=qcSetMode13(mode,true)||changed;continue}
+   const a=row.account,old=qc15AccountMode(a,room);if(old===mode)continue;
+   if(action(row,()=>qcSetMode13(mode,true))){
+    changed=true;a.mode=mode;a.operatorMode=mode!==room.guestMode;
+    a.draw=a.shield=a.mine=null;
+    if(mode==='spectator'&&a.fishing){disposeMesh(a.fishing.mesh);a.fishing=null}
+    qc15SendInventory(row.id,a);
+    qc15Send({type:'move',to:row.id,data:a.p},room);
+   }
+  }
+  qcCBReport(changed);
+ }else{
+  // Existing single-player restrictions and action implementations apply to each recipient.
+  for(const row of rows)action(row,()=>qcDispatchGameCommand(sub,true));
+ }
+ dirty=true;save();renderBar();updateStatsUI();return true;
+}
+
 function qcModernCommand(entry){
  const {head,tokens,body}=entry;
  if(head==='op'||head==='unop'){
@@ -261,11 +428,11 @@ function qcModernCommand(entry){
  }
  if(head==='give'){
   if(qcHardcore||gameMode==='spectator'){qcCommandSay('Unavailable in this mode.','Недоступно в этом режиме.');return true}
-  const args=tokens.slice();if(args[0]?.toLowerCase()==='@s')args.shift();
+  const args=tokens;
   const id=qcCommandItem(args[0]),count=args[1]===undefined?1:Number(args[1]);
-  if(id===null||args.length>2||!Number.isInteger(count)||count<1||count>2304||qcCreativeOnly(id)&&gameMode!=='creative'){addChat('/give [@s] <item> [count]');return true}
+  if(id===null||args.length>2||!Number.isInteger(count)||count<1||count>2304||qcCreativeOnly(id)&&gameMode!=='creative'){addChat('/give [player] <item> [count]');return true}
   const got=giveToHotbar(id,count,undefined,false);dirty=true;save();
-  addChat(got?'+'+got+' × '+qcClearName(id):qc13Text('Inventory full','Инвентарь заполнен','Інвентар заповнений','Inventario lleno'));return true;
+  qcCBReport(got>0);addChat(got?'+'+got+' × '+qcClearName(id):qc13Text('Inventory full','Инвентарь заполнен','Інвентар заповнений','Inventario lleno'));return true;
  }
  if(head==='help'){
   addChat(qc13Text('Commands: /tp (/teleport), /setworldspawn, /spawnpoint, /gamerule, /time set|add|query, /weather, /give, /clear, /summon, /kill, /effect give|clear, /gamemode, /setblock, /fill, /difficulty, /locate structure|biome <name>, /list, /seed, /say, /me. Room host: /op and /unop.',
@@ -283,6 +450,16 @@ function qcExtraCommandChoices(raw){
   return extra.filter(cmd=>cmd.toLowerCase().startsWith(raw.toLowerCase()));
  }
  const start=words.slice(0,-1).join(' ')+' ',match=choices=>choices.filter(item=>item.startsWith(slot.toLowerCase())).map(item=>start+item);
+ const mode=Object.hasOwn(QCCommandSyntax.modes,words[1]?.toLowerCase());
+ const playerSlot=['give','clear','enchant','spawnpoint'].includes(head)&&words.length===2||
+  head==='tp'&&(words.length===2||words.length===3&&qcLooksLikePlayerTarget(words[1]))||
+  head==='gamemode'&&words.length===3&&mode||head==='effect'&&words.length===3&&['give','clear'].includes(words[1]);
+ if(playerSlot){
+  const targets=qcPlayerCommandChoices(slot).map(v=>start+v);
+  if(targets.length&&(slot.startsWith('@')||!['give','effect'].includes(head)))return targets;
+  if(targets.length&&head==='give')return [...targets,...match(['stone','dirt','oak_planks','glass'])];
+  if(targets.length&&head==='effect')return [...targets,...match(Object.keys(QC_EFFECTS))];
+ }
  if((head==='op'||head==='unop')&&words.length===2&&qc15Room?.host)return qc15Roster.filter(p=>p.id!==qc15Room.id&&p.ready&&p.nick.toLowerCase().startsWith(slot.toLowerCase())).map(p=>start+p.nick);
  if(head==='time'){
   if(words.length===2)return match(['set','add','query']);
@@ -292,11 +469,11 @@ function qcExtraCommandChoices(raw){
  if(head==='effect'&&words.length===2)return match(['give','clear']);
  if(head==='effect'&&words[1]==='give'){
   if(words.length===3)return match(['@s',...Object.keys(QC_EFFECTS)]);
-  if(words.length===4&&words[2]==='@s')return match(Object.keys(QC_EFFECTS));
+  if(words.length===4&&qcLooksLikePlayerTarget(words[2]))return match(Object.keys(QC_EFFECTS));
  }
  if(head==='gamemode'&&words.length===2)return match(['survival','creative','adventure','spectator']);
- if(head==='gamerule'&&words.length===2&&'pvp'.startsWith(slot.toLowerCase()))return [start+'pvp'];
- if(head==='gamerule'&&words[1]==='pvp')return match(['true','false']);
+ if(head==='gamerule'&&words.length===2)return ['pvp','commandBlockOutput'].filter(k=>k.toLowerCase().startsWith(slot.toLowerCase())).map(k=>start+k);
+ if(head==='gamerule'&&['pvp','commandblockoutput'].includes(words[1]?.toLowerCase()))return match(['true','false']);
  if((head==='fill'&&words.length>=2&&words.length<=8)||(head==='setblock'&&words.length>=2&&words.length<=5)){
   const at=head==='fill'?8:5;
   if(words.length<at)return match(['~','~1','~-1','0']);
@@ -331,7 +508,7 @@ function qcTimeCommandNext(args){
  if(action==='query'&&args.length===2){
   const labels={day:qcCommandDay,daytime:qcWorldTick(),gametime:Math.floor(qcCommandAge),
    night:isNight?1:0,noon:6000,midnight:18000};
-  if(Object.hasOwn(labels,value)){addChat(value+' = '+labels[value]);return}
+  if(Object.hasOwn(labels,value)){qcCBReport(true);addChat(value+' = '+labels[value]);return}
  }
  const n=preset??(/^\d+$/u.test(value||'')?Number(value):NaN);
  if(args.length!==2||!['set','add'].includes(action)||!Number.isSafeInteger(n)||n<0||n>1000000000){
@@ -342,5 +519,5 @@ function qcTimeCommandNext(args){
  else if(n>=QC_DAY_TICKS)qcCommandDay=Math.floor(n/QC_DAY_TICKS);
  worldTime=(absolute%QC_DAY_TICKS)*QC_DAY_TIME/QC_DAY_TICKS;
  if(qcDimName==='overworld'){isNight=qcWorldIsNight(worldTime);weatherVisualReady=false;updateEnvironment(0);}
- dirty=true;save();addChat('Time: '+qcWorldTick());
+ dirty=true;save();qcCBReport(true);addChat('Time: '+qcWorldTick());
 }

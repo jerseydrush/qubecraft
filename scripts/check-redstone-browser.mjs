@@ -67,6 +67,26 @@ try {
  const host=await page();
  await host(async()=>await start(true,null,59104,'creative',{type:'flat',biome:'Plains',difficulty:'peaceful',allowCheats:true,structures:false}));
  await host("cfg.captureMouse=false;show(true);$('worlds').classList.add('hide');$('world-create').classList.add('hide');$('qc-profile-screen').classList.add('hide');$('qc-language-screen').classList.add('hide');");
+ const dustArt=await host(()=>{
+  const atlasColors=signal=>{
+   const tile=T[QC_RS_WIRE+signal][0],x=qcAtlasTileX(tile),y=qcAtlasPixelY(tile);
+   const pixels=cx.getImageData(x,y,16,16).data,colors=new Set();let light=0,opaque=0;
+   for(let i=0;i<pixels.length;i+=4){
+    colors.add([pixels[i],pixels[i+1],pixels[i+2]].join(','));
+    light+=.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2];
+    opaque+=+(pixels[i+3]===255);
+   }
+   return {shades:colors.size,light:light/256,opaque};
+  };
+  const art=document.createElement('canvas');art.width=art.height=32;
+  const pen=art.getContext('2d');qcPaintItem(pen,QC_REDSTONE_DUST);
+  const sprite=pen.getImageData(0,0,32,32).data,spriteColors=new Set();let coverage=0;
+  for(let i=0;i<sprite.length;i+=4)if(sprite[i+3]){coverage++;spriteColors.add(sprite[i]);}
+  return [atlasColors(0),atlasColors(15),coverage,spriteColors.size];
+ });
+ assert(dustArt[0].shades>=4&&dustArt[1].shades>=4&&dustArt[0].opaque===256&&dustArt[1].opaque===256);
+ assert(dustArt[1].light>dustArt[0].light*1.65&&dustArt[2]>160&&dustArt[2]<340&&dustArt[3]===4);
+ console.log('PASS granular dust tiles keep powered/unpowered contrast; matching transparent inventory sprite');
  const first=await host(()=>{
   const y=31,z=20;P.x=25.5;P.y=y;P.z=24.5;
   for(let x=10;x<28;x++)setBlock(x,y-1,z,3);

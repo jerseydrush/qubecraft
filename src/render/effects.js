@@ -308,7 +308,18 @@ function qcSplashImpact(p,id,direct=null){
  for(const m of mobs)if(!m.dead&&m.hp>0)apply(m,m.y+(QC_TYPES[m.qcType]?.h??(m.hostile?1.55:.85))*.46);
  sfx('splash',{x:p.x,y:p.y,z:p.z});
 }
+function qcXpBottleFx(x,y,z){
+ spawnParticles(x-.5,y-.35,z-.5,0xadf477,12);
+ sfx('splash',{x,y,z});
+}
+function qcXpBottleImpact(p){
+ const count=3+Math.floor(Math.random()*5)+Math.floor(Math.random()*5);
+ qcDropXp(p.x,p.y-.35,p.z,count,true);
+ qcXpBottleFx(p.x,p.y,p.z);
+ const r=qc15Room;if(r?.host)for(const peer of qc15Roster)if(peer.ready&&peer.id!==r.id)qc15Send({type:'notice',to:peer.id,data:{xpBottle:[p.x,p.y,p.z,qcDimName]}},r);
+}
 function qcThrowSplash(id){
+ if(id===QC_XP_BOTTLE&&gameMode==='survival'&&!(P.inv[id]>0))return;
  if(qcSplashShots.length>=10)return;
  const dir=qcEyeDirection(),mesh=new THREE.Sprite(new THREE.SpriteMaterial({map:qcItemDropTexture(id),transparent:true,depthWrite:false,rotation:.4}));
  mesh.scale.set(.37,.37,1);mesh.position.copy(qcEyeOrigin());
@@ -335,6 +346,6 @@ function qcStepSplashes(dt){
    });
    if(direct){hit=true;break}
   }
-  if(hit||o.time<=0){if(hit){if(qc16StartCloud(p,o.id,false,o.owner))sfx('splash',{x:p.x,y:p.y,z:p.z});else qcSplashImpact(p,o.id,direct)}disposeMesh(o.mesh,true);qcSplashShots.splice(i,1)}
+  if(hit||o.time<=0){if(hit){if(o.id===QC_XP_BOTTLE)qcXpBottleImpact(p);else if(qc16StartCloud(p,o.id,false,o.owner))sfx('splash',{x:p.x,y:p.y,z:p.z});else qcSplashImpact(p,o.id,direct)}disposeMesh(o.mesh,true);qcSplashShots.splice(i,1)}
  }
 }

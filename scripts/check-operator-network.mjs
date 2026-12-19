@@ -102,6 +102,38 @@ try {
  await poll(()=>guest('Math.abs(P.x-9.5)<.1&&Math.abs(P.z-9.5)<.1'));
  assert.deepEqual(await host('[P.x,P.z]'),oldHost);
  console.log('PASS operator block edits sync and self-teleport does not move the host');
+ // Existing /give syntax remains self-only. New selectors resolve on the host.
+ const dirt=handle=>handle('P.inv[2]||0'),bdHost=await dirt(host),bdGuest=await dirt(guest);
+ await command(host,'/give operatorguest dirt 2');
+ await poll(async()=>await dirt(guest)===bdGuest+2);
+ assert.equal(await dirt(host),bdHost);
+ await delay();await command(guest,'/give @a[name="OperatorHost", limit=1] dirt 3');
+ await poll(async()=>await dirt(host)===bdHost+3);
+ assert.equal(await dirt(guest),bdGuest+2);
+ await delay();await command(guest,'/give @p[distance=..1] dirt 4');
+ await poll(async()=>await dirt(guest)===bdGuest+6);
+ await delay();await command(guest,'/give @r[name=OperatorHost] dirt 1');
+ await poll(async()=>await dirt(host)===bdHost+4);
+ await delay();await command(guest,'/give @a dirt 1');
+ await poll(async()=>await dirt(host)===bdHost+5&&await dirt(guest)===bdGuest+7);
+ await delay();await command(guest,'/give @a[limit=0] dirt 50');
+ await poll(()=>logHas(guest,'invalid selector'));
+ assert.equal(await dirt(host),bdHost+5);
+ assert.equal(await dirt(guest),bdGuest+7);
+ await delay();await command(guest,'/clear OperatorHost dirt 2');
+ await poll(async()=>await dirt(host)===bdHost+3);
+ assert.equal(await dirt(guest),bdGuest+7);
+ await delay();await command(guest,'/effect give @a[name=OperatorGuest] speed 1 30');
+ await poll(()=>guest("qcEffectLevel(P,'speed')===1"));
+ assert.equal(await host("qcEffectLevel(P,'speed')"),0);
+ await delay();await command(guest,'/effect clear @p speed');
+ await poll(()=>guest("!qcEffectLevel(P,'speed')"));
+ await command(host,'/tp @a[name=OperatorGuest] 11.5 35 11.5');
+ await poll(()=>guest('Math.abs(P.x-11.5)<.15&&Math.abs(P.z-11.5)<.15'));
+ assert.deepEqual(await host('[P.x,P.z]'),oldHost);
+ const tabs=await host("qcExtraCommandChoices('/give Opera').includes('/give OperatorGuest') && qcExtraCommandChoices('/tp @').includes('/tp @p')");
+ assert.equal(tabs,true);
+ console.log('PASS host and operator exact nickname, @a/@p/@r, bounded filters, inventory isolation, effect, teleport and Tab suggestions');
 
  await delay();await raw('/unop OperatorGuest');
  await pause(250);

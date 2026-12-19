@@ -1,7 +1,7 @@
 /* Qubecraft 1.6 workstations and bounded, inventory-backed survey maps. */
 const QC16_SMITH=12600,QC16_FLETCH=12601,QC16_CARTO=12602,QC16_TEMPLATE=12603,QC16_EMPTY_MAP=12604,QC16_MAP=12605;
 const QC_GRINDSTONE=13240;
-const QC16_MAP_COLORS=['#cdbc86','#497aaf','#65944b','#92938a','#aa895a','#e8edf0','#633d48','#936cb1','#30263d','#b65225','#93ab87','#494b48','#7fa65a','#2c613d','#555568','#d4aa68'];
+const QC16_MAP_COLORS=['#cdbc86','#497aaf','#65944b','#92938a','#aa895a','#e8edf0','#633d48','#936cb1','#315978','#b65225','#93ab87','#494b48','#7fa65a','#2c613d','#718cb0','#d4aa68'];
 const QC16_STATION_LABELS=[
  [QC_GRINDSTONE,['Grindstone','Точило','Точило','Afiladora']],
  [QC16_SMITH,['Smithing Table','Кузнечный стол','Ковальський стіл','Mesa de herrería']],
@@ -110,32 +110,61 @@ function qc16MapWear(raw,n){
  while(out.length&&out.at(-1)===null)out.pop();
  return out;
 }
-function qc16MapPixel(id,x,y,z){
- if(isWater(id))return 1;
+function qc16MapPixel(id,rise,depth){
+ if(isWater(id))return id===210?14:depth>=5?8:1;
  if(isLava(id))return 9;
  if(id===5||id===QC_SANDSTONE||id===QC_SMOOTH_SANDSTONE)return 15;
  if(id===56||id===QC_POWDER_SNOW||id===55||isSnowLayer(id))return 5;
- if(PLANT.has(id)||LEAF_IDS.has?.(id)||LEAF_IDS.includes?.(id))return 13;
- if(id===1||id===106){const east=get(x+1,y,z);return east===id?12:2;}
+ if(LEAF_SET.has(id))return 13;
+ if(qcDimName==='sift'){
+  if(id===209)return rise<0?6:7;
+  if(id===230||id===250)return rise<0?7:10;
+ }
+ if(id===1||id===106)return rise<0?2:12;
  if(id===2||id===4||id===8)return 4;
- if(qcDimName==='nether')return 6;
- if(qcDimName==='sift')return 7;
- if(id===31||id===3||id===23)return 3;
+ if(qcDimName==='nether')return rise<0?11:6;
+ if(id===207)return 15;
+ if(id===31||id===3||id===23)return rise<0?11:3;
  return 11;
 }
+function qc16MapColumn(x,z){
+ let y=MIN_Y+H-1;
+ // In the Nether, survey the interior below the roof rather than the roof itself.
+ if(qcDimName==='nether'){
+  while(y>MIN_Y&&get(x,y,z)===0)y--;
+  while(y>MIN_Y&&get(x,y,z)!==0)y--;
+ }
+ for(;y>=MIN_Y;y--){
+  const id=get(x,y,z);
+  if(!id||qcIsTorch(id)||PLANT.has(id)&&!LEAF_SET.has(id))continue;
+  let depth=0;
+  if(isWater(id))while(depth<5&&y-depth>=MIN_Y&&isWater(get(x,y-depth,z)))depth++;
+  return {id,y,depth};
+ }
+ return {id:0,y:MIN_Y,depth:0};
+}
 function qc16CaptureMap(){
- const w=32,h=32,x=Math.max(0,Math.min(N-32,Math.floor(P.x/32)*32)),z=Math.max(0,Math.min(N-32,Math.floor(P.z/32)*32));
+ const w=Math.min(N,32),h=w,x=Math.max(0,Math.min(N-w,Math.floor(P.x/w)*w)),z=Math.max(0,Math.min(N-h,Math.floor(P.z/h)*h));
+ const sample=(u,v)=>qc16MapColumn(Math.max(0,Math.min(N-1,x+Math.floor((u+.5)*w/16))),Math.max(0,Math.min(N-1,z+Math.floor((v+.5)*h/16))));
  let cells='';
+ const previous=Array.from({length:16},(_,u)=>sample(u,-1).y);
  for(let v=0;v<16;v++)for(let u=0;u<16;u++){
-  const px=x+u*2+1,pz=z+v*2+1;
-  let shade=0;
-  for(let y=MIN_Y+H-1;y>=MIN_Y;y--){
-   const id=get(px,y,pz);
-   if(id&&!qcIsTorch(id)){shade=qc16MapPixel(id,px,y,pz);break}
-  }
-  cells+=shade.toString(16);
+  const {id,y,depth}=sample(u,v);
+  cells+=(id?qc16MapPixel(id,y-previous[u],depth):0).toString(16);
+  previous[u]=y;
  }
  return {qcMap:{x,z,w,h,dim:qcDimName,seed,cells}};
+}
+function qc16SurveyStack(index){
+ if(!qcStackList(QC16_MAP)[index])return null;
+ const known=qcInvWear[QC16_MAP]?.[index];
+ if(known?.qcMap)return known;
+ // Older Creative inventory entries could contain an unsurveyed map.
+ // Only the player simulator can persist its first survey.
+ if(typeof qc15Guest==='function'&&qc15Guest()&&!(typeof qc15Remote==='function'&&qc15Remote()))return null;
+ const map=qc16CaptureMap(),rows=qcInvWear[QC16_MAP]||=[];
+ while(rows.length<index)rows.push(null);
+ rows[index]=map;dirty=true;return map;
 }
 function qc16MergeMaps(left,right){
  const a=qc16MapNormalize(left)?.qcMap,b=qc16MapNormalize(right)?.qcMap;
@@ -221,7 +250,7 @@ function qc16StationInteract(station,held){
   giveToHotbar(QC16_MAP,1,[wear]);dirty=true;sfx('plc');return true;
  }
  if(held===QC16_MAP&&P.inv[held]>0){
-  const map=qc16MapNormalize(qcInvWear[QC16_MAP]?.[qcHeldStack(held)]);
+  const map=qc16MapNormalize(qc16SurveyStack(qcHeldStack(held)));
   if(map&&!(typeof qc15Remote==='function'&&qc15Remote()))qc16StationScreen(QC16_MAP,map);
   return true;
  }

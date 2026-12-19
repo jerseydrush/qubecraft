@@ -67,7 +67,7 @@ try {
 
  const run=await page();
  const result=await run(async()=>{
-  if(!await qcEnterWorld([true,null,14592,'creative',{type:'flat',structures:false}], 'overworld'))throw Error('world');
+  if(!await qcEnterWorld([true,null,14592,'creative',{type:'flat',structures:false,allowCheats:true}], 'overworld'))throw Error('world');
   show(true);hasStarted=true;cfg.lang='en';P.x=60.5;P.y=27;P.z=60.5;
   let i=0;
   runCmd('/summon boat');
@@ -82,18 +82,34 @@ try {
   const noRail=qcTransportCarts.size;
   runCmd('/summon minecart 80 27 80 variant=chest');
   runCmd('/summon chest_minecart 60 27 72');
-  const cart=qcTransportCarts.size===5&&noRail===5&&[...QC_CART_TYPES].every(id=>[...qcTransportCarts.values()].some(c=>c.id===id));
+  const cart=qcTransportCarts.size===QC_CART_TYPES.size&&noRail===QC_CART_TYPES.size&&[...QC_CART_TYPES].every(id=>[...qcTransportCarts.values()].some(c=>c.id===id));
   runCmd('/summon sheep 78.5 27 78.5 variant=magenta');
   setBlock(79,27,78,9);runCmd('/summon axolotl 79.5 27 78.5 variant=opal');
   setBlock(80,27,78,9);runCmd('/summon skeleton 80.5 27 78.5 variant=drowned');
   const existing=mobs.some(m=>m.kind==='sheep'&&m.drop===QC_MAGENTA_WOOL)&&mobs.some(m=>(m.kind==='axolotl'||m.qcType==='axolotl')&&m.coat===6)&&mobs.some(m=>m.kind==='skeleton'&&qcIsDrowned(m));
   const hints=qcSummonCompletions('/summon warp').includes('/summon warped_boat')&&qcSummonCompletions('/summon minecart 64 27 72 variant=hop').includes('/summon minecart 64 27 72 variant=hopper');
+  runCmd('/summon rabbit 77.5 27 78.5 variant=black_blue_eyes');
+  runCmd('/summon rabbit 76.5 27 78.5 variant=black');
+  const rabbits=mobs.filter(m=>m.qcType==='rabbit');
+  const modern=rabbits.findLast(m=>m.x===77.5),old=rabbits.findLast(m=>m.x===76.5);
+  const colors=m=>m.mesh.children.filter(c=>c.isMesh).map(c=>c.material.color.getHex());
+  const rabbit=modern?.coat===5&&old?.coat===3&&colors(modern).filter(c=>c===0x52b9ff).length===2&&
+   colors(old).includes(0x202126)&&!colors(old).includes(0x52b9ff)&&
+   qcSummonCompletions('/summon rabbit 77 27 78 variant=black_b').includes('/summon rabbit 77 27 78 variant=black_blue_eyes');
+  if(!rabbit)throw Error(JSON.stringify({modern:modern?.coat,old:old?.coat,modernColors:modern&&colors(modern),oldColors:old&&colors(old),completion:qcSummonCompletions('/summon rabbit 77 27 78 variant=black_b')}));
+  const save=qcMobSave().qcSpecialMobs.find(m=>m.type==='rabbit'&&m.coat===5&&m.p[0]===77.5);
+  const restored=save&&qcAddMob(save.type,save.p,save);
+  const egg=EGG_ID.get('rabbit'),random=Math.random;
+  let eggRabbit;
+  try{Math.random=()=>.96;if(spawnEggMob(egg,75.5,27,78.5))eggRabbit=mobs.at(-1)}
+  finally{Math.random=random}
+  const rabbitPersistence=restored?.coat===5&&eggRabbit?.coat===5&&colors(restored).includes(0x52b9ff);
   gameMode='spectator';runCmd('/summon boat 90 27 90 variant=end');
-  return {boat,cart,existing,hints,permissions:qcBoats.length===9};
+  return {boat,cart,existing,hints,rabbit,rabbitPersistence,permissions:qcBoats.length===9};
  });
- assert.deepEqual(result,{boat:true,cart:true,existing:true,hints:true,permissions:true});
+ assert.deepEqual(result,{boat:true,cart:true,existing:true,hints:true,rabbit:true,rabbitPersistence:true,permissions:true});
  assert.deepEqual(log,[]);
- console.log('PASS command entry: every supported boat and cart, coordinates, default nearby rail, occupied and missing rail rejection, mob variants, autocomplete and spectator guard');
+ console.log('PASS command entry: every supported boat and cart, coordinates, default nearby rail, occupied and missing rail rejection, mob variants including blue-eyed rabbit (egg, summon, save data and visual eyes), autocomplete and spectator guard');
 } finally {
  ws?.close();child.kill();await game.close();
  await rm(root,{recursive:true,force:true,maxRetries:7,retryDelay:200});

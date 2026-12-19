@@ -336,6 +336,7 @@ const I_MAGMA_CREAM=1150, QC_WART=1151,QC_WART_RIPE=1152,QC_BREWER=1153,
 const QC_FREEZE_POTION=6400,QC_REGEN_POTION=6408,QC_ABSORB_POTION=6409,QC_RESIST_POTION=6410;
 const QC_RABBIT_FOOT=6428,QC_LEAP_POTION=6429,QC_LEAP_SPLASH=6430,QC_LEAP_STRONG=6431,QC_LEAP_STRONG_SPLASH=6432;
 const QC_WEAKNESS_POTION=6433,QC_WEAKNESS_SPLASH=6434;
+const QC_XP_BOTTLE=13420;
 const QC_SPLASH_POTIONS=new Map([
  [QC_WEAKNESS_SPLASH,[QC_WEAKNESS_POTION,0x9690a7,'Splash Potion of Weakness','Взрывное зелье слабости','Вибухове зілля слабкості','Poción arrojadiza de debilidad']],
  [QC_LEAP_SPLASH,[QC_LEAP_POTION,0x8be971,'Splash Potion of Leaping','Взрывное зелье прыгучести','Вибухове зілля стрибучості','Poción arrojadiza de salto']],

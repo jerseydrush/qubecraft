@@ -303,6 +303,55 @@ console.log('PASS Magenta Dye belongs to Wool & dyes and uses the standard dye s
   assert(lit.slabSeam&&lit.stairsSeam&&lit.slabGrad>1&&lit.stairGrad>1&&lit.hasSource&&lit.off,JSON.stringify(lit));
   console.log('PASS fractional stair/slab AO and torch light, cross-chunk seams and settings toggle',lit);
  }
+ if(process.env.QC_DIM_LIGHT==='1'){
+  for(const dim of ['sift','end','nether']){
+   const result=await tab.run('('+async function(dim){
+    const save={seed:23917,dimension:dim,edits:{},mode:'creative',worldConfig:{type:'normal',structures:false},generatorVersion:qcGeneratorForSave(null)};
+    if(!await qcEnterWorld([false,save],dim))throw Error('World fixture '+dim);
+    playing=false;
+    const x=C,y=H-9,z=C+5,patch=dim==='sift'?210:3;
+    const previous=cfg.smoothLighting;
+    for(let dz=-2;dz<=3;dz++)for(let dx=-4;dx<=5;dx++)for(let h=y-2;h<H;h++)setBlock(x+dx,h,z+dz,0,true);
+    for(let dx=-2;dx<=2;dx++){setBlock(x+dx,y-1,z,3,true);setBlock(x+dx,y,z,patch,true)}
+    for(let dz=-1;dz<=1;dz++)for(let dx=-3;dx<=-1;dx++)setBlock(x+dx,y+5,z+dz,3,true);
+    function quads(cx,px,which){
+     qcMeshLighting={sky:new Map(),faces:new Map(),ambient:new Map(),soft:new Map(),torches:new Map()};
+     try{
+      const batch=()=>{const it=qcBuildMeshRows(cx,1,null,false,true,null,true),arrays=it.next().value;return arrays[which]};
+      const g=batch(),step=which===1?4:3,targetY=which===1?y+waterHeight(px,y,z)/16:y+1,total=[];
+      for(let i=0;i<g.p.length/3;i+=4){
+       const corners=Array.from({length:4},(_,j)=>{
+        const k=i+j,a=g.p[k*3],b=g.p[k*3+1],c=g.p[k*3+2];
+        const tint=which===1?getPearlWaterTint(a,c)[0]:1;
+        return {a,b,c,light:g.c[k*step]/tint,alpha:which===1?g.c[k*step+3]:1,source:g.source[k]||0};
+       });
+       if(corners.every(p=>p.b===targetY&&p.a>=px&&p.a<=px+1&&p.c>=z&&p.c<=z+1)&&new Set(corners.map(p=>p.a)).size===2&&new Set(corners.map(p=>p.c)).size===2)total.push(...corners);
+      }
+      return total;
+     }finally{qcMeshLighting=null}
+    }
+    const mean=v=>v.reduce((n,p)=>n+p.light,0)/v.length;
+    const edge=v=>v.filter(p=>p.a===x).sort((a,b)=>a.c-b.c);
+    try{
+     const which=dim==='sift'?1:0;
+     cfg.smoothLighting=true;
+     const L=quads(0,x-1,which),R=quads(1,x,which),exposed=quads(1,x+2,which),covered=quads(0,x-2,which);
+     const a=edge(L),b=edge(R),seam=a.length===2&&b.length===2&&a.every((p,i)=>Math.abs(p.light-b[i].light)<1e-7&&p.alpha===b[i].alpha);
+     setBlock(x-2,y+1,z+1,35,true);
+     const aroundTorch=quads(0,x-2,which);
+     setBlock(x-2,y+1,z+1,0,true);
+     cfg.smoothLighting=false;
+     const hard=quads(0,x-1,which);
+     return {dim,L,R,seam,open:mean(exposed),shadow:mean(covered),hard,
+      glow:which===1?mean(aroundTorch)>mean(covered):aroundTorch.some(p=>p.source>0)};
+    }finally{cfg.smoothLighting=previous}
+   }.toString()+')('+JSON.stringify(dim)+')');
+   assert(result.L.length===4&&result.R.length===4&&result.seam&&result.open>result.shadow+.15&&result.glow,JSON.stringify(result));
+   assert(new Set(result.L.map(p=>p.light.toFixed(5))).size>1,JSON.stringify(result));
+   assert(result.hard.length===4&&new Set(result.hard.map(p=>p.light.toFixed(5))).size===1,JSON.stringify(result));
+   console.log('PASS '+dim+' smooth cover gradient, cross-chunk continuity, torch response, and hard-light toggle');
+  }
+ }
  if(process.env.QC_RENDER_LIFECYCLE==='1'){
   const life=await tab.run("(async()=>{\n const rules={...DEFAULT_RULES,doMobSpawning:false};\n const enter=seed=>qcEnterWorld([true,null,seed,'creative',{type:'flat',biome:'Plains',structures:false},rules],'overworld');\n if(!await enter(68570))throw Error('Could not start disposable world');\n playing=false;\n const watched={},watch=(key,object)=>{watched[key]=0;object.addEventListener('dispose',()=>watched[key]++)};\n const woodCalls=[],drawWood=qcAnimateDimWoodEnds;\n qcAnimateDimWoodEnds=phase=>{woodCalls.push(phase);return drawWood(phase)};\n try{for(const t of [12000,12200,12400,12600,12800,13000,13201])qcAnimateLiquids(t)}\n finally{qcAnimateDimWoodEnds=drawWood}\n const oldChunk=chunks.filter(Boolean).flat()[0];if(!oldChunk)throw Error('Warm world has no chunks');\n watch('chunk',oldChunk.geometry);watch('worldMaterial',oldChunk.material);\n const bolt=qcArrowModel();let firstBolt;bolt.traverse(o=>{if(o.geometry&&!firstBolt)firstBolt=o});\n watch('bolt',firstBolt.geometry);scene.add(bolt);qcMobShots.push({mesh:bolt});\n const elemental=new THREE.Mesh(qcShotGeo,new THREE.MeshBasicMaterial());watch('sharedShotGeo',qcShotGeo);watch('shotMat',elemental.material);scene.add(elemental);qcMobShots.push({mesh:elemental});\n qcMakeParticles(P.x,P.y,P.z,'#ffffff',2);watch('particleMat',particles[0].m.material);watch('sharedParticleGeo',pGeo);\n qcEffectBubble(P,{color:0xffa500});watch('bubbleMap',qcBubbleFxTexture);watch('bubbleMats',qcEffectBubbles[0].sprite.material);\n const id=[...QC_SPLASH_POTIONS.keys()][0];qcThrowSplash(id);watch('potionMap',qcItemDropTexture(id));watch('potionMat',qcSplashShots[0].mesh.material);\n spawnDrop(P.x+.7,P.y,P.z,QC_CARVED_PUMPKIN);\n const g=qcDropModels.get(QC_CARVED_PUMPKIN);let mesh;g.traverse(o=>{if(o.geometry&&!mesh)mesh=o});\n watch('dropMesh',mesh.geometry);watch('dropSharedMaterial',mesh.material);\n handItem=qcMakeHeld(QC_CARVED_PUMPKIN);qcHeldModels.set(QC_CARVED_PUMPKIN,handItem);heldPivot.add(handItem);\n let hand;handItem.traverse(o=>{if(o.geometry&&!hand)hand=o});watch('handMesh',hand.geometry);\n const spriteM=new THREE.Sprite(new THREE.SpriteMaterial());watch('spriteGeom',spriteM.geometry);watch('spriteMat',spriteM.material);disposeMesh(spriteM);\n if(!await enter(68571))throw Error('Could not switch disposable world');\n return {watched,woodCalls:woodCalls.length,state:{mobs:qcMobShots.length,particles:particles.length,splashes:qcSplashShots.length,bubbles:qcEffectBubbles.length,oldChunk:!!oldChunk.parent,holding:!!handItem,dropModel:qcDropModels.has(QC_CARVED_PUMPKIN)}};\n})()");
   assert.equal(life.woodCalls,2);
@@ -310,6 +359,74 @@ console.log('PASS Magenta Dye belongs to Wool & dyes and uses the standard dye s
   for(const name of ['worldMaterial','sharedShotGeo','sharedParticleGeo','dropSharedMaterial','spriteGeom'])assert.equal(life.watched[name],0,name);
   assert.deepEqual(life.state,{mobs:0,particles:0,splashes:0,bubbles:0,oldChunk:false,holding:false,dropModel:false});
   console.log('Two real world loads dispose owned chunks, projectiles, potion and particle resources and retain shared atlas/geometry');
+ }
+ if(process.env.QC_CLOUD_TOGGLE==='1'){
+  await poll(()=>tab.run("previewClouds.length>0"));
+  const check=await tab.run('('+function(){
+   const toggle=$('qc-show-clouds'),dim=qcDimName;
+   const defaultOn=toggle.checked&&cfg.showClouds&&previewClouds.every(([c])=>c.visible);
+   try{
+    qcDimName='overworld';qcUpdateCloudField(0);const initial=qcCloudField.visible;
+    toggle.click();renderPanorama(performance.now());const off=cfg.showClouds===false&&!qcCloudField.visible&&previewClouds.every(([c])=>!c.visible);
+    toggle.click();renderPanorama(performance.now());const on=cfg.showClouds&&qcCloudField.visible&&previewClouds.every(([c])=>c.visible);
+    qcDimName='nether';qcUpdateCloudField(0);const dimensions=!qcCloudField.visible;
+    toggle.click();
+    return {defaultOn,initial,off,on,dimensions};
+   }finally{qcDimName=dim}
+  }.toString()+')()');
+  assert(Object.values(check).every(Boolean),JSON.stringify(check));
+  const reopened=await page(first);
+  await poll(()=>reopened.run("typeof renderPanorama==='function'&&previewClouds.length>0&&cfg.showClouds===false&&!$('qc-show-clouds').checked&&previewClouds.every(([c])=>!c.visible)"));
+  console.log('PASS clouds can be disabled and re-enabled in world and title, absent in Nether, and persist across page loads');
+ }
+ if(process.env.QC_COMMAND_BLOCKS==='1'){
+  const blocks=await tab.run('('+async function(){
+   const enter=(s=null)=>qcEnterWorld(s?[false,s]:[true,null,67321,'creative',{type:'flat',structures:false,allowCheats:true}],'overworld');
+   if(!await enter())throw Error('fixture load');
+   const [impulse,chain,repeat]=QC_CB_IDS,x=C+5,y=Math.floor(P.y)+5,z=C+7;
+   const a=[x,y,z],b=[x+1,y,z],c=[x+3,y,z],power=[x,y,z-1],at=p=>idx(...p);
+   Object.assign(P,{x:x+.5,y:y-.4,z:z+2.5,hp:20});
+   qcRSReset();setBlock(...a,impulse+3,true);setBlock(...b,chain+3,true);setBlock(...c,repeat+3,true);
+   const inCatalogue=QC_CB_IDS.every(id=>qcCreativeInventoryGroups().some(g=>g[3].includes(id)))&&qcAtlasDiagnostics().collisions.length===0;
+   const clicked=qcCBUse(a,get(...a)),dialog=document.getElementById('qc-cb-dialog'),input=dialog?.querySelector('textarea');
+   const long='say '+Array(250).fill('command ').join('')+'x'.repeat(1500);
+   if(!input)throw Error('Command block editor did not open');
+   const accepted=input.maxLength===4096&&qcCBClean(long)===long&&QCCommandSyntax.parse('/'+long)===null;
+   input.value=long;dialog.querySelector('form').requestSubmit();
+   const wrote=qcCBRows.get(at(a))?.command===long&&!document.getElementById('qc-cb-dialog');
+   playing=false;gamerules.commandBlockOutput=false;
+   const beforeLog=qcChatLog.length,out=qcCBExecute(long,[x,y,z]),quiet=beforeLog===qcChatLog.length;
+   const row=(command,always=false,conditional=false)=>({command,always,conditional,output:'',powered:false,ok:false});
+   qcCBRows.set(at(a),row('setblock ~ ~1 ~ stone'));qcCBRows.set(at(b),row('setblock ~ ~1 ~ dirt',true,true));
+   qcCBRows.set(at(c),row('time add 1',true));
+   qcRedstoneTick(.05);
+   const unpowered=get(x,y+1,z)===0&&get(x+1,y+1,z)===0;
+   const preTime=qcWorldTick();setBlock(...power,QC_REDSTONE_BLOCK,true);qcRedstoneTick(.05);
+   const didRun=get(x,y+1,z)===3&&get(x+1,y+1,z)===2&&qcWorldTick()===preTime+1;
+   setBlock(x,y+1,z,0,true);qcRedstoneTick(.05);
+   const edgeOnly=get(x,y+1,z)===0&&qcWorldTick()===preTime+2;
+   setBlock(...power,0,true);qcRedstoneTick(.05);
+   qcCBRows.get(at(a)).command='setblock ~ ~70 ~ stone';
+   setBlock(x+1,y+1,z,0,true);setBlock(...power,QC_REDSTONE_BLOCK,true);qcRedstoneTick(.05);
+   const failedChain=get(x+1,y+1,z)===0&&!qcCBRows.get(at(a)).ok;
+   setBlock(...power,0,true);
+   runCmd('/gamerule commandBlockOutput true');
+   const rule=gamerules.commandBlockOutput===true;
+   const saved=worldPayload();
+   if(!await enter(saved))throw Error('fixture save load');
+   playing=false;
+   const persisted=qcCBRows.size===3&&qcCBRows.get(at(b))?.conditional===true&&qcCBRows.get(at(c))?.always===true;
+   qcSetMode13('survival');
+   const survival=!qcCBCanEdit()&&!qcCreativeAcquire(impulse,1)&&qcCBUse(a,get(...a))&&!document.getElementById('qc-cb-dialog');
+   qcSetMode13('creative');worldConfig.allowCheats=false;
+   const disabled=!qcCBCanEdit()&&!qcCreativeAcquire(repeat,1)&&!qcCBExecute('time set noon',[x,y,z]).ok;
+   worldConfig.allowCheats=true;
+   const forbidden=['/op test','/unop test','/dimension nether','/test:addon','/me says this'].every(v=>qcCBClean(v)===null)&&qcCBClean('/gamemode creative')!==null;
+   const bounded=qcCBClean('say '+'x'.repeat(4093))===null;
+   return {inCatalogue,clicked,accepted,wrote,long:out.ok&&out.output.length>3000,quiet,unpowered,didRun,edgeOnly,failedChain,rule,persisted,survival,disabled,forbidden,bounded};
+  }.toString()+')()');
+  assert(Object.values(blocks).every(Boolean),JSON.stringify(blocks));
+  console.log('PASS command block editor, three variants, 4096-char local commands, redstone edge, repeating, conditional chain, gamerule, save/reload and edit permissions');
  }
  assert.deepEqual(errors,[]);
  console.log('Atlas worker used on first load, versioned IndexedDB cache used on reload, byte-equivalent Canvas fallback and real app boot');

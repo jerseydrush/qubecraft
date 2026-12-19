@@ -94,7 +94,14 @@ try {
  await poll(()=>host("qc15Roster.some(p=>p.nick==='AudioGuest'&&p.ready)"));
  const readyAudio=handle=>handle("cfg.captureMouse=false;cfg.snd=true;cfg.amb=.7;qcAudioGesture=true;qcStartSound();audio.resume().then(()=>Boolean(audio))");
  await readyAudio(host);await readyAudio(guest);
- await host('isRaining=true;isThunder=false;weatherTimer=120;wetView=1;');
+ await host(`cfg.music=.7;P.y=40;isRaining=true;isThunder=true;weatherTimer=120;wetView=1;gamerules.doWeatherCycle=false;
+   const renderBeforeTitle=renderer.render.bind(renderer);
+   window.qcTitleFrames=[];renderer.render=(scene,camera)=>{
+    if(qcTitleWasVisible){qcTitleFrames.push({preview:scene===preview,worldWeather:weather.visible,filtered:!!renderer.domElement.style.filter})}
+    return renderBeforeTitle(scene,camera);
+   };
+ `);
+ await poll(()=>host('weather.visible&&qcWeatherAudio?.master.gain.value>.01'));
  await poll(()=>host('qcWorldAudioLive()&&qcAudio.worldOutput.gain.value>.5&&ambGain.gain.value>.05'));
  await poll(()=>guest('qcWorldAudioLive()&&qcAudio.worldOutput.gain.value>.5&&ambGain.gain.value>.05'));
  await key(guest,'KeyT','t',84);
@@ -105,9 +112,11 @@ try {
  await host('pause()');
  await poll(()=>host("!playing&&!$ ('menu').classList.contains('hide')&&qcWorldAudioLive()&&qcAudio.worldOutput.gain.value>.5&&ambGain.gain.value>.05"));
  console.log('PASS sound buses stay live under guest chat/inventory and host pause menu');
- await host("$('to-main').click()");
- await poll(()=>host('panoramaMenu&&!qc15Room&&qcAudioExited&&!qcWorldAudioLive()&&qcAudio.worldOutput.gain.value===0'));
- console.log('PASS exiting the host world to panorama shuts down world audio');
+ await host(`renderer.domElement.style.filter='brightness(1.55)';$('hurt-overlay').style.background='red';window.qcTitleFrames=[];$('to-main').click()`);
+ await poll(()=>host('panoramaMenu&&!qc15Room&&qcAudioExited&&!qcWorldAudioLive()&&qcAudio.worldOutput.gain.value===0&&qcAudio.worldFxGain.gain.value===0&&wMat.opacity===0&&qcTitleFrames.length>=3'));
+ assert(await host("qcTitleFrames.every(f=>f.preview&&!f.worldWeather&&!f.filtered)&&!$('hurt-overlay').style.background&&isRaining"));
+ await poll(()=>host("qcWeatherAudio.master.gain.value===0&&qcAudio.worldMusicGain.gain.value===0&&qcBackdrop.mode==='menu'&&qcAudio.menuGain.gain.value>.03"));
+ console.log('PASS rainy world exits to dry panorama: no rain visuals, lingering filters, or world audio; title music remains');
  assert.deepEqual(log,[]);
 
 } finally {

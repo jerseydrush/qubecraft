@@ -1,5 +1,5 @@
 'use strict';
-qcSetupControls();view();applyLang();qcStartLanternIndex();qcProfileInit();
+qcCBInstall();qcSetupControls();view();applyLang();qcStartLanternIndex();qcProfileInit();
 const preview=new THREE.Scene();preview.background=new THREE.Color('#8fc7f0');preview.fog=new THREE.Fog('#8fc7f0',13,34);
 const previewCamera=new THREE.PerspectiveCamera(59,1,.1,105),previewMeshes=[],previewClouds=[];
 let previewY=32,previewTargetY=20,previewTargetX=48,previewTargetZ=48,previewWaterFound=false,qcPreviewMaterials=[],qcPreviewJob=null;
@@ -46,7 +46,7 @@ function* qcPanoramaSteps(){
  const cloudMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.78});
  for(const [x,offset,z,w] of [[30,7,27,13],[57,7,25,11],[71,8,46,14],[22,5,55,12],[48,8,72,14]]){
   const cloud=new THREE.Mesh(new THREE.BoxGeometry(w,.95,5),cloudMat);
-  cloud.position.set(x,previewY+offset,z);preview.add(cloud);previewClouds.push([cloud,x]);
+  cloud.position.set(x,previewY+offset,z);cloud.visible=cfg.showClouds;preview.add(cloud);previewClouds.push([cloud,x]);
  }
 }
 let qcPreviewData;
@@ -109,7 +109,10 @@ function renderPanorama(t){
  const eye=qcPanoramaEyeHeight(x,z,previewY+Math.sin(a)*.65);
  previewCamera.position.set(x,eye,z);
  previewCamera.lookAt(previewTargetX,Math.min(eye-4,previewTargetY),previewTargetZ);
- for(const [cloud,origin] of previewClouds)cloud.position.x=18+wrap(origin-18+ms*.00055,0,66);
+ for(const [cloud,origin] of previewClouds){
+  cloud.visible=cfg.showClouds;
+  if(cloud.visible)cloud.position.x=18+wrap(origin-18+ms*.00055,0,66);
+ }
  renderer.render(preview,previewCamera);
 }
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -132,6 +135,7 @@ function qcAnimateFire(frame){
  }
  let qcLiquidFrame=-1,qcPortalAnimFrame=-1;
 const qcPortalPalettes=[[130,['#321064','#7132b9','#a64ef0','#d991ff']],[133,['#080d25','#22264d','#4a43a8','#99d9ff']],[134,['#183666','#397dad','#70c8dc','#d6feff']]];
+qcMountRegister();
 function qcAnimatePortals(ms){
  if(reducedMotion.matches||!qcPortalCells.size)return;
  const frame=Math.floor(ms/(qcQualityProfile?.name==='low'?175:100));if(frame===qcPortalAnimFrame)return;qcPortalAnimFrame=frame;
@@ -190,7 +194,17 @@ for(const [id,tile,source] of [[58,328,4],[59,329,13],[60,313,15],[113,323,54]])
 }
 tex.needsUpdate=true;
 qcPackInit();
-let prevT=0;
+let prevT=0,qcTitleWasVisible=false;
+function qcPrepareTitlePanorama(){
+ // The menu owns a separate scene but shares the canvas and audio context.
+ // Clear the world's transient visuals and silence its sources on entry only.
+ qcLeaveWorldAudio();
+ weather.visible=false;wMat.opacity=0;
+ if(qc14Bolt||qc14Flash)qc14ClearLightning();
+ renderer.domElement.style.filter='';
+ hurtFlash=0;$('hurt-overlay').style.background='';
+ qcPreviewDrawn=-1;
+}
 function qcGameFrame(t){
  qcQualityProfile?.step(t,!document.hidden&&!qcWorldLoading&&playing);
  qcTickGameViewport(t);
@@ -203,15 +217,18 @@ function qcGameFrame(t){
  const dt=Math.max(0,Math.min(.05,(t-prevT)/1000));prevT=t;qcBowUpdate();qc14TickPointer(dt);qcTickSpyglass(dt);
  if(dt>0)fps=Math.round(fps*.9+.1/dt);
  const inMenu=['menu','worlds','world-create','settings','qc15-network','qc-profile-screen','qc-language-screen'].some(id=>$(id)&&!$(id).classList.contains('hide'));
- if(canvas.classList.contains('qc-menu-view')!==inMenu)canvas.classList.toggle('qc-menu-view',inMenu);
- qcTickCaptions(inMenu);qcTickAudio(dt,inMenu);qcBossUI(!inMenu&&worldLoaded&&!qcHudHidden());
  if(!worldLoaded&&playing){show(false);panoramaMenu=true;qcWorldError();}
- if(!worldLoaded||inMenu&&panoramaMenu){qcHeatVisual(true);qcStepPanorama();renderPanorama(t);return}
+ const title=!worldLoaded||panoramaMenu;
+ if(title&&!qcTitleWasVisible)qcPrepareTitlePanorama();
+ qcTitleWasVisible=title;
+ if(canvas.classList.contains('qc-menu-view')!==(title||inMenu))canvas.classList.toggle('qc-menu-view',title||inMenu);
+ qcTickCaptions(title||inMenu);qcTickAudio(dt,title||inMenu);qcBossUI(!title&&!inMenu&&worldLoaded&&!qcHudHidden());
+ if(title){qcHeatVisual(true);qcStepPanorama();renderPanorama(t);return}
  qcPreviewDrawn=-1;
  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('item-toast').classList.remove('show')}
   qc15NetTick(dt);
   if(playing&&qc15Guest()){if(qc15Room.ready){physics(dt);updateMining(dt);qcStepPlayerArrows(dt)}}
-  if(!qc15Guest()&&(playing||qc15Room?.host)&&!qc15Room?.awaitingDisk&&!qc15Room?.restoringDisk){if(playing){if(qcStepDimension(dt))return;physics(dt)}else qcStepEmptyBoats(dt);if(playing||qc15Room?.host)updateMobs(dt);qcTransportStep(dt);updateDrops(dt);qcStepFishing(dt);stepWater(dt);qcStepLavaDrips(dt);qcStepFrostWalk(dt);stepIceHeat(dt);qcStepLampParticles(dt);stepLava(dt);stepFall(dt);updateFalling(dt);qcCampfireTick(dt);decayLeaves(dt*gamerules.randomTickSpeed);qcStepGroundFire(dt);qcStepChorusSupport();qcStepNaturalGrowth(dt);qcCoralTick(dt);updateFuses(dt);updateShots(dt);qcTridentTick(dt);qcTickStuckBolts(dt);qcStepPlayerArrows(dt);updateMining(dt);qcRepeatPlacement(dt);updateSurvival(dt);updateEnvironment(dt)}
+  if(!qc15Guest()&&(playing||qc15Room?.host)&&!qc15Room?.awaitingDisk&&!qc15Room?.restoringDisk){qcLeadBegin();if(playing){if(qcStepDimension(dt))return;physics(dt)}else qcStepEmptyBoats(dt);if(playing||qc15Room?.host)updateMobs(dt);qcLeadStep(dt);qcTransportStep(dt);updateDrops(dt);qcStepFishing(dt);stepWater(dt);qcStepLavaDrips(dt);qcStepFrostWalk(dt);stepIceHeat(dt);qcStepLampParticles(dt);stepLava(dt);stepFall(dt);updateFalling(dt);qcCampfireTick(dt);decayLeaves(dt*gamerules.randomTickSpeed);qcStepGroundFire(dt);qcStepChorusSupport();qcStepNaturalGrowth(dt);qcCoralTick(dt);updateFuses(dt);updateShots(dt);qcTridentTick(dt);qcTickStuckBolts(dt);qcStepPlayerArrows(dt);updateMining(dt);qcRepeatPlacement(dt);updateSurvival(dt);updateEnvironment(dt)}
  if(gameMode==='creative')qcFrozenHud();
  qcEffectUiRender(t,!inMenu&&worldLoaded);
  if(inMenu)updateEnvironment(reducedMotion.matches?0:dt,true);
@@ -219,6 +236,7 @@ function qcGameFrame(t){
  for(const m of mobs)qcRenderMobTint(m);
  qcLightProjectiles();
  for(const b of qcBoats)qcShadeBoat(b);
+ qcTransportCartFlashes(t);
  for(const f of falling)qcShadeFalling(f,dt);
  for(const d of drops)if(QC_BOAT_TYPES.has(d.id))d.m.material.color.setScalar(qcEntityLight(d.x,d.y,d.z));
  if(!inMenu){if(!qc15Guest())stepFurnaces(dt);qc14StepOreGlow(dt);renderer.domElement.style.filter=P.qcNightVision>0&&P.hp>0?'brightness(1.55) contrast(.86)':'';if(!qc15Guest()){qcStepBrewing(dt);qcStepCopper(dt);if(playing||qcBookDialog||qc15Room?.host||qcChestOpen?.id===QC_TRAPPED_CHEST||qcRSTrappedSignals.size)qcRedstoneTick(dt)}}
@@ -244,9 +262,10 @@ function qcGameFrame(t){
   const nowWeather=!isRaining?'Clear':bm==='Winter'||bm==='Mountains'&&P.y>=39?(isThunder?'Thunder snow':'Snow'):bm==='Desert'?(isThunder?'Thunder sandstorm':'Sandstorm'):isThunder?'Thunderstorm':'Rain';
   const changed=Object.entries(gamerules).filter(([k,v])=>DEFAULT_RULES[k]!==v).map(([k,v])=>k+'='+v);
   const layer=MIN_Y<0&&P.y<0?qc13Text('Deepslate','Глубинный сланец','Глибинний сланець','Pizarra profunda')+' · ':'';
-  $('f3').textContent=`Qubecraft v1.6 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nLayer: ${layer}Y ${MIN_Y}…${H-1}\nSeed: ${seed}\nWeather: ${nowWeather}\nTime: ${qcWorldTick()} / 24000\nGamerules changed: ${changed.join(', ')||'None'}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
+  $('f3').textContent=`Qubecraft v1.6.1 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nLayer: ${layer}Y ${MIN_Y}…${H-1}\nSeed: ${seed}\nWeather: ${nowWeather}\nTime: ${qcWorldTick()} / 24000\nGamerules changed: ${changed.join(', ')||'None'}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
  }
  const waterMedium=qcCameraWater();qcWaterViewSide(waterMedium);
+ qcLeadRender(inMenu,t);
  const renderWorld=()=>{
   if(qcShotQueued&&playing&&!inMenu)qcShotCaptureFrame();else{if(qcShotQueued){qcShotQueued=false;qcShotBusy=false;}const lightningFrame=qc14Flash>0&&!inMenu&&!waterMedium&&qcDimension()==='overworld'&&!isLava(get(Math.floor(camera.position.x),Math.floor(camera.position.y),Math.floor(camera.position.z)))&&scene.background?.isColor;
  if(lightningFrame){qc14SkyWithoutFlash.copy(scene.background);scene.background.lerp(qc14LightningColor,qc14Flash)}

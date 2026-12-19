@@ -78,6 +78,33 @@ try {
   giveToHotbar(QC16_TEMPLATE,1);
   ensure(qc16StationCommit(QC16_SMITH,{first:diamond,index:0}),'smith commit');
   ensure(qcWearValue(nether,qcInvWear[nether][0])===qcGearMax(nether)-23&&qcEnchantments(qcInvWear[nether][0]).protection===2&&!P.inv[diamond]&&!P.inv[QC16_TEMPLATE]&&!P.inv[QC_NETHERITE_INGOT],'smith preserves wear + enchantments and consumes inputs');
+  // The Creative catalogue uses this acquisition path rather than the empty-map action.
+  gameMode='creative';P.x=16;P.z=16;
+  const surveyY=MIN_Y+H-4;
+  for(let u=0;u<8;u++)for(let v=0;v<16;v++)for(let d=0;d<5;d++)setBlock(u*2+1,surveyY-d,v*2+1,9,true);
+  for(let u=8;u<16;u++)for(let v=0;v<16;v++)setBlock(u*2+1,surveyY,v*2+1,u<12?210:56,true);
+  ensure(qcCreativeAcquire(QC16_MAP,1),'acquire a filled map directly from Creative');
+  const survey=qcInvWear[QC16_MAP]?.[0]?.qcMap;
+  ensure(survey?.cells[0]==='8'&&survey.cells[8]==='e'&&survey.cells[15]==='5','survey distinguishes deep water and snow: '+survey?.cells?.slice(0,16));
+  ensure(qcSetHotStack(activeSlot,QC16_MAP,0),'hold Creative map');
+  playing=true;qcViewMode=0;document.getElementById('chat-box').classList.add('hide');
+  const target=new THREE.WebGLRenderTarget(256,192),prior=renderer.getRenderTarget(),aspect=handCam.aspect;
+  try{
+   renderer.setRenderTarget(target);renderer.clear();handCam.aspect=4/3;handCam.updateProjectionMatrix();
+   renderHand(performance.now(),.016);
+   const pixels=new Uint8Array(256*192*4);renderer.readRenderTargetPixels(target,0,0,256,192,pixels);
+   let blue=0,snow=0;
+   for(let i=0;i<pixels.length;i+=4){const [r,g,b]=pixels.subarray(i,i+3);
+    if(b>g&&g>r&&b-r>8)blue++;
+    if(r>170&&g>175&&b>175&&b>=r)snow++;
+   }
+   ensure(blue>40&&snow>40,'held map terrain is actually visible in WebGL: '+blue+' water, '+snow+' snow pixels');
+  }finally{
+   renderer.setRenderTarget(prior);target.dispose();handCam.aspect=aspect;handCam.updateProjectionMatrix();
+  }
+  delete qcInvWear[QC16_MAP];renderHand(performance.now(),.016);
+  ensure(qcInvWear[QC16_MAP]?.[0]?.qcMap?.cells===survey.cells,'legacy blank filled map surveys terrain when held');
+  qcTakeInvStack(QC16_MAP,0,1);gameMode='survival';
   giveToHotbar(QC16_EMPTY_MAP,2);
   P.x=16;P.z=16;ensure(qc16StationInteract(0,QC16_EMPTY_MAP),'use first map');
   P.x=48;P.z=16;ensure(qc16StationInteract(0,QC16_EMPTY_MAP),'use second map');
@@ -181,7 +208,7 @@ try {
   return {maps:true,frames:true,smithing:true,loot:true,fletching:!!fletching};
  });
  assert.deepEqual(report,{maps:true,frames:true,smithing:true,loot:true,fletching:true});
- console.log('PASS survival template smithing, map survey, 64-block merge, real framed map with persisted pixels, loot and fletching');
+ console.log('PASS Creative and legacy maps show visible WebGL terrain; survival survey, merge and frame persistence; smithing, loot and fletching');
  console.log('PASS grindstone model, canonical recipe, real interaction, repair and disenchant');
  console.log('PASS iron armor creative search in four locales; all armor tiers and recipe use material names');
 } finally {

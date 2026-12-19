@@ -4,12 +4,12 @@
  const modes=Object.freeze({s:'survival',survival:'survival','0':'survival',c:'creative',creative:'creative','1':'creative',a:'adventure',adventure:'adventure',sp:'spectator',spectator:'spectator','2':'spectator','3':'spectator'});
  const readOnly=new Set(['list','help','seed','say','me']);
  const known=new Set(['help','list','seed','say','me','tp','setworldspawn','spawnpoint','gamerule','time','weather','give','clear','summon','kill','effect','gamemode','setblock','fill','difficulty','locate','dimension','enchant','op','unop']);
- function parse(input){
-  if(typeof input!=='string'||input.length>512||/[\u0000-\u001f\u007f]/u.test(input))return null;
+ function parse(input,limit=512){
+  if(typeof input!=='string'||input.length>Math.min(4097,limit)||/[\u0000-\u001f\u007f]/u.test(input))return null;
   const pattern=/^\/([a-z][a-z0-9_-]*(?::[a-z][a-z0-9_-]*)?)(?: +([\s\S]*))?$/iu,raw=input.trim(),lead=pattern.exec(raw);
   if(!lead)return null;
   const source=lead[1].toLowerCase(),head=aliases[source]||source,body=lead[2]||'',tokens=[];
-  let value='',quote='',started=false;
+  let value='',quote='',started=false,selector=false,selectorQuote='';
   for(let index=0;index<body.length;index++){
    const char=body[index];
    if(quote){
@@ -17,13 +17,23 @@
     if(char==='\\'&&(body[index+1]===quote||body[index+1]==='\\')){value+=body[++index];continue}
     value+=char;continue;
    }
+   if(selector){
+    value+=char;
+    if(selectorQuote){
+     if(char==='\\'&&(body[index+1]===selectorQuote||body[index+1]==='\\')){value+=body[++index];continue}
+     if(char===selectorQuote)selectorQuote='';
+    }else if(char==='"'||char==="'")selectorQuote=char;
+    else if(char===']')selector=false;
+    continue;
+   }
+   if(char==='['&&/^@[sapre]$/iu.test(value)){value+=char;selector=true;continue}
    if(char===' '){if(started){tokens.push(value);value='';started=false;}continue}
    if((char==='"'||char==="'")&&!started){quote=char;started=true;continue}
    value+=char;started=true;
   }
-  if(quote)return null;
+  if(quote||selectorQuote)return null;
   if(started)tokens.push(value);
-  if(tokens.length>32)return null;
+  if(tokens.length>32&&!(limit>512&&head==='say'))return null;
   return {head,source,tokens,body,raw};
  }
  function isPublic(command){

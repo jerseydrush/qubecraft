@@ -122,6 +122,77 @@ try {
  },kit);
  console.log('PASS tipped-only Survival bow consumes correct ammo and collision applies poison');
 
+ const bottles=await host(()=>{
+  const id=QC_XP_BOTTLE;
+  const assert=(v,message)=>{if(!v)throw Error(message)};
+  assert(validItem(id)&&!placeable(id)&&qcStackLimit(id)===64,'bottle registry/cap');
+  assert(!RECIPES.some(r=>r.out===id)&&QC_BREW_LABELS.some(([b])=>b===id),'bottle crafting or category');
+  const icon=document.createElement('canvas');icon.width=icon.height=32;const ctx=icon.getContext('2d');
+  assert(qcPaintPotion(ctx,id)&&ctx.getImageData(0,0,32,32).data.some((v,i)=>i%4===3&&v===255),'bottle icon missing');
+  const samples=Array.from({length:32},(_,i)=>qcMineshaftLoot([i+5,-8,19],true).find(row=>row?.[0]===id)?.[1]||0);
+  assert(samples.some(n=>n>0)&&samples.some(n=>n===0)&&Math.max(...samples)<=4,'bottle loot bounds');
+  for(const kind of ['treasure','stronghold','igloo','fortress','bastion']){
+   const found=new Set();
+   for(let x=2;x<42;x++)for(let z=2;z<20;z++){
+    const slots=qcLootSlots(idx(x,12,z),{kind});
+    for(const item of slots)if(item)found.add(item[0]);
+   }
+   assert(found.has(id)&&found.has(QC_SADDLE)&&[...QC_HORSE_ARMOR.keys()].some(a=>found.has(a)),'generated loot missing in '+kind);
+  }
+  giveToHotbar(id,64);activeSlot=hotbar.indexOf(id);P.pitch=-1.55;
+  assert(P.inv[id]===64&&activeSlot>=0,'bottle stack');
+  const baseline=qcMobXp;
+  const totals=[];
+  for(const mode of ['survival','creative']){
+   gameMode=mode;
+   const initial=P.inv[id];assert(act(true,false),'throw not handled');
+   assert(P.inv[id]===initial-(mode==='survival'?1:0),'wrong bottle consumption');
+   for(let i=0;i<60&&qcSplashShots.length;i++)qcStepSplashes(.022);
+   assert(!qcSplashShots.length&&qcXpOrbs.length>0,'throw did not break into orbs');
+   const total=qcXpOrbs.reduce((a,b)=>a+b.count,0);assert(total>=3&&total<=11,'XP outside inclusive bounds');
+   totals.push(total);
+   gameMode='survival';
+   for(let i=0;i<100&&qcXpOrbs.length;i++)qcStepXp(.022);
+   assert(!qcXpOrbs.length&&qcMobXp===baseline+totals.reduce((a,b)=>a+b,0),'orbs were not collected');
+  }
+  return totals;
+ });
+ assert(bottles.every(x=>x>=3&&x<=11));
+ console.log('PASS stack of 64, no recipe, creative catalogue art, mineshaft loot, actual throw/impact/XP collection, Survival consume and Creative retain');
+
+ await host(()=>{
+  const assert=(v,msg)=>{if(!v)throw Error(msg)};
+  const full=[QC_WATER_BUCKET,QC_LAVA_BUCKET,QC_PEARL_BUCKET,QC_MILK_BUCKET,QC_WATER_FLASK,QC_PEARL_FLASK,
+   QC_DRAGON_FLASK,QC_LAVA_FLASK,QC_HONEY_BOTTLE,...qcCauldronFlaskDyes.keys(),QC_WEAKNESS_POTION,QC_AWKWARD,
+   ...QC_STRONG_POTIONS.keys(),...QC_SPLASH_POTIONS.keys(),...QC16_LINGERING.keys()];
+  assert(full.every(id=>qcStackLimit(id)===1),'filled containers stack');
+  assert([QC_BUCKET,QC_BOTTLE,QC_XP_BOTTLE].every(id=>qcStackLimit(id)===64),'empty container or XP stack cap');
+  const original={inv:P.inv,hotbar:hotbar.slice(),activeSlot,stacks:qcStackSave(),hotStacks:qcHotStackRefs.map(q=>q?.slice()||null),qcOffHand:qcOffHand?.slice()||null};
+  try{
+   P.inv={[QC_WATER_BUCKET]:40,[QC_WATER_FLASK]:5,[QC_BOTTLE]:80};
+   hotbar=Array(9).fill(0);hotbar[0]=QC_WATER_BUCKET;activeSlot=0;
+   qcLoadStacks({invStacks:[[QC_WATER_BUCKET,[40]],[QC_WATER_FLASK,[5]],[QC_BOTTLE,[16,16,16,16,16]]],hotStacks:[[QC_WATER_BUCKET,0]]});
+   assert(qcStackList(QC_WATER_BUCKET).length===40&&qcStackList(QC_WATER_FLASK).length===5,'legacy aggregate inventory lost');
+   assert(qcStackList(QC_BOTTLE).reduce((n,q)=>n+q,0)===80&&hotbar[0]===QC_WATER_BUCKET,'legacy empty bottles or hotbar lost');
+   assert(qcInventoryUsed()>QC_INVENTORY_CAP&&qcInventoryRoom(QC_WATER_BUCKET)===0&&P.inv[QC_WATER_BUCKET]===40,'legacy over-cap inventory trimmed');
+   const oldChest=Array.from({length:27},()=>[QC_WATER_BUCKET,64]);
+   const normalized=qcChestArray(oldChest);
+   assert(normalized.length===1728&&normalized.every(q=>q[0]===QC_WATER_BUCKET&&q[1]===1)&&qcChestArray(normalized).length===1728,'legacy chest normalization truncated items');
+   P.inv={[QC_BUCKET]:3,[QC_BOTTLE]:3};
+   hotbar=Array(9).fill(0);hotbar[0]=QC_BUCKET;hotbar[1]=QC_BOTTLE;qcLoadStacks(null);
+   activeSlot=0;qcExchangeBucket(QC_BUCKET,QC_WATER_BUCKET,false);
+   assert(P.inv[QC_BUCKET]===2&&P.inv[QC_WATER_BUCKET]===1&&hotbar[0]===QC_WATER_BUCKET,'water bucket exchange');
+   activeSlot=1;qcExchangeBottle(QC_BOTTLE,QC_WATER_FLASK);
+   assert(P.inv[QC_BOTTLE]===2&&P.inv[QC_WATER_FLASK]===1&&hotbar[1]===QC_WATER_FLASK,'water bottle exchange');
+   qcExchangeBottle(QC_WATER_FLASK,QC_BOTTLE);
+   assert(P.inv[QC_BOTTLE]===3&&!P.inv[QC_WATER_FLASK]&&qcStackList(QC_BOTTLE).join()=== '3','empty bottle not restacked');
+  } finally {
+   P.inv=original.inv;hotbar=original.hotbar;activeSlot=original.activeSlot;
+   qcLoadStacks({invStacks:original.stacks,hotStacks:original.hotStacks,qcOffHand:original.qcOffHand});renderBar();
+  }
+ });
+ console.log('PASS filled buckets and bottles use single slots, empty and XP containers stack, exchanges work, oversized legacy inventory and chests retain all contents');
+
  const guest=await page();
  const open=(h,nick,create,code='')=>evalWith(h,(nick,create,code)=>{
   qc15ShowNet();qc15SetMode('private');qc15Nick.value=nick;qc15Code.value=code;
@@ -149,6 +220,18 @@ try {
  },kit);
  await poll(()=>guest('P.qcPoison>0&&P.hp<20'),10000);
  console.log('PASS two clients: host-authoritative cloud replication/effect and tipped-arrow PvP damage/effect');
+ const fixture=await host(()=>{
+  const a=qc15Room.accounts.get(qc15Roster.find(p=>p.nick==='PotionGuest').id),x=Math.floor(P.x),y=Math.floor(P.y),z=Math.floor(P.z)+6;
+  setBlock(x,y-1,z,3);setBlock(x,y,z,0);setBlock(x,y+1,z,0);
+  a.p=[x+.5,y,z+.5,0,-1.55];a.qcXp=0;a.inv[QC_XP_BOTTLE]=2;a.hotbar[0]=QC_XP_BOTTLE;a.activeSlot=0;
+  qc15Send({type:'move',to:a.netId,data:a.p});qc15SendInventory(a.netId,a);
+  return qcMobXp;
+ });
+ await poll(()=>guest('P.inv[QC_XP_BOTTLE]===2&&P.pitch<-.9'));
+ await guest('globalThis.testXpFx=0; const xpFx=qcXpBottleFx; qcXpBottleFx=(...p)=>{++testXpFx;xpFx(...p)};act(true,false)');
+ await poll(()=>guest('P.inv[QC_XP_BOTTLE]===1&&qcMobXp>=3&&qcMobXp<=11&&testXpFx===1'));
+ assert.equal(await host('qcMobXp'),fixture);
+ console.log('PASS two clients: guest bottle throw consumes one, replicates impact, awards 3–11 guest XP without crediting host');
 } finally {
  if(ws?.readyState===1)ws.send(JSON.stringify({id:99999999,method:'Browser.close'}));
  if(child.exitCode===null)await Promise.race([once(child,'exit'),pause(1500)]).catch(()=>{});

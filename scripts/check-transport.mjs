@@ -17,7 +17,7 @@ const url='http://127.0.0.1:'+game.server.address().port+'/?village-trade-test=1
 const root=await mkdtemp(join(tmpdir(),'qubecraft-transport-'));
 const chrome=process.env.CHROME_PATH||(process.platform==='win32'?'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe':'chromium');
 const child=spawn(chrome,['--headless=new','--remote-debugging-port=0','--user-data-dir='+root,'--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling','--no-sandbox','about:blank'],{stdio:'ignore',windowsHide:true});
-const log=[];let ws;
+const log=[];let ws,closeBrowser;
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 async function poll(fn,ms=65000){
  const end=Date.now()+ms;do{try{const answer=await fn();if(answer)return answer}catch(e){if(!/not defined|destroyed|context|ENOENT/i.test(String(e)))throw e}await pause(100)}while(Date.now()<end);
@@ -34,6 +34,7 @@ try{
   else if(m.method==='Runtime.exceptionThrown')log.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);
   else if(m.method==='Runtime.consoleAPICalled'&&m.params.type==='error')log.push(m.params.args.map(x=>x.description||x.value||'').join(' '));
  });
+ closeBrowser=()=>cdp('Browser.close');
  const {targetInfos}=await cdp('Target.getTargets');
  const {sessionId}=await cdp('Target.attachToTarget',{targetId:targetInfos.find(t=>t.type==='page').targetId,flatten:true});
  await cdp('Runtime.enable',{},sessionId);
@@ -105,6 +106,156 @@ try{
   return {intake,regular,rejectEnd,refusesWrong,acceptsNozzle,hopperArt,chain,track,signal,climbed,passed,persisted,published,guest,blast,poweredMoves,catches,tntWorks};
  }.toString()+")()");
  for(const [key,value] of Object.entries(result))assert.equal(value,true,key);
+ const bodyPush=await run('('+function(){
+  qcTransportClear();
+  const y=27,z=59,x=38,key=cfg.hotkeys.forward;
+  for(let u=x-4;u<=x+4;u++){
+   setBlock(u,y-1,z,3);setBlock(u,y,z,QC_RAIL);
+  }
+  const cases=[];
+  gameMode='survival';hasStarted=true;show(true);
+  for(const [i,id] of [...QC_CART_TYPES].entries()){
+   const dir=i%2?-1:1,c=qcTransportNewCart(id,[x,y,z]);
+   Object.assign(P,{x:x+.5-dir*1.10,y,z:z+.5,yaw:-dir*Math.PI/2,pitch:0,ground:true,fly:false,vx:0,vy:0,vz:0,hp:20});
+   keys[key]=true;
+   for(let frame=0;frame<7&&c.speed===0;frame++)physics(.04);
+   keys[key]=false;
+   for(let step=0;step<8;step++)qcTransportStep(.04);
+   cases.push(c.speed>0&&(c.pos[0]-x-.5)*dir>.45);
+   qcTransportDropCart(c,false);
+  }
+  const cart=qcTransportNewCart(QC_MINECART,[x,y,z]);
+  qcTransportBodyPush(x-2,y,z+.5,x-1.8,y,z+.5);
+  qcTransportBodyPush(x+.5,y+2,z-.9,x+.5,y+2,z+.2);
+  qcTransportBodyPush(x-.2,y,z+.5,x-.2,y,z+.5);
+  const idle=cart.speed===0;
+  cart.rider='local';
+  qcTransportBodyPush(x-1,y,z+.5,x,y,z+.5);
+  const rider=cart.speed===0;
+  cart.rider=null;
+  const peer={netId:'fixture',hp:20,p:[x-.4,y,z+.5,0,0]};
+  const pose=[x+.04,y,z+.5,0,0],room={id:'host',host:true,ready:true,dim:qcDimension(),lastData:data,accounts:new Map([[peer.netId,peer]])};
+  qc15PoseRequest(room,peer.netId,pose);
+  const guest=peer.p[0]===pose[0]&&cart.speed>0&&cart.to?.[0]===x+1;
+  qcTransportDropCart(cart,false);
+  const miningCases=[];
+  for(const [i,rail] of [...QC_RAIL_TYPES].entries()){
+   const target=[48+i*3,y,62];setBlock(target[0],y-1,target[2],3);setBlock(...target,rail);
+   Object.assign(P,{x:target[0]+.5,y:y+1,z:target[2]+.5,yaw:0,pitch:-Math.PI/2,fly:false,ground:true,vx:0,vy:0,vz:0});
+   eyeOffset=STAND_HEIGHT-.2;hotbar.fill(0);activeSlot=0;mineKey='';mineT=0;mining=true;
+   const aimed=ray()?.c.join('/')===target.join('/');
+   act(false);updateMining(.1);
+   const survived=get(...target)===rail;
+   updateMining(.8);mining=false;
+   const bare=get(...target)===0&&drops.some(d=>d.id===rail),pick=QC_TOOL_IDS.pick[1];
+   miningCases.push({rail,aimed,survived,bare,after:get(...target),h:ray()?.c,hand:digTime(rail,0),pick:digTime(rail,pick),harvest:qcCanHarvest(rail,0),drops:drops.map(d=>d.id)});
+  }
+  return {carts:cases.every(Boolean),idle,rider,guest,railMining:miningCases.every(t=>t.aimed&&t.survived&&t.bare&&t.hand===.85&&t.pick<t.hand&&t.harvest),miningCases};
+ }.toString()+')()');
+ for(const [key,value] of Object.entries(bodyPush).filter(([key])=>key!=='miningCases'))assert.equal(value,true,key+' '+JSON.stringify(bodyPush.miningCases));
+ console.log('PASS walking pushes all cart variants along rails, accepted guest movement pushes on host, and each rail breaks slower by hand');
+ const mobPush=await run('('+function(){
+  qcTransportClear();
+  const y=28,z=66,px=54.5,pz=z+.5,key=cfg.hotkeys.forward;
+  for(let ix=50;ix<=61;ix++)for(let iz=z-2;iz<=z+2;iz++){
+   setBlock(ix,y-1,iz,3);for(let j=y;j<=y+3;j++)setBlock(ix,j,iz,0);
+  }
+  const made=[];
+  const cow=(x,z)=>{if(!spawnEggMob(EGG_ID.get('cow'),x,y,z,{qcBaby:0}))throw Error('Cow fixture');const m=mobs.at(-1);made.push(m);return m};
+  const player=x=>Object.assign(P,{x,y,z:pz,yaw:-Math.PI/2,pitch:0,ground:true,fly:false,vx:0,vy:0,vz:0,hp:20});
+  try{
+   gameMode='survival';show(true);hasStarted=true;
+   const m=cow(px,pz),hp=m.hp,startX=m.x;player(px-1);
+   keys[key]=true;
+   for(let frame=0;frame<6;frame++)physics(.04);
+   keys[key]=false;
+   const walks=m.x>startX+.14&&m.hp===hp&&!m.qcKnockX&&!m.qcKnockZ;
+   const idleX=m.x;qcMobBodyPush(P.x,y,pz,P.x,y,pz,STAND_HEIGHT);
+   const idle=m.x===idleX;
+   const blocked=cow(57.48,pz);setBlock(58,y,z,3);setBlock(58,y+1,z,3);
+   const blockedStart=blocked.x;qcMobBodyPush(56.85,y,pz,57.45,y,pz,STAND_HEIGHT);
+   const wall=blocked.x===blockedStart;
+   const ledge=cow(60.9,pz);setBlock(61,y-1,z,0);
+   const ledgeStart=ledge.x;qcMobBodyPush(60.26,y,pz,60.91,y,pz,STAND_HEIGHT);
+   const safeLedge=ledge.x===ledgeStart;
+   const ridden=cow(px,pz-1.5),riddenStart=ridden.x;ridden.qcMountRider='fixture-rider';
+   qcMobBodyPush(px-.66,y,ridden.z,px-.18,y,ridden.z,STAND_HEIGHT);
+   const mounted=ridden.x===riddenStart;delete ridden.qcMountRider;
+   const boss=qcAddMob('warden',[px,y,pz+1.5],{});if(!boss)throw Error('Warden fixture');made.push(boss);
+   const bossX=boss.x;qcMobBodyPush(px-.84,y,boss.z,px-.19,y,boss.z,STAND_HEIGHT);
+   const bosses=boss.x===bossX;
+   const peer={netId:'body-fixture',hp:20,p:[m.x-.77,y,pz,0,0]};
+   const pose=[m.x-.35,y,pz,0,0],room={id:'host',host:true,ready:true,dim:qcDimension(),lastData:data,accounts:new Map([[peer.netId,peer]])};
+   qc15PoseRequest(room,peer.netId,pose);
+   const guest=peer.p[0]===pose[0]&&m.x>idleX+.1&&m.hp===hp;
+   return {walks,idle,wall,safeLedge,mounted,bosses,guest};
+  }finally{
+   keys[key]=false;
+   for(const m of made){const i=mobs.indexOf(m);if(i>=0){disposeMesh(m.mesh);mobs.splice(i,1)}}
+  }
+ }.toString()+')()');
+ for(const [key,value] of Object.entries(mobPush))assert.equal(value,true,'mob body push '+key);
+ console.log('PASS walking gently pushes a mob without damage; wall, ledge, mount and boss restrictions; accepted guest movement');
+ const ridingAndFlicker=await run('('+function(){
+  qcTransportClear();playing=false;
+  const y=27,z=73;
+  for(let x=39;x<=49;x++){setBlock(x,y-1,z,3);setBlock(x,y,z,QC_RAIL);}
+  const plain=qcTransportNewCart(QC_MINECART,[41,y,z]),hopper=qcTransportNewCart(QC_HOPPER_CART,[45,y,z]);
+  const spawn=(kind,x)=>{if(!spawnEggMob(EGG_ID.get(kind),x,y,z+.5,{qcBaby:0}))throw Error(kind+' spawn');return mobs.at(-1);};
+  const pig=spawn('pig',41.35),pass=spawn('cow',45.35);
+  qcTransportStep(.025);
+  const boarded=qcTransportMobSeat(pig)===plain&&plain.mob===pig&&qcTransportMobSeat(pass)===null;
+  plain.speed=3;for(let i=0;i<8;i++)qcTransportStep(.05);
+  const follows=pig.x===plain.pos[0]&&pig.y===plain.pos[1]+.23&&pig.x>41.85;
+  qcTransportDropCart(plain,false);
+  const exited=qcTransportMobSeat(pig)===null&&mobs.includes(pig)&&pig.hp>0&&pig.y<27.2;
+  const tnt=qcTransportNewCart(QC_TNT_CART,[49,y,z]);
+  setBlock(49,y,z-1,QC_REDSTONE_BLOCK);qcTransportStep(.025);
+  const armed=tnt.fuse>0,payload=tnt.mesh.children.filter(o=>o.userData.qcTntPayload),frame=tnt.mesh.children.filter(o=>!o.userData.qcTntPayload);
+  qcTransportCartFlashes(125);
+  const base=payload.map(o=>o.material.color.getHex()),unchanged=frame.map(o=>o.material.color.getHex());
+  qcTransportCartFlashes(250);
+  const flash=payload.length===2&&payload.every(o=>o.material.color.getHex()===0xfff5ee)&&frame.every((o,i)=>o.material.color.getHex()===unchanged[i]);
+  qcTransportCartFlashes(375);
+  const reset=payload.every((o,i)=>o.material.color.getHex()===base[i]);
+  const packet=qcTransportFrame(),replica=packet.find(row=>row[0]===tnt.key);
+  qcTransportGuestFrame(packet);qcTransportCartFlashes(500);
+  const guestFlash=replica?.[4]===true&&payload.every(o=>o.material.color.getHex()===0xfff5ee);
+  for(const m of [pig,pass]){const i=mobs.indexOf(m);if(i>=0){disposeMesh(m.mesh);mobs.splice(i,1)}}
+  qcTransportClear();
+  return {boarded,follows,exited,armed,flash,reset,guestFlash};
+ }.toString()+')()');
+ for(const [key,value] of Object.entries(ridingAndFlicker))assert.equal(value,true,'cart rider or flash '+key);
+ console.log('PASS mobs ride only ordinary carts and are released on removal; armed TNT flashes its cargo locally and on guest-replica frames');
+ const commandCart=await run('('+function(){
+  qcTransportClear();playing=false;gameMode='creative';worldConfig.allowCheats=true;
+  const x=54,y=27,z=72,p=[x,y,z],marker=[x,y+1,z];
+  setBlock(x,y-1,z,3);setBlock(...p,QC_POWERED_RAIL);setBlock(...marker,0);setBlock(x,y,z-1,0);
+  const c=qcTransportNewCart(QC_COMMAND_CART,p);
+  Object.assign(P,{x:x+.5,y:y+1,z:z+1.7,hp:20});
+  gameMode='survival';qcCommandCartEdit(c);const creativeOnly=!document.getElementById('qc-cb-dialog');
+  gameMode='creative';qcCommandCartEdit(c);const dialog=document.getElementById('qc-cb-dialog');
+  if(!dialog)throw Error('Command minecart editor missing');
+  const input=dialog.querySelector('textarea'),form=dialog.querySelector('form');
+  const plainEditor=!form.querySelector('input[type=checkbox]');
+  input.value='/op self';form.requestSubmit();const rejected=dialog.isConnected&&!c.command;
+  input.value='setblock ~ ~1 ~ stone';form.requestSubmit();
+  const configured=c.command==='setblock ~ ~1 ~ stone'&&!dialog.isConnected;
+  qcTransportStep(.025);const startsQuiet=get(...marker)===0;
+  setBlock(x,y,z-1,QC_REDSTONE_BLOCK);qcTransportStep(.025);
+  const ran=get(...marker)===3&&c.cbSuccess;
+  setBlock(...marker,0);qcTransportStep(.025);const noRepeat=get(...marker)===0;
+  setBlock(x,y,z-1,0);qcTransportStep(.025);setBlock(x,y,z-1,QC_REDSTONE_BLOCK);qcTransportStep(.025);
+  const reactivated=get(...marker)===3;
+  const stash=worldPayload(),row=qcTransportFrame().find(item=>item[0]===c.key);
+  qcTransportRestore(stash);const persisted=qcTransportCarts.get(c.key)?.command===c.command&&row.length===5;
+  const icon=qcMakeItemIcon(QC_COMMAND_CART).toDataURL()!==qcMakeItemIcon(QC_TNT_CART).toDataURL();
+  const craftless=!qcTransportCrafts().some(r=>r.out===QC_COMMAND_CART);
+  qcTransportClear();
+  return {creativeOnly,plainEditor,rejected,configured,startsQuiet,ran,noRepeat,reactivated,persisted,icon,craftless};
+ }.toString()+')()');
+ for(const [key,value] of Object.entries(commandCart))assert.equal(value,true,'command minecart '+key);
+ console.log('PASS command minecart editor permissions, safe command allowlist, relative rail execution, save and distinct icon');
  const start=await run('('+function(){
   qcTransportClear();show(true);hasStarted=true;cfg.captureMouse=false;gameMode='creative';hotbar.fill(0);
   const y=23,z=44;
@@ -346,10 +497,44 @@ try{
  for(const key of ['stable','storm','nether','end','sift','height','panorama'])assert(cloudCoverage[key],key);
  console.log('PASS sparse, varied cloud outlines with one draw at large-world center and all outward corners; stable buffers and weather/dimension visibility');
  console.log('PASS five cart inventory icons and held meshes, real right-click mount/dismount, seated pose and onward/brake controls');
+ const breakables=await run('('+function(){
+  playing=false;
+  const boatId=[...QC_BOAT_TYPES.keys()][0],sword=[...QC_TOOL_BY_ID.keys()].find(id=>qcToolType(id,'sword')&&qcMeleeDamage(id)>=7);
+  const count=id=>drops.filter(d=>d.id===id).reduce((n,d)=>n+d.count,0);
+  const cases=[];
+  for(const [i,type,mode,weapon] of [[0,'boat','survival',0],[1,'cart','survival',0],[2,'boat','survival',sword],[3,'cart','survival',sword],[4,'boat','creative',0],[5,'cart','creative',0]]){
+   gameMode=mode;
+   const x=9+i*7,y=42,z=14;
+   for(let h=y;h<=y+3;h++)for(let dz=0;dz<=4;dz++)setBlock(x,h,z+dz,0,true);
+   if(type==='cart'){setBlock(x,y-1,z,3,true);setBlock(x,y,z,QC_RAIL,true);}
+   const item=type==='boat'?boatId:QC_MINECART;
+   const target=type==='boat'?qcCreateBoat(x+.5,y,z+.5,0,item):qcTransportNewCart(item,[x,y,z]);
+   const present=()=>type==='boat'?qcBoats.includes(target):qcTransportCarts.has(target.key);
+   const [a,b,c]=type==='boat'?[target.x,target.y+.17,target.z]:[target.pos[0],target.pos[1]+.28,target.pos[2]];
+   const actor={x:a,y,z:c+2.6,yaw:0,pitch:Math.atan2(b-y-eyeOffset,2.6),fly:false,ground:true,hp:20,vx:0,vy:0,vz:0};
+   Object.assign(P,actor);
+   if(weapon){P.inv[weapon]=(P.inv[weapon]||0)+1;qcSetHotStack(activeSlot,weapon,0);}
+   else{hotbar[activeSlot]=0;qcSyncHotStacks();}
+   const aim=()=>type==='boat'?qcAimBoat():qcTransportAim();
+   if(aim()!==target)throw Error('fixture missed '+type+': '+[a,b,c]);
+   const before=count(item);
+   if(mode==='survival'){act(false,true);if(!present()||target.breakDamage)throw Error('held mining damage '+type);}
+   let hits=0;
+   for(;hits<5&&present();hits++){Object.assign(P,actor);act(false,false);}
+   cases.push([type,mode,weapon?1:0,hits,count(item)-before]);
+  }
+  return cases;
+ }.toString()+')()');
+ assert.deepEqual(breakables,[['boat','survival',0,3,1],['cart','survival',0,3,1],['boat','survival',1,1,1],['cart','survival',1,1,1],['boat','creative',0,1,0],['cart','creative',0,1,0]]);
+ console.log('PASS boats and minecarts survive multiple bare-handed strikes, strong swords break them in one hit, and Creative keeps instant removal without drops');
  assert.deepEqual(log,[]);
  console.log('PASS hopper regular chest, not Ender Chest, hopper transfer, rail slopes, detector signal, minecart persistence and replication, protected blast blocks');
 }finally{
- ws?.close();const exited=once(child,'exit').catch(()=>{});child.kill();await Promise.race([exited,pause(1500)]);await game.close();
+ const exited=child.exitCode!==null||child.signalCode!==null?Promise.resolve():once(child,'exit').catch(()=>{});
+ if(closeBrowser)await Promise.race([closeBrowser().catch(()=>{}),pause(500)]);
+ await Promise.race([exited,pause(2500)]);
+ if(child.exitCode===null&&child.signalCode===null){child.kill();await Promise.race([exited,pause(1500)]);}
+ ws?.close();await game.close();
  const target=await realpath(root),base=await realpath(tmpdir());
- if(dirname(target).toLowerCase()===base.toLowerCase()&&/qubecraft-transport-[a-z0-9]+$/i.test(target))await rm(target,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+ if(dirname(target).toLowerCase()===base.toLowerCase()&&/qubecraft-transport-[a-z0-9]+$/i.test(target))await rm(target,{recursive:true,force:true,maxRetries:12,retryDelay:250});
 }

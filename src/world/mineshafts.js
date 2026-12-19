@@ -16,6 +16,7 @@ function qcMineshaftLoot(pos,main){
  const discs=Object.keys(QC_SONGS).map(Number).filter(validItem);
  if(discs.length&&(main||random(18)<.22))rows.push([discs[Math.floor(random(19)*discs.length)],1]);
  if(random(20)<(main?.28:.16))rows.push([89,1+(random(21)>.84?1:0)]);
+ if(random(22)<(main?.65:.40))rows.push([QC_XP_BOTTLE,1+Math.floor(random(23)*4)]);
  const slots=Array(27).fill(null);
  for(let index=0;index<rows.length;index++){
   let slot=Math.floor(random(30+index)*27);

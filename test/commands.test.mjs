@@ -6,6 +6,7 @@ test('command parser canonicalizes teleport aliases without lowercasing argument
  assert.equal(c.head,'tp');assert.equal(c.source,'teleport');
  assert.deepEqual(c.tokens,['My Player','~','~3','~']);
  assert.deepEqual(parse('/give @s "Oak Planks" 16').tokens,['@s','Oak Planks','16']);
+ assert.deepEqual(parse('/give @a[name="Player One", limit=1] dirt 2').tokens,['@a[name="Player One", limit=1]','dirt','2']);
  assert.equal(parse('/give "unclosed'),null);
  assert.equal(parse('/fill\n0 0 0'),null);
  assert.equal(parse('/say '+ 'x'.repeat(513)),null);

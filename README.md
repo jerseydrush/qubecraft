@@ -1,4 +1,4 @@
-[![Version](https://img.shields.io/badge/version-1.6-green.svg)](https://github.com/jerseydrush/qubecraft)
+[![Version](https://img.shields.io/badge/version-1.6.1-green.svg)](https://github.com/jerseydrush/qubecraft)
 [![License](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
 
 # Qubecraft
@@ -203,3 +203,22 @@ See [multiplayer setup and current limits](MULTIPLAYER.md). The static website d
 - The Pages relay still uses the same /ws path and internal Worker service binding. The Wrangler configuration keeps direct workers.dev and version URLs disabled on redeploy.
 
 The redstone system and decoration options are Qubecraft implementations, not a block-for-block Minecraft implementation. This release does not change the project license or ship copied game assets.
+
+# Qubecraft 1.6.1
+
+- Survey Maps display terrain in hand, including improved relief shading and water colors.
+- A blocked or missing return portal no longer sends the player back into the other dimension. The game looks for a safe place in the Overworld instead.
+- Smoother shadows on water, including Sift’s pearlescent water. Clouds can be disabled in graphics settings.
+- Players can move minecarts and ordinary mobs by walking into them. Rails take time to break by hand and are quicker to mine with a pickaxe.
+- Updated redstone dust art and added a blue-eyed black rabbit variant.
+- Horses spawn in plains, can be tamed and bred with apples, wear all nine full armor materials, and can travel through portals with their riders. Tamed horses do not despawn. Saddled pigs can be steered with a carrot on a stick.
+- Craft leads from four string and a slimeball or find them in treasure chests. A lead can tow a boat, guide a passive mob, or tie either to a fence; the rope responds to world lighting.
+- Bottles o' Enchanting stack to 64, grant 3–11 experience per throw, and are not consumed in Creative. Find them in abandoned mineshafts and other loot chests. Saddles and horse armor are also available in treasure, dungeon, and selected Nether chests.
+- Player-targeting commands such as `/give` accept player names and selectors such as `@a`, `@p`, and `@r`. Selector filters include name, distance, limit, sort, and game mode.
+- Impulse, chain and repeating command blocks can be configured in Creative with cheats. They accept commands up to 4096 characters. Use `/gamerule commandBlockOutput false` to mute their chat output. Room administration and dimension changes still require a player.
+- A command block minecart runs its command when entering a powered rail or when that rail turns on. Standard minecarts can pick up eligible mobs, and primed TNT minecarts visibly flash.
+- In Survival, boats and minecarts take multiple hits by hand; stronger swords can break them in one strike.
+- Filled buckets and potion bottles no longer stack. Empty buckets, glass bottles and experience bottles stack to 64.
+- The title-screen panorama no longer inherits rain or audio from the last world; menu music still plays.
+- Skins now use raised transparent outer layers on the head, jacket, sleeves and trousers. This applies to local custom PNG skins and the built-in skins visible to other players. Custom PNGs remain local.
+- The startup message shows game release 1.6.1 separately from the unchanged WebSocket protocol 1.5.

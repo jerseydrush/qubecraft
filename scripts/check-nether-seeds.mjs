@@ -127,6 +127,67 @@ try{
  })()`);
  assert.deepEqual(frame,{legacy:250,modern:12090,cases:[[12090,0,0],[12090,0,0]]});
  console.log("PASS v17 Nether block snapshots preserved; v18 changes floor, roof, biome, tunnel and lava layouts per seed; repeat deterministic; new Sift portal frame resists TNT and creepers without shielding adjacent blocks");
+ const sift=await run(`(()=>{
+  qcDimName='sift';qcSiftTerrainLayout=QC_SIFT_SEEDED_LAYOUT;qcFlatTerrain=false;generatorVersion=21;
+  function sample(s){
+   seed=s;data=new Uint16Array(qcDataLength());edits={};
+   for(const _ of qcGenerateSift()){}
+   let shape=2166136261,pond=2166136261,land=0,water=0;
+   for(let z=0;z<N;z++)for(let x=0;x<N;x++){
+    let top=0,wet=false;
+    for(let y=12;y<32;y++){
+     const id=get(x,y,z);if(id===209||id===230||id===250)top=y;
+     if(id===210)wet=true;
+    }
+    land+=+!!top;water+=+wet;
+    shape=Math.imul(shape^top,16777619)>>>0;
+    pond=Math.imul(pond^+wet,16777619)>>>0;
+   }
+   return {shape,pond,land,water,portal:get(N/2,24,N/2-4)};
+  }
+  return [42,64,86,42].map(sample);
+ })()`);
+ assert.deepEqual(sift[0],sift[3]);
+ for(const k of ['shape','pond'])assert.equal(new Set(sift.slice(0,3).map(row=>row[k])).size,3,k);
+ assert(sift.every(row=>row.land>500&&row.water>20&&row.portal===239));
+ console.log('PASS Sift island relief and upper pools vary across three seeds; repeat deterministic and return portal stable');
+
+ const travel=await run(`(async()=>{
+  const results=[];
+  for(const type of ['intact','blocked','missing']){
+   if(!await qcEnterWorld([true,null,14592,'creative',{type:'flat',structures:false}],'overworld'))throw Error('world start');
+   const gate=[12,25,12];
+   qcCommandPlayerSpawn=[36.5,25,36.5];
+   for(const [x,z] of [[12,12],[12,13],[36,36]]){
+    setBlock(x,24,z,3,true);setBlock(x,25,z,0,true);setBlock(x,26,z,0,true);
+   }
+   setBlock(...gate,239,true);qcSetTravelPoint([12.5,25,12.5]);
+   P.hp=17;P.hg=15;
+   if(!await qcTravel('sift',false,{portal:true,portalCell:gate}))throw Error('outbound portal '+type);
+   const exit=[N/2,24,N/2-4];
+   if(type!=='intact'){
+    const e=qcVisits.overworld.edits;
+    if(type==='missing')e[idx(...gate)]=0;
+    else{
+     for(let dx=-8;dx<=8;dx++)for(let dz=-8;dz<=8;dz++)for(let y=21;y<=30;y++){
+      if(Math.abs(dx)+Math.abs(dz)>8||!dx&&!dz&&y===25)continue;
+      e[idx(12+dx,y,12+dz)]=3;
+     }
+    }
+   }
+   if(!await qcTravel('overworld',false,{portal:true,portalCell:exit}))throw Error('return portal '+type);
+   const p=[P.x,P.y,P.z];
+   results.push({type,dim:qcDimName,safe:qcGateLandingSafe(p),near:Math.hypot(P.x-12.5,P.z-12.5)<=8,
+    fallback:P.x===36.5&&P.z===36.5,gate:get(...gate),hp:P.hp,hg:P.hg});
+  }
+  return results;
+ })()`);
+ assert.deepEqual(travel,[
+  {type:'intact',dim:'overworld',safe:true,near:true,fallback:false,gate:239,hp:17,hg:15},
+  {type:'blocked',dim:'overworld',safe:true,near:false,fallback:true,gate:239,hp:17,hg:15},
+  {type:'missing',dim:'overworld',safe:true,near:false,fallback:true,gate:0,hp:17,hg:15}
+ ]);
+ console.log('PASS Sift travel through intact, sealed and missing Overworld portals; safe fallback preserves health and leaves the portal untouched');
  assert.deepEqual(log,[]);
 }finally{
  ws?.close();child.kill();await game.close();

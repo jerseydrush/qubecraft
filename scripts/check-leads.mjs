@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createGameServer } from '../server.mjs';
+import WebSocket from 'ws';
+const mode=process.env.QC_LOCATE_NET_MODE||'lan';
+const relay=process.env.QC_LOCATE_NET_RELAY||'';
+const three=process.env.QC_LOCATE_NET_THREE_FILE?await readFile(process.env.QC_LOCATE_NET_THREE_FILE):null;
+const disk=mode==='private'?await mkdtemp(join(tmpdir(),'qubecraft-locate-disk-')):null;
+const game=mode==='private'?(await import('../server/standalone.mjs')).createStandaloneServer({dataDir:disk,worldSeed:47402,lan:false}):createGameServer({lan:true});
+await game.ready;
+game.server.listen(Number(process.env.QC_LOCATE_NET_HTTP_PORT)||0,'127.0.0.1');
+await once(game.server,'listening');
+const base='http://127.0.0.1:'+game.server.address().port;
+const log=[];
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function poll(fn,ms=30000){
+ const until=Date.now()+ms;let error;
+ do{try{const v=await fn();if(v)return v}catch(e){error=e}await pause(85)}while(Date.now()<until);
+ throw error||new Error('Timed out waiting for browser state');
+}
+const root=await mkdtemp(join(tmpdir(),'qubecraft-leads-chrome-'));
+const chrome=process.env.CHROME_PATH||(process.platform==='win32'?'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe':'chromium');
+const child=spawn(chrome,['--headless=new','--remote-debugging-port=0','--user-data-dir='+root,
+ '--disable-background-timer-throttling','--disable-renderer-backgrounding','--use-angle=swiftshader','--enable-unsafe-swiftshader',
+ '--no-first-run','--no-default-browser-check','--disable-dev-shm-usage','--no-sandbox','about:blank'],{stdio:'ignore',windowsHide:true});
+let ws;
+try {
+ const [port,path]=(await poll(()=>readFile(join(root,'DevToolsActivePort'),'utf8'))).trim().split(/\r?\n/);
+ ws=new WebSocket('ws://127.0.0.1:'+port+path);
+ await once(ws,'open');
+ let seq=0;const pending=new Map();
+ const cdp=(method,params={},sessionId)=>new Promise((resolve,reject)=>{
+  const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params,sessionId}));
+ });
+ ws.on('message',buf=>{
+  const m=JSON.parse(buf);
+  if(m.id){const p=pending.get(m.id);if(p){pending.delete(m.id);if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result)}}
+  else if(m.method==='Fetch.requestPaused')void cdp('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/javascript'}],body:three.toString('base64')},m.sessionId);
+  else if(m.method==='Runtime.exceptionThrown')log.push((m.params.exceptionDetails.url||'inline')+':'+m.params.exceptionDetails.lineNumber+' '+(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text));
+ });
+ async function page(){
+  const {browserContextId}=await cdp('Target.createBrowserContext');
+  const {targetId}=await cdp('Target.createTarget',{url:'about:blank',browserContextId});
+  const {sessionId}=await cdp('Target.attachToTarget',{targetId,flatten:true});
+  await cdp('Runtime.enable',{},sessionId);
+  if(three)await cdp('Fetch.enable',{patterns:[{urlPattern:'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js'}]},sessionId);
+  const run=async expression=>{
+   if(typeof expression==='function')expression='('+expression.toString()+')()';
+   const m=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,userGesture:true},sessionId);
+   if(m.exceptionDetails)throw Error([m.exceptionDetails.exception?.description||m.exceptionDetails.text,...log].join("\n"));
+   return m.result.value;
+  };
+  await cdp('Page.navigate',{url:base},sessionId);
+  await poll(()=>run('typeof THREE==="object" && !!P && typeof qc15NetTick==="function" && typeof qc15Translate==="function" && !!document.getElementById("qc15-tab")'));
+  return run;
+ }
+
+
+
+
+
+
+
+ const run=await page();
+ const report=await run(async()=>{
+  if(!await qcEnterWorld([true,null,20267,'survival',{type:'flat',structures:false,allowCheats:true}],'overworld'))throw Error('world load failed: '+JSON.stringify({jsErrors,lead:typeof qcLeadRestore}));
+  show(true);hasStarted=true;
+  const check=(condition,label)=>{if(!condition)throw Error(label)};
+  check(validItem(QC_LEAD)&&JSON.stringify(RECIPES.find(r=>r.out===QC_LEAD)?.req)===JSON.stringify([[QC_STRING,4],[571,1]]),'lead recipe uses four string and a slimeball');
+  check(qcMakeItemIcon(QC_LEAD).getContext('2d').getImageData(0,0,32,32).data.some((v,i)=>i%4===3&&v>0),'pixel lead icon');
+  const loot=Array.from({length:24},(_,i)=>qcLootSlots(idx(i+5,10,24),{kind:'treasure'}).find(x=>x?.[0]===QC_LEAD)).filter(Boolean);
+  check(loot.length>0&&loot.length<24,'lead is optional buried treasure loot');
+  const y=findDrySpawn()[1]+2;
+  for(let x=12;x<42;x++)for(let z=12;z<42;z++){
+   setBlock(x,y-1,z,3,true);for(let k=0;k<3;k++)setBlock(x,y+k,z,0,true);
+  }
+  const aim=(x,ty,z,pz=z+2.6)=>Object.assign(P,{x,y,z:pz,yaw:0,pitch:Math.atan2(ty-(y+eyeOffset),pz-z),vx:0,vy:0,vz:0,fly:false});
+  const pigEgg=EGG_ID.get('pig');check(spawnEggMob(pigEgg,20.5,y,19.5),'spawn pig');
+  const pig=mobs.at(-1);
+  giveToHotbar(QC_LEAD,2);check(qcSetHotStack(activeSlot,QC_LEAD,0),'hold lead');
+  aim(pig.x,pig.y+.52,pig.z);
+  check(aimMob(4)===pig&&act(true,false)&&qcLeads.has(pig)&&P.inv[QC_LEAD]===1,'ordinary use leashes pig and consumes one in survival');
+  P.z+=4;const old=pig.z;
+  for(let i=0;i<20;i++){qcLeadBegin();qcLeadStep(.05)}
+  check(pig.z>old+1,'pig follows when leash pulls taut');
+  const home=[20,y,24];setBlock(...home,53);
+  aim(home[0]+.5,home[1]+.68,home[2]+.5);
+  check(ray()?.c.join(',')===home.join(',')&&act(true,false)&&qcLeads.get(pig)?.fence.join(',')===home.join(','),'normal fence click ties pig');
+  for(let i=0;i<40;i++){qcLeadBegin();pig.z+=.2;qcLeadStep(.05)}
+  check(Math.hypot(pig.x-home[0]-.5,pig.z-home[2]-.5)<4,'a hitched mob stays near its fence');
+  const save=structuredClone(worldPayload());check(save.qcLeads.length===1&&save.qcLeads[0].paid,'tether serialization');
+  qcLeadRestore(save);check(qcLeads.get(pig)?.fence.join(',')===home.join(','),'restore fence association');
+  globalThis.qcLeadSavedFixture=save;
+  qcLeadRender(false,0);
+  const mesh=qcLeadVisuals[0];check(mesh.visible&&mesh.geometry.attributes.position.count>12&&mesh.geometry.attributes.color.array[0]>0,'3D rope with vertex lighting');
+  const frame=qc15ObjectFrame(null);
+  check(frame.leads.length===1&&frame.leads[0].length===6,'existing relay object packet carries the rope');
+  const ambient=mats[0].color.r;
+  let hostLight=0;
+  try{
+   mats[0].color.r=.4;qcLeadRender(false,200);const dark=mesh.geometry.attributes.color.array[0];
+   mats[0].color.r=1;qcLeadRender(false,400);hostLight=mesh.geometry.attributes.color.array[0];
+   check(hostLight>dark+.08,'rope responds to world light');
+  }finally{mats[0].color.r=ambient}
+  setBlock(home[0],home[1],home[2],0);qcLeadStep(.05);
+  check(!qcLeads.has(pig)&&drops.some(d=>d.id===QC_LEAD),'breaking fence frees mob and drops lead');
+  const boat=qcCreateBoat(33.5,y,19.5,0,QC_BOAT);aim(boat.x,boat.y+.17,boat.z);
+  check(qcAimBoat()===boat&&act(true,false)&&qcLeads.get(boat)?.boat&&!P.inv[QC_LEAD],'ordinary use leashes boat and consumes the last lead');
+  P.z+=4;const oldBoat=boat.z;for(let i=0;i<20;i++){qcLeadBegin();qcLeadStep(.05)}
+  check(boat.z>oldBoat+1,'player tows boat');
+  qcRemoveBoat(boat);check(!qcLeads.has(boat)&&drops.filter(d=>d.id===QC_LEAD).length===2,'boat removal releases its lead once');
+  qcLeadReceive([frame.leads[0],Array(6).fill(Infinity)]);
+  check(qcLeadRemoteRows.length===1,'guest validates received rope data');
+  return {loot:loot.length,light:hostLight};
+ });
+ assert.ok(report.loot&&report.light>0);
+ assert.ok(await run(async()=>{
+  if(!await qcEnterWorld([false,qcLeadSavedFixture],'overworld'))throw Error('saved world reload');
+  return [...qcLeads].some(([mob,record])=>mobs.includes(mob)&&mob.kind==='pig'&&record.paid&&record.fence.join(',')===qcLeadSavedFixture.qcLeads[0].f.join(','));
+ }));
+ const host=await page(),guest=await page();
+ await host(async()=>await start(true,null,47402,'survival',{type:'flat',biome:'Plains',difficulty:'peaceful',structures:false}));
+ const connect=(client,name,host,code='')=>client("qc15ShowNet();qc15SetMode('lan');qc15Nick.value="+JSON.stringify(name)+
+  ";qc15Code.value="+JSON.stringify(code)+";qc15Direct.value=location.host;void qc15ConnectUI("+host+")");
+ await connect(host,'Lead host',true);
+ await poll(()=>host("worldLoaded&&qc15Room?.ready"));
+ await connect(guest,'Lead guest',false,await host("qc15Room.code"));
+ await poll(()=>guest("worldLoaded&&qc15Room?.ready&&playing"));
+ await poll(()=>host("qc15Room.accounts.size===1"));
+ await host(()=>{
+  for(let z=95;z<106;z++)for(let x=100;x<=105;x++)setBlock(x,29,z,3,true);
+  globalThis.qcLeadTestBoat=qcCreateBoat(102.5,30,99.5,0,QC_BOAT);
+  const account=[...qc15Room.accounts.values()][0];
+  account.p=[102.5,30,102.5,0,Math.atan2(.17-1.62,3)];
+  account.inv={ [QC_LEAD]:1 };account.invStacks=[[QC_LEAD,[1]]];account.hotbar.fill(0);account.hotbar[0]=QC_LEAD;account.hotStacks=[[QC_LEAD,0]];account.activeSlot=0;
+  qc15SendInventory(account.netId,account);qc15Send({type:'move',to:account.netId,data:account.p});
+ });
+ await poll(()=>guest("P.inv[QC_LEAD]===1&&Math.abs(P.x-102.5)<.08&&Math.abs(P.y-30)<.08&&qcBoats.some(b=>Math.abs(b.z-99.5)<.25)"));
+ await guest("P.yaw=0;P.pitch=Math.atan2(30.17-(P.y+eyeOffset),P.z-99.5);qc15Send({type:'pose',p:[P.x,P.y,P.z,P.yaw,P.pitch],held:QC_LEAD},qc15Room)");
+ await poll(()=>host(()=>{const a=[...qc15Room.accounts.values()][0];return qc15WithPlayer(a,()=>qcAimBoat()===qcLeadTestBoat&&qcHandItem(false)===QC_LEAD)}));
+ await guest("qc15GuardUse('mouse')");
+ await poll(()=>host("qcLeads.has(qcLeadTestBoat)&&qcLeads.get(qcLeadTestBoat).owner===Array.from(qc15Room.accounts.keys())[0]&&!Array.from(qc15Room.accounts.values())[0]?.inv[QC_LEAD]")).catch(async error=>{
+  const state=await host(()=>{const a=[...qc15Room.accounts.values()][0],b=qcLeadTestBoat;return {pose:a.p,id:a.netId,hp:a.hp,inventory:a.inv,boat:[b.x,b.y,b.z],action:a.lastAction,leads:qcLeadFrame(),seats:b.seats.map(s=>s?.netId??null)}});
+  throw Error(error.message+': '+JSON.stringify(state));
+ });
+ await poll(()=>guest("qcLeadRemoteRows.length===1&&qcLeadVisuals[0]?.visible&&!P.inv[QC_LEAD]&&!qcRidingBoat"));
+ console.log('PASS real LAN guest leashes a boat through normal use rather than mounting, spends the item and renders the host-owned rope');
+ assert.deepEqual(log,[]);
+ console.log('PASS lead recipe, loot and pixel art; real mob/boat interactions, towing, fence restraint, save restore, break refunds and lit relay rope');
+} finally {
+ ws?.close();child.kill();await game.close();
+ if(root.startsWith(join(tmpdir(),'qubecraft-leads-chrome-')))await rm(root,{recursive:true,force:true,maxRetries:7,retryDelay:200});
+}

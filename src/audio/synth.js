@@ -32,6 +32,9 @@ function qcStopWorldAudio(preserveMusic=false){
 }
 function qcLeaveWorldAudio(){
  const alreadyExited=qcAudioExited;qcAudioExited=true;qcStopWorldAudio();qcBackdropTick('off');
+ // Music is wired separately so solo pause can keep it, but exiting the world cuts it immediately.
+ const music=qcAudio.worldMusicGain?.gain;
+ if(music){music.cancelScheduledValues(0);music.value=0}
  if(!alreadyExited&&qcAudio.worldFxGain){
   // A queued thunder/clink must not become audible in the next loaded world.
   qcAudio.worldFxGain.disconnect();const bus=audio.createGain();bus.gain.value=0;

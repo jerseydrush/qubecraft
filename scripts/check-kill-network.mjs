@@ -55,7 +55,7 @@ try {
    return m.result.value;
   };
   await cdp('Page.navigate',{url:base},sessionId);
-  await poll(()=>run('typeof THREE==="object" && !!P && typeof qc15NetTick==="function" && typeof qc15Translate==="function" && !!document.getElementById("qc15-tab")'));
+  await poll(()=>run('typeof THREE==="object" && typeof P!=="undefined" && typeof qcAdventure!=="undefined" && typeof qc15NetTick==="function" && typeof qc15Translate==="function" && !!document.getElementById("qc15-tab")'),120000).catch(error=>{throw new Error([error.message,...log].join("\n"))});
   return run;
  }
 
@@ -129,13 +129,16 @@ try {
   await handle("document.getElementById('respawn').click()");
   await poll(()=>handle('P.hp===20'));
  };
+ const spawn=await host('(()=>{const p=findDrySpawn();return [p[0]+1,p[1],p[2]]})()');
+ await command(host,'/spawnpoint @a[name=KillGuest] '+spawn.join(' '));
  await respawn(guest);
+ await poll(()=>guest('Math.hypot(P.x-'+spawn[0]+',P.z-'+spawn[2]+')<.1'));
  await command(host,'/op KillGuest');await poll(()=>guest('qc15CanOperate()'));
- await command(guest,'/kill @s');await dead(guest);assert.equal(await host('P.hp'),20);
+ await command(guest,'/kill @p[distance=..2]');await dead(guest);assert.equal(await host('P.hp'),20);
  await respawn(guest);await pause(250);
  await command(guest,'/kill @a');await Promise.all([dead(guest),dead(host)]);
  assert.deepEqual(log,[]);
- console.log('PASS LAN: spoof denied, exact case-insensitive name, no prefix match, OP @s, and OP @a kills both with correct command death reason');
+ console.log('PASS LAN: spoof denied, exact case-insensitive name, no prefix match, filtered /spawnpoint, OP @p, and OP @a kills both with correct command death reason');
 } finally {
  if(ws?.readyState===1)ws.send(JSON.stringify({id:99999999,method:'Browser.close'}));
  if(child.exitCode===null)await Promise.race([once(child,'exit'),pause(1500)]).catch(()=>{});

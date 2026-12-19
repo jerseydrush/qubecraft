@@ -49,7 +49,7 @@ function qcRSAttachedBoxes(p,a){
 const qcRSTile=(slot)=>QC_RS_TILE+slot;
 function qcRSInstall(){
  const art=[
-  ['#671422','#9b2531','dust'],['#a42031','#ff4b43','dust'],['#a97048','#d94b41','target'],
+  ['#46121d','#8e2937','dust'],['#951b28','#ff5345','dust'],['#a97048','#d94b41','target'],
   ['#d7a151','#ff6450','target'],['#53412a','#8b5e36','lamp'],['#d69a42','#ffe399','lamp'],
   ['#665f67','#afa39a','stone'],['#7a6260','#bf4247','device'],['#7a5a63','#e76564','device'],
   ['#625963','#d44f45','observer'],['#6f6665','#bab1a5','observerFace'],['#686363','#958985','outlet'],
@@ -63,7 +63,16 @@ function qcRSInstall(){
   const fill=(ink,x,y,w,h)=>{cx.fillStyle=ink;cx.fillRect(X+x,Y+y,w,h)};
   fill(base,0,0,16,16);
   for(let y=0;y<16;y++)for(let x=0;x<16;x++)if(((x*71+y*67+x*y*13+slot*23)&15)<4)fill('#ffffff16',x,y,1,1);
-  if(kind==='dust'){fill(accent,0,6,16,4);fill(accent,6,0,4,16);fill('#e37b6355',7,2,1,12)}
+  if(kind==='dust'){
+   // Fine crushed grains across the whole tile: shaped dust can crop any arm or slope.
+   const [shade,grain,spark]=slot===0?['#59202b','#ae3a45','#d05f5d']:['#bd2933','#ff7557','#ffab80'];
+   for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+    const n=(x*73+y*109+x*y*17+(x^y)*31)&31;
+    const red=x>=6&&x<=9||y>=6&&y<=9;
+    const ink=n<3?spark:n<11?grain:n<24&&red||n<17?accent:shade;
+    fill(ink,x,y,1,1);
+   }
+  }
   if(kind==='target'){fill('#f8d9a2',1,1,14,14);for(let i=0;i<3;i++){const o=2+i*2;fill(i&1?'#f8d9a2':accent,o,o,16-2*o,16-2*o)}}
   if(kind==='ironDoor'){
    fill('#394650',0,0,16,16);fill('#a6b8c3',1,1,14,14);fill('#718794',2,2,12,12);
@@ -261,6 +270,7 @@ function qcRSFace(id,normal,x,y,z){
  const f=qcRSForm(id);
  if(!f||f.dir==null)return null;
  const out=QC_RS_DIR[f.dir],front=qcRSSame(normal,out);
+ if(f.kind==='commandBlock')return front?f.commandFront:f.commandSide;
  if(f.kind==='observer')return qcRSTile(front?10:qcRSSame(normal,out.map(v=>-v))?(f.on?29:9):6);
  if(f.kind==='dropper'||f.kind==='dispenser')return qcRSTile(front?(f.kind==='dropper'?11:12):6);
  if(f.kind==='piston')return qcRSTile(front?(f.on?23:f.sticky?14:13):qcRSSame(normal,out.map(v=>-v))?24:16);
@@ -585,7 +595,7 @@ function qcRSEject(p,f){
   if(!take())return;
   const m=qcArrowModel(id);m.position.copy(pos);scene.add(m);
   shots.push({kind:'arrow',arrowId:id,m,v:new THREE.Vector3(d[0]*17,d[1]*17+.1,d[2]*17),t:3.5,recover:true,dmg:3});
- }else if(f.kind==='dispenser'&&(QC_SPLASH_POTIONS.has(id)||QC16_LINGERING.has(id))&&qcSplashShots.length<10){
+ }else if(f.kind==='dispenser'&&(id===QC_XP_BOTTLE||QC_SPLASH_POTIONS.has(id)||QC16_LINGERING.has(id))&&qcSplashShots.length<10){
   if(!take())return;
   const mesh=new THREE.Sprite(new THREE.SpriteMaterial({map:qcItemDropTexture(id),transparent:true,depthWrite:false,rotation:.4}));
   mesh.scale.set(.37,.37,1);mesh.position.copy(pos);scene.add(mesh);
@@ -767,7 +777,7 @@ function qcRedstoneTick(dt){
  for(const [k,t] of qcRSDelayed)if(qcRSTime>=t.at)qcRSDirty.add(k);
  for(const k of qcRSPulses.keys())qcRSDirty.add(k);
  for(const k of qcRSPlates)if(qcRSDirty.size<QC_RS_ARM_LIMIT*3)qcRSDirty.add(k);
- if(!qcRSDirty.size)return;
+ if(!qcRSDirty.size){qcCBTick();return}
  const keys=[...qcRSDirty].slice(0,QC_RS_BUDGET),seen=new Set();
  let wireBudget=QC_RS_WIRE_BUDGET;
  for(const k of keys){
@@ -777,6 +787,7 @@ function qcRedstoneTick(dt){
    qcRSDirty.delete(k);if(!seen.has(k))wireBudget-=qcRSSolveWire(p,seen,wireBudget);
   }else{qcRSDirty.delete(k);qcRSRunOne(k,p)}
  }
+ qcCBTick();
 }
 function qcRSLecternChanged(p,page){
  const k=qcRSKey(p);if(k<0)return;
@@ -816,7 +827,7 @@ function qcRSPlacement(id,p,h){
  if(f.dir==null)return (qcRSAttachable(id)||qcRSPlate(id))&&(!qcRSAttachmentOK(p,qcRSAttachable(id)?qcRSMount(p,h):0)||get(...p))?-1:id;
  if((f.kind==='repeater'||f.kind==='comparator')&&!qcRSSupport(p))return -1;
  let dir=((Math.round(P.yaw/(Math.PI/2))%4)+4)%4;
- const forward=['repeater','comparator','observer'].includes(f.kind);
+ const forward=['repeater','comparator','observer','commandBlock'].includes(f.kind);
  if(forward)dir=(dir+2)%4;
  if(!['repeater','comparator'].includes(f.kind)&&Math.abs(P.pitch)>.92)dir=(P.pitch<0)===forward?5:4;
  return f.base+dir;

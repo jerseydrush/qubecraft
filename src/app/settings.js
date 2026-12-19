@@ -10,6 +10,7 @@ cfg.fov=qcSettingNumber(cfg.fov,75,45,110);
 cfg.sprintFov=cfg.sprintFov!==false;
 cfg.captureMouse=cfg.captureMouse!==false;
 cfg.smoothLighting=cfg.smoothLighting!==false;
+cfg.showClouds=cfg.showClouds!==false;
 cfg.touchButtonText=cfg.touchButtonText===true;
 let qcQualityProfile=null,qcQualityDpr=1.5,qcVisualScale=1;
  const qcQualityDevice={get devicePixelRatio(){return window.devicePixelRatio||1},deviceMemory:navigator.deviceMemory,hardwareConcurrency:navigator.hardwareConcurrency};

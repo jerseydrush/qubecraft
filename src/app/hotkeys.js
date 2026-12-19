@@ -111,6 +111,7 @@ function qcApplyControlsLanguage(){
  ids.forEach((id,i)=>{$('lbl-'+id).textContent=t[i]});
  $('qc-reset-touch').textContent=$('qc-reset-keys').textContent=t[7];
  $('lbl-qc-sprint-fov').textContent=({en:'Wider FOV while sprinting',ru:'Расширять угол обзора при беге',uk:'Розширювати кут огляду під час бігу',es:'Ampliar el campo de visión al correr'})[cfg.lang];
+ $('lbl-qc-show-clouds').textContent=({en:'Show clouds',ru:'Показывать облака',uk:'Показувати хмари',es:'Mostrar nubes'})[cfg.lang];
  $('lbl-qc-smooth-light').textContent=({en:'Smooth lighting',ru:'Мягкое освещение',uk:'М’яке освітлення',es:'Iluminación suave'})[cfg.lang];
  qcRenderKeys();qcUpdateMouseButton();
 }
@@ -154,6 +155,11 @@ function qcPreviewTouch(){
 }
 function qcSetupControls(){
  qcSetupTouchButtonStyle();
+ $('qc-show-clouds').checked=cfg.showClouds;
+ $('qc-show-clouds').onchange=e=>{
+  cfg.showClouds=e.target.checked;store('qc_cfg',cfg);
+  qcUpdateCloudField(0);qcPreviewRevision++;
+ };
  $('qc-smooth-light').checked=cfg.smoothLighting;
  $('qc-smooth-light').onchange=e=>{
   cfg.smoothLighting=e.target.checked;store('qc_cfg',cfg);
