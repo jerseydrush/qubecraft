@@ -69,14 +69,14 @@ try{
  " const high=pack('high',{stone:{top:color('#00ff00')}},{en:{ui:{opts:'High'}}});\n"+
  " const pixel=(id,face)=>{const tile=qcPackOverrideFace(id,face);return tile===undefined?null:Array.from(cx.getImageData(qcAtlasTileX(tile),qcAtlasPixelY(tile),1,1).data)};\n"+
  " const door=()=>Array.from(cx.getImageData(T[60][1]*16+12,9,1,1).data);\n"+
- " const baseline={door:door(),locale:I18N.en.opts}; const baseId=T[3].slice();\n"+
- " const lowOK=await qcLoadPack(low),highOK=await qcLoadPack(high),combined={top:pixel(3,[0,1,0]),side:pixel(3,[1,0,0]),locale:I18N.en.opts,door:door()};\n"+
+ " const pagePixel=()=>Array.from(cx.getImageData(qcAtlasTileX(qc15LecternPages[0])+5,qcAtlasPixelY(qc15LecternPages[0])+6,1,1).data); const baseline={door:door(),book:pagePixel(),locale:I18N.en.opts}; const baseId=T[3].slice();\n"+
+ " const lowOK=await qcLoadPack(low),highOK=await qcLoadPack(high),combined={top:pixel(3,[0,1,0]),side:pixel(3,[1,0,0]),locale:I18N.en.opts,door:door(),book:pagePixel()};\n"+
  " const corrupt=await qcLoadPack(pack('bad',{stone:{top:'invalid'}})),kept=pixel(3,[0,1,0]);\n"+
  " const mono=await qcPackSetWorldProfile(['low']),onlyLow={top:pixel(3,[0,1,0]),locale:I18N.en.opts};\n"+
- " const disabled=await qcPackSetWorldProfile([]),vanilla={face:pixel(3,[0,1,0]),locale:I18N.en.opts,door:door()};\n"+
+ " const disabled=await qcPackSetWorldProfile([]),vanilla={face:pixel(3,[0,1,0]),locale:I18N.en.opts,door:door(),book:pagePixel()};\n"+
  " const global=await qcPackSetWorldProfile(null);const payload=await qcPackStorage('read');\n"+
  " const model=qcHeldVoxel(3),uvRows=[];model.traverse(o=>{const uv=o.geometry?.attributes.uv;if(uv)uvRows.push(...Array.from({length:uv.count},(_,k)=>uv.getY(k)))});disposeMesh(model);\n"+
- " return {rows:qcPackCatalog(),lowOK,highOK,combined,corrupt,kept,mono,onlyLow,disabled,vanilla,global,payload:payload?.version,height:atlas.height,terrain:T[3],baseId,baseline,modelUsesBothRows:uvRows.some(y=>y<.5)&&uvRows.some(y=>y>=.5),error:qcPackLastError};\n"+
+ " return {rows:qcPackCatalog(),lowOK,highOK,combined,corrupt,kept,mono,onlyLow,disabled,vanilla,global,payload:payload?.version,height:atlas.height,terrain:T[3],baseId,baseline,modelUsesBothRows:uvRows.some(y=>y>=1/3&&y<2/3)&&uvRows.some(y=>y>=2/3),error:qcPackLastError};\n"+
  "})()");
  assert.deepEqual(errors,[],String(JSON.stringify(test)));
  assert(test.lowOK&&test.highOK&&test.mono&&test.disabled&&test.global,JSON.stringify(test));
@@ -86,11 +86,11 @@ try{
  assert.deepEqual(test.onlyLow.top,[255,0,0,255]);assert.equal(test.onlyLow.locale,'Low');
  assert.equal(test.vanilla.face,null);assert.equal(test.vanilla.locale,test.baseline.locale);
  assert.deepEqual(test.vanilla.door,test.baseline.door);assert.deepEqual(test.combined.door,test.baseline.door);
- assert.equal(test.payload,2);assert.equal(test.height,32);assert(test.modelUsesBothRows);assert.deepEqual(test.terrain,test.baseId);
+ assert.equal(test.payload,2);assert.equal(test.height,48); assert.deepEqual(test.combined.book,test.baseline.book); assert.deepEqual(test.vanilla.book,test.baseline.book);assert(test.modelUsesBothRows);assert.deepEqual(test.terrain,test.baseId);
  await send('Page.reload',{ignoreCache:true},tab.sessionId);
  await poll(()=>tab.run("typeof qcPackCatalog==='function'&&qcPackCatalog().length===2&&I18N.en.opts==='High'"));
  assert.deepEqual(errors,[]);
- console.log('Resource packs: browser setup, two atlas rows, stack priority, faulty layer rollback, vanilla fallback, isolated doors, preferences and IndexedDB reloaded');
+ console.log('Resource packs: browser setup, separate built-in and override atlas rows, stack priority, faulty layer rollback, vanilla fallback, isolated doors, preferences and IndexedDB reloaded');
 }finally{
  ws?.close();child.kill();await new Promise(resolve=>server.close(resolve));
  await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:150}).catch(()=>{});

@@ -56,7 +56,7 @@ function qcVillageTradeFeedback(result){
  if(!view||!result)return;
  clearTimeout(view.timer);view.timer=0;view.pending=false;
  view.status.textContent=qcVillageTradeText(result.ok===true?'success':result.reason);
- if(result.ok===true){haptic();sfx('click')}
+ if(result.ok===true){haptic();qcVillagerTradeSound()}
  qcVillageTradeRefresh();
 }
 function qcVillageTradeRefresh(){

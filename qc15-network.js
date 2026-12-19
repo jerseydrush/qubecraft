@@ -358,7 +358,7 @@ function qc15Dial(r){
  try{ws=new WebSocket(r.url)}catch{return qc15Close(false,qc15NetError())}
  r.ws=ws;let verified=false;
  const timeout=setTimeout(()=>{if(!verified&&ws===r.ws){ws.close();if(!r.token&&r===qc15Room)qc15Close(false,qc15NetError())}},8000);
- ws.onopen=()=>qc15Send({type:'hello',version:QC15_PROTOCOL,generatorMax:16,...(r.host?{worldGenerator:generatorVersion}:{}),mode:r.host?'host':'join',resume:r.token,code:r.code,lan:r.lan,...(r.auth?{auth:r.auth}:{}),...(r.custom&&r.host?{disk:true}:{}),...qcAddonHandshake(r),
+ ws.onopen=()=>qc15Send({type:'hello',version:QC15_PROTOCOL,generatorMax:qcGeneratorForSave(null),...(r.host?{worldGenerator:generatorVersion}:{}),mode:r.host?'host':'join',resume:r.token,code:r.code,lan:r.lan,...(r.auth?{auth:r.auth}:{}),...(r.custom&&r.host?{disk:true}:{}),...qcAddonHandshake(r),
   nick:r.nick,world:qc15WorldName(qc15SlotRow()),skin:typeof qc15SelectedSkinId==='function'?qc15SelectedSkinId():'explorer'},r);
  ws.onmessage=e=>{
   if(r!==qc15Room||ws!==r.ws||typeof e.data!=='string'||e.data.length>8*1024*1024)return;

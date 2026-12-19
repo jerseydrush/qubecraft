@@ -51,6 +51,134 @@ try{
  await viewport(390,820);
  await cdp('Page.navigate',{url},sessionId);
  await poll(()=>run('typeof qcWorldMenuBind==="function" && typeof qc15NetTick==="function" && !!document.getElementById("qc15-tab")'));
+
+ if(process.env.QC_BOOK_AUTHOR_ONLY==='1'){
+  await run("start(true,null,553,'creative',{type:'flat',biome:'Plains',structures:false,difficulty:'peaceful'})");
+  const book=await run(`(()=>{
+   let x=24,y=42,z=24;
+   const formerRoom=qc15Room,formerRoster=qc15Roster;
+   function sign(title){
+    playing=true;giveToHotbar(QC_WRITABLE_BOOK,1);qcSetHotStack(activeSlot,QC_WRITABLE_BOOK,0);
+    if(!qcOpenBook(QC_WRITABLE_BOOK))throw Error('book editor did not open');
+    const box=$('qc-book-dialog');box.querySelector('input').value=title;box.querySelector('textarea').value='A test page';
+    box.querySelector('button.main').click();
+    return qcInvWear[QC_WRITTEN_BOOK].find(row=>row?.book?.title===title);
+   }
+   qcProfileSave('Local_Writer');
+   const solo=sign('Solo notes');
+   let network;
+   try{
+    qc15Room={host:true,id:'book-host',ready:true,nick:'Before_Accept',accounts:new Map()};
+    qc15Roster=[{id:'book-host',nick:'Server_Writer',ready:true}];
+    network=sign('Host notes');
+   }finally{qc15Room=formerRoom;qc15Roster=formerRoster}
+   const legacy={book:{title:'Old notes',pages:['Old page']}};
+   const draft={book:{author:'Fake',pages:['Draft']}};
+   const metadata=qcGearClip(QC_WRITTEN_BOOK,[JSON.parse(JSON.stringify(network))],1)[0];
+   const icon=document.createElement('button');drawIcon(icon,QC_WRITTEN_BOOK,false,metadata);
+   const authorTooltip=icon.title;
+   playing=true;qcOpenBook(QC_WRITTEN_BOOK,{wear:legacy});
+   const oldUncredited=!$('qc-book-author');$('qc-book-dialog').querySelector('form>div:last-child button').click();
+   setBlock(x,y,z,QC15_LECTERN,true);const idxOf=qcInvWear[QC_WRITTEN_BOOK].findIndex(row=>row?.book?.title==='Host notes');
+   qcSetHotStack(activeSlot,QC_WRITTEN_BOOK,idxOf);qc15UseLectern([x,y,z],QC_WRITTEN_BOOK);
+   const savedLectern=qc15Lecterns.get(idx(x,y,z));
+   playing=true;qcOpenBook(QC_WRITTEN_BOOK,savedLectern);
+   const authorLine=$('qc-book-author')?.textContent;
+   return {solo:solo?.book.author,host:network?.book.author,oldUncredited,draftUncredited:!qcBookMeta(draft,QC_WRITABLE_BOOK)?.book.author,authorTooltip,authorLine,lectern:savedLectern?.wear?.book.author};
+  })()`);
+  assert.deepEqual(book,{solo:'Local_Writer',host:'Server_Writer',oldUncredited:true,draftUncredited:true,authorTooltip:'Host notes\nAuthor: Server_Writer',authorLine:'Author: Server_Writer',lectern:'Server_Writer'});
+  console.log('PASS local and authenticated-room signer names, legacy and draft compatibility, signed-book tooltip and lectern view');
+  assert.deepEqual(log,[]);
+ } else if(process.env.QC_VILLAGER_BREED_ONLY==='1'){
+  await run("start(true,null,552,'survival',{type:'flat',biome:'Plains',structures:false,difficulty:'peaceful'})");
+  const check=await run(`(()=>{
+   const x=35,y=42,z=35;
+   for(let dx=-3;dx<=8;dx++)for(let dz=-4;dz<=6;dz++)setBlock(x+dx,y-1,z+dz,3,true);
+   function bed(a,c){setBlock(a,y,c,48,true);setBlock(a,y,c+1,116,true);return [a,y,c]}
+   const a=bed(x+1,z-2),b=bed(x+3,z-2);
+   const one=qcAddVillager({qcVillageId:'breed-fixture-one',qcProfession:'farmer',p:[x+.5,y,z+.5]});
+   const two=qcAddVillager({qcVillageId:'breed-fixture-two',qcProfession:'librarian',p:[x+2.5,y,z+.5]});
+   giveToHotbar(16,4,undefined,false);hotbar[activeSlot]=16;qcSyncHotStacks();
+   const first=qcVillageFeed(one,16),repeated=!qcVillageFeed(one,16),second=qcVillageFeed(two,16);
+   const atLimit=mobs.filter(m=>m.kind==='villager').length===2,after=P.inv[16];
+   const c=bed(x+5,z-2);
+   setBlock(c[0],c[1]+1,c[2]+1,3,true);const blocked=!qcVillageTryBirth(one);
+   setBlock(c[0],c[1]+1,c[2]+1,0,true);
+   const born=qcVillageTryBirth(one),child=mobs.find(m=>m.kind==='villager'&&m!==one&&m!==two);
+   const exclusive=!qcVillageTryBirth(two)&&!qcVillageFeed(child,16)&&!qcVillageFeed(one,16);
+   const payload=JSON.parse(JSON.stringify(qcVillageSave())),ageSaved=payload.find(row=>row.qcVillageId===child?.qcVillageId)?.qcBabyUntil;
+   const frame=qc15ActorFrame({counter:0}).find(row=>row[10]?.id===child?.qcVillageId);
+   const childMesh=child.mesh.scale.x;
+   child.qcBabyUntil=Date.now()-1;qcStepBreedState(child,.05);
+   const matured=child.qcBaby===0&&child.mesh.scale.x===1;
+   const info=qcVillageBed(a);one.qcVillageBerth={...info,approach:[x+1,y,z]};
+   qcVillageLieDown(one,info);isNight=true;
+   const coverage=qcMobTargetBounds(one,new THREE.Box3()).containsPoint(new THREE.Vector3(one.x,one.y,one.z+1));
+   const oldAim=aimMob;let used,awake;
+   try{aimMob=()=>one;used=qcTryVillageInteract();awake=!one.qcVillageSleeping&&one.qcVillageBedWait>10}finally{aimMob=oldAim;isNight=false}
+
+   const target=qcAddVillager({qcVillageId:'breed-remote-resident',qcProfession:'smith',p:[x+7.5,y,z+4.5]});
+   const account=qc15NewAccount(),guestId='fixture-guest',packets=[],previous=qc15Room,previousRoster=qc15Roster;
+   Object.assign(account,{p:[x+7.5,y,z+1.5,0,0],mode:'survival',inv:{16:2},hotbar:[16,0,0,0,0,0,0,0,0]});
+   const r={id:'fixture-host',host:true,dim:qcDimension(),lastData:data,counter:0,patch:new Map(),accounts:new Map([[guestId,account]]),
+    ws:{readyState:WebSocket.OPEN,bufferedAmount:0,send:raw=>packets.push(JSON.parse(raw))}};
+   const dispatch=extra=>{account.lastVillagerUse=0;qc15RemoteAction(r,{id:guestId,action:'use',data:{slot:0,villager:target.qcVillageId,villageVerb:'feed',...extra}})};
+   let remoteBlocked,remoteFed,remoteReplay,remoteInventory;
+   try{
+    qc15Room=r;qc15Roster=[{id:guestId,ready:true}];
+    setBlock(x+7,y,z+2,3,true);setBlock(x+7,y+1,z+2,3,true);
+    dispatch();remoteBlocked=account.inv[16]===2&&!target.qcVillageFedUntil;
+    setBlock(x+7,y,z+2,0,true);setBlock(x+7,y+1,z+2,0,true);
+    dispatch({item:32});remoteFed=account.inv[16]===1&&target.qcVillageFedUntil>Date.now();
+    dispatch();remoteReplay=account.inv[16]===1;
+    remoteInventory=packets.some(packet=>packet.type==='inventory'&&packet.to===guestId&&packet.data.inv[16]===1);
+   }finally{qc15Room=previous;qc15Roster=previousRoster}
+   return {first,repeated,second,atLimit,after,blocked,born,exclusive,ageSaved:!!ageSaved,networkAge:frame?.[7]>500,babyVisual:childMesh<.7,matured,coverage,used,awake,remoteBlocked,remoteFed,remoteReplay,remoteInventory,stillFood:P.inv[16]};
+  })()`);
+  assert.deepEqual(check,{first:true,repeated:true,second:true,atLimit:true,after:2,blocked:true,born:true,exclusive:true,ageSaved:true,networkAge:true,babyVisual:true,matured:true,coverage:true,used:true,awake:true,remoteBlocked:true,remoteFed:true,remoteReplay:true,remoteInventory:true,stillFood:2});
+  console.log('PASS two fed adults, insufficient or obstructed beds, reachable extra bed, no duplicate birth, persistent baby age, maturation, right-click wake, and authoritative guest feeding');
+  assert.deepEqual(log,[]);
+ } else if(process.env.QC_VILLAGER_SLEEP_ONLY==='1'){
+  await run("start(true,null,551,'creative',{type:'flat',biome:'Plains',structures:false,difficulty:'peaceful'})");
+  const sleep=await run(`(()=>{
+   const y=42,x=30,z=30;
+   for(let dx=-3;dx<=9;dx++)for(let dz=-3;dz<=4;dz++)setBlock(x+dx,y-1,z+dz,3,true);
+   const bed=(a,c,dir)=>{const [dx,dz]=QC15_BED_DIRS[dir],p=[a,y,c],q=[a+dx,y,c+dz];setBlock(...p,48,true);setBlock(...q,116,true);qc15BedDirs.set(idx(...p),dir);qc15BedDirs.set(idx(...q),dir);return p};
+   const first=bed(x,z,0);
+   const one=qcAddVillager({qcVillageId:'sleep-fixture-one',qcProfession:'farmer',p:[x-1.5,y,z+.5]});
+   const two=qcAddVillager({qcVillageId:'sleep-fixture-two',qcProfession:'librarian',p:[x+1.5,y,z+.5]});
+   const farmerMesh=one.mesh,librarianMesh=two.mesh;
+   const tick=n=>{for(let i=0;i<n;i++){qcUpdateVillager(one,.05);qcUpdateVillager(two,.05)}};
+   isNight=true;tick(180);
+   const initial=[one,two].filter(m=>m.qcVillageSleeping),single=initial.length===1;
+   const second=bed(x+5,z,1);tick(250);
+   const sleeperCount=[one,two].filter(m=>m.qcVillageSleeping).length;
+   const faceUp=[one,two].every(m=>new THREE.Vector3(0,0,1).applyQuaternion(m.mesh.quaternion).y>.98&&m.y>y+.5);
+   const frame=qc15ActorFrame({counter:0}).filter(row=>row[10]?.id?.startsWith('sleep-fixture'));
+   const sync=frame.length===2&&frame.every(row=>row[10].sleeping===true);
+   const ghost=frame[0].slice();ghost[0]=9000;ghost[10]={...ghost[10],id:'sleep-guest-clone'};
+   qc15ApplyActors([ghost]);const remote=qc15ActorModels.get(ghost[0]),remoteModel=remote?.mesh;
+   const remoteSleeping=remote?.qcVillageSleeping&&remote.mesh.rotation.x<-1.5;
+   ghost[10].sleeping=false;qc15ApplyActors([ghost]);
+   const remoteSync=remoteSleeping&&!remote.qcVillageSleeping&&remote.mesh.rotation.x===0&&remote.mesh===remoteModel&&remote.qcProfession===ghost[10].role;
+   qc15ApplyActors([]);
+   const returnPoints=qcVillageSave().filter(row=>row.qcVillageId.startsWith('sleep-fixture')).every(row=>row.p[1]===y&&qcVillageFeet(Math.floor(row.p[0]),row.p[1],Math.floor(row.p[2])));
+   const broken=[one,two].find(m=>m.qcVillageBerth?.foot[0]===second[0]);
+   const head=qc15BedPair(second,48);
+   setBlock(...head,0,true);tick(20);const brokenWoke=!broken?.qcVillageSleeping;
+   const occupant=[one,two].find(m=>m.qcVillageBerth?.foot[0]===first[0]);
+   qcVillageReleaseBedForPlayer(first);qc15Sleeping={foot:first};tick(100);
+   const yielded=!occupant?.qcVillageSleeping;
+   qc15Sleeping=null;tick(130);
+   isNight=false;tick(12);
+   const woke=[one,two].every(m=>!m.qcVillageSleeping&&Math.abs(m.mesh.rotation.x)<.01&&!m.qcVillageBerth&&qcVillageFeet(Math.floor(m.x),Math.floor(m.y),Math.floor(m.z)));
+   return {single,sleeperCount,faceUp,sync,remoteSync,returnPoints,brokenWoke,yielded,woke,profession:one.qcProfession==='farmer'&&two.qcProfession==='librarian'&&one.mesh===farmerMesh&&two.mesh===librarianMesh};
+  })()`);
+  assert.deepEqual(sleep,{single:true,sleeperCount:2,faceUp:true,sync:true,remoteSync:true,returnPoints:true,brokenWoke:true,yielded:true,woke:true,profession:true});
+  console.log('PASS villagers reserve beds, lie face-up, sync sleep, save safe positions, and wake safely without losing professions');
+  assert.deepEqual(log,[]);
+  process.exitCode=0;
+ } else {
  if(process.env.QC_IGLOO_ONLY!=='1'){
  assert.equal(await run("qcInTelegram && document.querySelector('#worlds-btn').textContent"),'Worlds');
  assert(await run("document.querySelector('#play').classList.contains('hide')"));
@@ -183,10 +311,12 @@ try{
  await run("start(true,null,68271,'creative',{type:'biome',biome:'Winter',structures:true})");
  const igloo=await run(`(()=>{
   const row=qcIglooVillagers[0];if(!row)return null;
-  const [px,y,pz]=row.p,x=px-2.5,z=pz-.5,ground=y+11,k=idx(x-3,y,z+1),loot=qcChestAt(k);
+  const [px,y,pz]=row.p,x=px-2.5,z=pz-.5,ground=y+11,k=idx(x-3,y,z-2),loot=qcChestAt(k);
   const fixture={
    id:row.id,window:get(x+4,ground+2,z),snow:get(x,ground+5,z),torch:get(x+3,ground+2,z),
    cage:get(x+1,y,z),ladder:get(x,ground-1,z-2),hatch:get(x,ground,z-2),kind:qcGeneratedLoot.get(k)?.kind,
+   version:generatorVersion,secondCage:get(x-1,y,z),lights:[get(x-3,y,z+1),get(x+3,y,z+1),get(x,y,z+2)],
+   residents:mobs.filter(m=>m.qcVillageId?.startsWith(row.id)).map(m=>[m.qcVillageId,m.kind,m.x,m.y,m.z]),
    golden:loot.filter(slot=>slot?.[0]===QC_GOLD_APPLE).reduce((total,slot)=>total+slot[1],0),
    extra:loot.filter(Boolean).length-1,tileUsage:Object.keys(T).filter(id=>T[id]?.includes(QC_SNOW_BRICKS_TILE)).map(Number)
   };
@@ -195,12 +325,41 @@ try{
  assert(igloo,'Winter test seed has no igloo');
  assert.deepEqual([igloo.window,igloo.snow,igloo.torch,igloo.cage,igloo.ladder,igloo.hatch,igloo.kind,igloo.golden,igloo.afterHeat],[56,15360,1656,111,8972,1832,'igloo',1,56]);
  assert(igloo.extra>=1);assert.deepEqual(igloo.tileUsage,[15360]);
- await run("window.iglooFixture=JSON.parse(JSON.stringify(worldPayload()));start(false,iglooFixture)");
- assert.equal(await run("qcIglooVillagers[0]?.id"),igloo.id);
- await run("start(false,{...iglooFixture,generatorVersion:15})");
+ assert.equal(igloo.version,17);
+ assert.equal(igloo.secondCage,111);assert.deepEqual(igloo.lights,[35,35,35]);
+ assert.deepEqual(igloo.residents.map(row=>row.slice(0,2)),[[igloo.id,'zombie-villager'],[igloo.id+'-villager','villager']]);
+ assert.equal(igloo.residents[0][2]-igloo.residents[1][2],5);
+ const restored=await run(`(async()=>{
+  const row=qcIglooVillagers[0], [x,y,z]=row.p;
+  const p=[P.x,P.y,P.z], mode=gameMode, night=isNight;
+  P.x=x>N/2?5:N-5;P.y=H-5;P.z=z>N/2?5:N-5;
+  isNight=true;gameMode='survival';qcStepNaturalHostiles(20);
+  [P.x,P.y,P.z]=p;gameMode=mode;isNight=night;
+  const alive=()=>mobs.filter(m=>m.qcVillageId?.startsWith(row.id)&&m.hp>0&&!m.dead);
+  if(alive().length!==2)return false;
+  const saved=window.iglooFixture=JSON.parse(JSON.stringify(worldPayload()));
+  await start(false,saved);
+  if(alive().length!==2||!alive().some(m=>m.kind==='villager'))return false;
+  await start(false,{...saved,qcVillagers:saved.qcVillagers.filter(m=>m.qcVillageId!==row.id+'-villager')});
+  return alive().length===1&&alive()[0].kind==='zombie-villager';
+ })()`);
+ assert(restored,'Persistent resident records changed or a dead resident respawned');
+ await run("start(false,{...iglooFixture,generatorVersion:16,qcVillagers:undefined,edits:{}})");
+ const old=await run(`(async()=>{
+  const row=qcIglooVillagers[0],[px,y,pz]=row.p,x=px-2.5,z=pz-.5;
+  const before=[get(x-1,y,z),get(x-3,y+1,z-1),qcGeneratedLoot.get(idx(x-3,y,z+1))?.kind];
+  const count=mobs.filter(m=>m.qcVillageId?.startsWith(row.id)).length;
+  setBlock(x-1,y,z,3,true);
+  const edited=JSON.parse(JSON.stringify(worldPayload()));
+  await start(false,edited);
+  return {version:generatorVersion,before,count,edit:get(x-1,y,z)};
+ })()`);
+ assert.deepEqual(old,{version:16,before:[0,1656,'igloo'],count:1,edit:3});
+ await run("start(false,{...iglooFixture,generatorVersion:15,qcVillagers:undefined,edits:{}})");
  assert(await run("generatorVersion===15 && qcIglooVillagers.length===0 && ![...qcGeneratedLoot.values()].some(info=>info.kind==='igloo')"));
- console.log('PASS v16 snowy igloo, climbable basement and cage, ordinary ice safe from its redstone light, seeded treasure, and unchanged v15');
+ console.log('PASS v17 two persistent neighboring igloo residents, ordinary basement torches, ice-safe upstairs lighting, no resurrection; v16 layout and player edits preserved, v15 unchanged');
  assert.deepEqual(log,[]);
+ }
 }finally{
  ws?.close();child.kill();await game.close();
  await rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:150}).catch(()=>{});

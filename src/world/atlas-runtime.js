@@ -22,19 +22,19 @@ if(QCAtlas.accepts(qcAtlasBase,atlas.width,atlas.height)){
 }else qcAtlasBasePalette=QCAtlas.drawBase(cx,atlas);
 const {colors:COL,glassPalette:QC_GLASS_PALETTE}=qcAtlasBasePalette;
 // Keep the fixed 512-column base atlas schema and its 16px Worker cache.
-// A second row is reserved for per-block face overrides, never saved as block IDs.
+// Row two is for resource-pack overrides; row three is for extra built-in art.
 {const qcAtlasInitialPixels=cx.getImageData(0,0,atlas.width,16);
-atlas.height=32;cx.putImageData(qcAtlasInitialPixels,0,0);cx.imageSmoothingEnabled=false;}
-const qcAtlasTileX=tile=>(tile%TILES)*16,qcAtlasPixelY=tile=>tile>=TILES?16:0;
+atlas.height=48;cx.putImageData(qcAtlasInitialPixels,0,0);cx.imageSmoothingEnabled=false;}
+const qcAtlasTileX=tile=>(tile%TILES)*16,qcAtlasPixelY=tile=>Math.floor(tile/TILES)*16;
 const qcAtlasTileU=(tile,u)=>((tile%TILES)+u)/TILES;
-const qcAtlasTileV=(tile,v)=>(tile>=TILES?0:.5)+.0002+v*.4996;
+const qcAtlasTileV=(tile,v)=>(atlas.height-qcAtlasPixelY(tile)-16+.0064+v*15.9872)/atlas.height;
 const tex=new THREE.CanvasTexture(atlas);
 tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;
 
 /* Block definitions */
 const T=QCBlocks.createBaseTiles();
 // Track special procedural faces individually: they do not always appear in T[id].
-const qcAtlasTileRegistry=QCAtlas.createTileRegistry(TILES);
+const qcAtlasTileRegistry=QCAtlas.createTileRegistry(3*TILES);
 function qcAtlasClaim(tile,owner,requireBlank=false){
  let occupied=false;
  if(requireBlank&&Number.isInteger(tile)&&tile>=0&&tile<TILES){
@@ -129,7 +129,8 @@ function qc15UseBed(p,id){
  P.spawn=[foot[0]+.5,foot[1]+1,foot[2]+.5];dirty=true;save();
  if(!isNight){addChat(qc13Text('Spawn point set. You can only sleep at night.','Точка возрождения установлена. Спать можно только ночью.','Точку відродження встановлено. Спати можна лише вночі.','Punto de reaparición fijado. Solo puedes dormir por la noche.'));return}
  const yaw=Math.atan2(head[0]-foot[0],head[2]-foot[2]);
- qc15Sleeping={x:(head[0]+foot[0]+1)*.5,y:foot[1]+.58,z:(head[2]+foot[2]+1)*.5,yaw,t:.65,network:false};
+ if(typeof qcVillageReleaseBedForPlayer==='function'&&!qc15Guest())qcVillageReleaseBedForPlayer(foot);
+ qc15Sleeping={foot:foot.slice(),x:(head[0]+foot[0]+1)*.5,y:foot[1]+.58,z:(head[2]+foot[2]+1)*.5,yaw,t:.65,network:false};
  if(window.qc15NetworkSleep?.({x:foot[0],y:foot[1],z:foot[2],yaw})){qc15Sleeping.network=true;return}
  qc15FinishSleep();
 }

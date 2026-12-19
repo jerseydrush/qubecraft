@@ -1,6 +1,7 @@
 'use strict';
 /* Resident AI. No timers outside the simulation and no terrain or save-ID changes. */
-const QC_VILLAGER_LIMIT=20,QC_VILLAGER_EGG=9010,QC_ZOMBIE_VILLAGER_EGG=9011,QC_VILLAGER_CURE_MS=12000;
+// 9010 and 9011 are saved smooth-stone stair orientations. Never remap them.
+const QC_VILLAGER_LIMIT=20,QC_VILLAGER_EGG=15361,QC_ZOMBIE_VILLAGER_EGG=15362,QC_VILLAGER_CURE_MS=12000;
 const QC_VILLAGE_ROLES=Object.freeze({farmer:0x89733b,smith:0x4d535d,librarian:0xa24543,cartographer:0x527f74,unemployed:0x907051,nitwit:0x448541});
 const QC_VILLAGE_STEPS=[[1,0],[-1,0],[0,1],[0,-1]];
 function qcVillagePath(start,target,walk,limit=140){
@@ -88,7 +89,9 @@ function qcAddVillager(row,zombified=false){
   hostile:zombified,drop:zombified?16:0,cooldown:0,qcWalkPhase:0,qcPath:[],qcPathIndex:0,qcVillageState:'',
   qcVillageJob:Array.isArray(row.qcVillageJob)&&row.qcVillageJob.length===3&&row.qcVillageJob.every(Number.isInteger)?row.qcVillageJob.slice():null,
   qcCured:row.qcCured===true,qcCureAt:zombified&&Number.isFinite(row.qcCureAt)?clamp(row.qcCureAt,0,Date.now()+QC_VILLAGER_CURE_MS,0):0,
+  qcVillageFedUntil:zombified?0:clamp(row.qcVillageFedUntil,0,Date.now()+60000,0),qcVillageBreedUntil:zombified?0:clamp(row.qcVillageBreedUntil,0,Date.now()+60000,0),
   qcVillagerJobWait:.7+Math.random()*.4,cd:0,pet:0,anger:0,wander:0};
+ qcRestoreBreedState(m,row);
  if(zombified)qcLoadElixirState(m,row.elixirs,QC_MOB_ELIXIRS);
  mobs.push(m);return m;
 }
@@ -97,7 +100,8 @@ function qcVillageSave(){
  if(!residents.length&&(qcMobDim()!=='overworld'||generatorVersion<15))return undefined;
  return residents.map(m=>({
   kind:m.kind,qcVillageId:m.qcVillageId,qcProfession:m.qcProfession,qcTradeStocks:m.qcTradeStocks.slice(),qcVillageJob:m.qcVillageJob,
-  p:[m.x,m.y,m.z],home:m.home,work:m.work,hp:m.hp,yaw:m.yaw,qcCured:m.qcCured||undefined,qcCureAt:m.qcCureAt||undefined,
+  p:m.qcVillageSleeping&&m.qcVillageBerth?[m.qcVillageBerth.approach[0]+.5,m.qcVillageBerth.approach[1],m.qcVillageBerth.approach[2]+.5]:[m.x,m.y,m.z],home:m.home,work:m.work,hp:m.hp,yaw:m.qcVillageSleeping?m.qcVillageAwakeYaw:m.yaw,qcCured:m.qcCured||undefined,qcCureAt:m.qcCureAt||undefined,
+  qcBabyUntil:m.qcBabyUntil||undefined,qcVillageFedUntil:m.qcVillageFedUntil||undefined,qcVillageBreedUntil:m.qcVillageBreedUntil||undefined,
   elixirs:m.kind==='zombie-villager'?qcElixirState(m,QC_MOB_ELIXIRS):undefined
  }));
 }
@@ -109,7 +113,7 @@ function qcRestoreVillagers(save){
  }
  if(qcMobDim()!=='overworld'||generatorVersion<15)return;
  if(generatorVersion>=16&&typeof qcIglooVillagers!=='undefined')for(const igloo of qcIglooVillagers)
-  qcAddZombieVillager({qcVillageId:igloo.id,qcProfession:'unemployed',p:igloo.p});
+  (igloo.kind==='villager'?qcAddVillager:qcAddZombieVillager)({qcVillageId:igloo.id,qcProfession:'unemployed',p:igloo.p});
  for(const site of qcVillageSites)for(const [i,house] of site.houses.entries()){
   const home=house.home;
   qcAddVillager({qcVillageId:site.id+'-'+i,qcProfession:house.role,p:[home[0]+.5,home[1],home[2]+.5],home,work:house.work});
@@ -126,7 +130,7 @@ function qcSetVillageModel(m){
  const old=m.mesh,mesh=qcVillagerModel(m.qcProfession,m.kind==='zombie-villager');
  if(m.qcNameSprite){old.remove(m.qcNameSprite);mesh.add(m.qcNameSprite)}
  disposeMesh(old);mesh.position.set(m.x,m.y,m.z);mesh.rotation.y=m.yaw;scene.add(mesh);m.mesh=mesh;
- m.qcVisualAgeScale=1;
+ m.qcVisualAgeScale=1;qcSizeBreedingMob(m);
 }
 function qcVillageFindWork(m,x,y,z){
  if(m.qcProfession!=='unemployed')return false;
@@ -174,7 +178,186 @@ function qcStepZombieVillageCure(m,dt){
  m.qcTradeStocks=QCVillageTrade.normalizeStocks(m.qcProfession,m.qcTradeStocks);
  qcSetVillageModel(m);dirty=true;sfx('click');return true;
 }
+const qcVillageSameCell=(a,b)=>!!a&&!!b&&a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2];
+function qcVillageBed(foot){
+ const [x,y,z]=foot;
+ if(!inside(x,y+1,z)||get(x,y,z)!==48)return null;
+ const head=qc15BedPair(foot,48);
+ if(!inside(head[0],head[1]+1,head[2])||get(...head)!==116||!qcVillageSameCell(qc15BedPair(head,116),foot))return null;
+ for(const [a,b,c] of [foot,head]){
+  const above=get(a,b+1,c),support=get(a,b-1,c);
+  if(qcSolid(above)||isWater(above)||isLava(above)||!qcSolid(support)||isLava(support))return null;
+ }
+ return {foot,head,key:idx(x,y,z)};
+}
+function qcVillageBedTaken(bed,resident){
+ return mobs.some(m=>m!==resident&&m.kind==='villager'&&!m.dead&&m.hp>0&&m.qcVillageBerth?.key===bed.key)||qcVillagePlayerBedTaken(bed);
+}
+function qcVillagePlayerBedTaken(bed){
+ if(qcVillageSameCell(qc15Sleeping?.foot,bed.foot))return true;
+ if(typeof qc15Room!=='undefined'&&qc15Room?.host)
+  for(const a of qc15Room.accounts.values())if(qcVillageSameCell(a.bed?.p,bed.foot))return true;
+ return false;
+}
+function qcVillageBedNeighbors(bed){
+ const result=[];
+ for(const [x,y,z] of [bed.foot,bed.head])for(const [dx,dz] of QC_VILLAGE_STEPS){
+  const cell=[x+dx,y,z+dz],id=get(...cell);
+  if(id!==48&&id!==116&&!qcVillageDoor(id)&&!OPEN_DOOR.has(id)&&qcVillageFeet(...cell)&&!result.some(p=>qcVillageSameCell(p,cell)))result.push(cell);
+ }
+ return result;
+}
+function qcVillageFindBed(m,start){
+ const home=m.home.map(Math.floor),seen=new Set(),candidates=[];
+ for(const center of [home,start])for(let dz=-6;dz<=6;dz++)for(let dx=-6;dx<=6;dx++)for(let dy=-2;dy<=2;dy++){
+  if(Math.abs(dx)+Math.abs(dz)>8)continue;
+  const [x,y,z]=center,foot=[x+dx,y+dy,z+dz];
+  if(get(...foot)!==48)continue;
+  const bed=qcVillageBed(foot);
+  if(!bed||seen.has(bed.key)||qcVillageBedTaken(bed,m))continue;
+  seen.add(bed.key);
+  const distance=([a,b,c])=>Math.abs(a-foot[0])+Math.abs(b-foot[1])*3+Math.abs(c-foot[2]);
+  candidates.push({bed,score:distance(home)*1.4+distance(start)});
+ }
+ candidates.sort((a,b)=>a.score-b.score||a.bed.key-b.bed.key);
+ for(const {bed} of candidates.slice(0,6)){
+  for(const approach of qcVillageBedNeighbors(bed)){
+   const path=qcVillagePath(start,approach,qcVillageFeet,120);
+   if(!qcVillageSameCell(path.at(-1)||start,approach))continue;
+   m.qcPath=path;m.qcPathIndex=0;
+   return {...bed,approach};
+  }
+ }
+ return null;
+}
+function qcVillageRenderPose(m,sleeping){
+ m.mesh.position.set(m.x,m.y,m.z);
+ m.mesh.rotation.set(sleeping?-Math.PI/2:0,m.yaw,0,'YXZ');
+ if(sleeping)for(const leg of m.mesh.userData.qcVillagerLegs||[])leg.rotation.x=0;
+}
+function qcVillageWake(m){
+ const berth=m.qcVillageBerth;
+ if(m.qcVillageSleeping){
+  const approach=berth?.approach,home=m.home.map(Math.floor);
+  const safeCell=p=>p&&qcVillageFeet(...p)&&!qcVillageDoor(get(...p))&&!OPEN_DOOR.has(get(...p));
+  const beside=safeCell(approach)?approach:(berth?qcVillageBedNeighbors(berth)[0]:null)||(safeCell(home)?home:null);
+  if(beside){m.x=beside[0]+.5;m.y=beside[1];m.z=beside[2]+.5}
+  m.yaw=m.qcVillageAwakeYaw||0;m.qcVillageSleeping=false;
+  qcVillageRenderPose(m,false);
+ }
+ m.qcVillageBerth=null;m.qcPath=[];m.qcPathIndex=0;m.cooldown=0;
+}
+function qcVillageReleaseBedForPlayer(foot){
+ if(typeof mobs==='undefined')return;
+ for(const m of mobs)if(m.kind==='villager'&&qcVillageSameCell(m.qcVillageBerth?.foot,foot))qcVillageWake(m);
+}
+function qcVillageLieDown(m,bed){
+ const [x,y,z]=bed.foot,[hx,,hz]=bed.head,dx=hx-x,dz=hz-z;
+ m.qcVillageAwakeYaw=m.yaw;m.yaw=Math.atan2(-dx,-dz);
+ m.x=x+.5-.35*dx;m.y=y+.63;m.z=z+.5-.35*dz;m.vx=m.vy=m.vz=0;m.qcVillageSleeping=true;
+ qcVillageRenderPose(m,true);
+}
+const qcVillageThreat=m=>mobs.some(o=>o.hostile&&!o.dead&&o.hp>0&&(o.x-m.x)**2+(o.z-m.z)**2<64&&Math.abs(o.y-m.y)<4);
+function qcVillageSleepStep(m,dt){
+ m.qcVillageBedWait=(m.qcVillageBedWait||0)-dt;
+ let berth=m.qcVillageBerth;
+ m.qcVillageBedCheck=(m.qcVillageBedCheck||0)-dt;
+ if(berth&&(!isNight||m.qcVillageBedCheck<=0&&(qcVillageThreat(m)||!qcVillageBed(berth.foot)||qcVillageBedTaken(berth,m)))){
+  qcVillageWake(m);m.qcVillageBedWait=1;berth=null;
+ }
+ if(m.qcVillageBedCheck<=0)m.qcVillageBedCheck=.2;
+ if(m.qcVillageSleeping)return true;
+ if(!isNight||qcDimName!=='overworld'||m.qcVillageBedWait>0&&!berth)return false;
+ const start=[Math.floor(m.x),Math.floor(m.y+.06),Math.floor(m.z)];
+ if(!berth){
+  m.qcVillageBedWait=1.6+Math.random();
+  if(qcVillageThreat(m)||!qcVillageFeet(...start))return false;
+  berth=m.qcVillageBerth=qcVillageFindBed(m,start);
+ }
+ if(!berth)return false;
+ m.qcVillageState='home';
+ const target=berth.approach;
+ if(qcVillageSameCell(start,target)&&Math.hypot(m.x-target[0]-.5,m.z-target[2]-.5)<.22){
+  qcVillageLieDown(m,berth);return true;
+ }
+ if(m.qcPathIndex>=m.qcPath.length||!qcVillageFeet(...m.qcPath[m.qcPathIndex])){
+  qcVillageWake(m);m.qcVillageBedWait=1;return false;
+ }
+ return false;
+}
+const QC_VILLAGE_FED_MS=60000,QC_VILLAGE_BREED_MS=60000;
+const qcVillageFood=id=>id===16||id===QC_CARROT||id===QC_POTATO||id===QC_BEET;
+const qcVillageCanBreed=(m,now)=>m?.kind==='villager'&&!m.dead&&m.hp>0&&!m.qcVillageSleeping&&!(m.qcBaby>0)&&!(m.qcVillageBreedUntil>now);
+const qcVillageFed=(m,now)=>qcVillageCanBreed(m,now)&&m.qcVillageFedUntil>now;
+const qcVillageFootCell=m=>(m.qcVillageSleeping?m.qcVillageBerth?.approach:null)||[Math.floor(m.x),Math.floor(m.y+.06),Math.floor(m.z)];
+function qcVillageBreedReach(start){
+ const queue=[start],seen=new Set([start.join(',')]);
+ for(let i=0;i<queue.length&&queue.length<360;i++){
+  const [x,y,z]=queue[i];
+  for(const [dx,dz] of QC_VILLAGE_STEPS)for(const dy of [0,1,-1]){
+   const next=[x+dx,y+dy,z+dz],key=next.join(',');
+   if(Math.abs(next[0]-start[0])+Math.abs(next[2]-start[2])>10||Math.abs(next[1]-start[1])>3)break;
+   if(seen.has(key)||!qcVillageFeet(...next))continue;
+   seen.add(key);queue.push(next);break;
+  }
+ }
+ return seen;
+}
+function qcVillageSpareBed(m,mate,residents){
+ const start=qcVillageFootCell(m),other=qcVillageFootCell(mate),reachable=qcVillageBreedReach(start);
+ if(!reachable.has(other.join(',')))return null;
+ // Daytime beds are unclaimed; count all reachable residents, not just those sleeping.
+ const population=residents.reduce((n,o)=>n+Number(reachable.has(qcVillageFootCell(o).join(','))),0);
+ let count=0;const spare=[];
+ for(let dx=-7;dx<=7;dx++)for(let dz=-7;dz<=7;dz++)for(let dy=-3;dy<=3;dy++){
+  if(Math.abs(dx)+Math.abs(dz)>10)continue;
+  const foot=[start[0]+dx,start[1]+dy,start[2]+dz],bed=qcVillageBed(foot);
+  if(!bed||qcVillagePlayerBedTaken(bed))continue;
+  const approach=qcVillageBedNeighbors(bed).find(p=>reachable.has(p.join(',')));
+  if(!approach)continue;
+  count++;
+  if(!qcVillageBedTaken(bed,null))spare.push({bed,approach,dist:Math.abs(dx)+Math.abs(dz)+Math.abs(dy)*2});
+ }
+ if(count<=population)return null;
+ spare.sort((a,b)=>a.dist-b.dist||a.bed.key-b.bed.key);
+ return spare[0]||null;
+}
+function qcVillageHearts(m){spawnParticles(m.x-.5,m.y+.5,m.z-.5,'#ff5577',7)}
+function qcVillageTryBirth(m,now=Date.now()){
+ if(qcDimName!=='overworld'||!qcVillageFed(m,now))return false;
+ const residents=mobs.filter(o=>o.kind==='villager'&&!o.dead&&o.hp>0);
+ if(residents.length>=QC_VILLAGER_LIMIT)return false;
+ const mate=residents.find(o=>o!==m&&qcVillageFed(o,now)&&Math.hypot(o.x-m.x,o.y-m.y,o.z-m.z)<6);
+ if(!mate)return false;
+ const nursery=qcVillageSpareBed(m,mate,residents);
+ if(!nursery)return false;
+ const [x,y,z]=nursery.approach,uuid=globalThis.crypto?.randomUUID?.()||Math.random().toString(36).slice(2)+'-'+now;
+ const baby=qcAddVillager({qcVillageId:'resident-'+uuid,qcProfession:'unemployed',p:[x+.5,y,z+.5],qcBabyUntil:now+QC_BABY_SECONDS*1000});
+ if(!baby)return false;
+ for(const parent of [m,mate]){parent.qcVillageFedUntil=0;parent.qcVillageBreedUntil=now+QC_VILLAGE_BREED_MS;qcVillageHearts(parent)}
+ qcVillageHearts(baby);dirty=true;return true;
+}
+function qcVillageFeed(m,item){
+ if(!qcVillageFood(item)||gameMode==='spectator'||qcDimName!=='overworld')return false;
+ const now=Date.now();
+ if(!qcVillageCanBreed(m,now)||m.qcVillageFedUntil>now)return false;
+ if(gameMode!=='creative'){
+  const stack=qcHeldStack(item);
+  if(!(P.inv[item]>0)||!(qcStackList(item)[stack]>0))return false;
+  qcTakeInvStack(item,stack,1);
+ }
+ m.qcVillageFedUntil=now+QC_VILLAGE_FED_MS;dirty=true;qcVillageHearts(m);
+ qcVillageTryBirth(m,now);
+ if(!qc15Remote()){renderBar();sfx('eat');haptic()}
+ return true;
+}
+function qcVillageWakeFromUse(m){
+ if(m?.kind!=='villager'||m.dead||m.hp<=0||!m.qcVillageSleeping)return false;
+ qcVillageWake(m);m.qcVillageBedWait=15;return true;
+}
 function qcUpdateVillager(m,dt){
+ if((m.qcVillageFedUntil||0)>Date.now()&&(m.qcVillageBreedCheck=(m.qcVillageBreedCheck||0)-dt)<=0){m.qcVillageBreedCheck=1.8;qcVillageTryBirth(m)}
+ if(qcVillageSleepStep(m,dt))return;
  m.cooldown-=dt;
  const x=Math.floor(m.x),z=Math.floor(m.z),y=Math.floor(m.y+.06);
  if(!inside(x,y,z)||!qcSolid(get(x,y-1,z))){
@@ -183,11 +366,11 @@ function qcUpdateVillager(m,dt){
   return;
  }
  m.vy=0;
- if(m.qcProfession==='unemployed'&&!isNight&&(m.qcVillagerJobWait-=dt)<=0){
+ if(m.qcProfession==='unemployed'&&!(m.qcBaby>0)&&!isNight&&(m.qcVillagerJobWait-=dt)<=0){
   m.qcVillagerJobWait=2+Math.random();qcVillageFindWork(m,x,y,z);
  }
- if(m.cooldown<=0){
-  const threat=mobs.some(o=>o.hostile&&!o.dead&&o.hp>0&&(o.x-m.x)**2+(o.z-m.z)**2<64&&Math.abs(o.y-m.y)<4);
+ if(m.cooldown<=0&&!m.qcVillageBerth){
+  const threat=qcVillageThreat(m);
   const atHome=isNight||threat, target=atHome?m.home:m.work;
   let goal=target.map(Math.floor);
   if(!atHome&&(Math.hypot(m.x-target[0],m.z-target[2])<1.1||Math.random()<.24)){
@@ -243,6 +426,14 @@ function qcTryVillageInteract(){
   return true;
  }
  if(target?.kind!=='villager')return false;
+ if(target.qcVillageSleeping){
+  if(qc15Guest())qc15Action('use',{villager:target.qcVillageId,villageVerb:'wake'});else qcVillageWakeFromUse(target);return true;
+ }
+ const off=!qcVillageFood(qcHandItem(false)),food=qcHandItem(off);
+ if(qcVillageFood(food)){
+  if(qc15Guest())qc15Action('use',{villager:target.qcVillageId,villageVerb:'feed'});else qcWithOffHand(off,()=>qcVillageFeed(target,food));return true;
+ }
+ if(target.qcBaby>0)return true;
  if(!qcOpenVillageTrade(target))addChat(qc13Text('This villager has no trades.','Этот житель пока не торгует.','Цей селянин поки не торгує.','Este aldeano no comercia.'));
  return true;
 }

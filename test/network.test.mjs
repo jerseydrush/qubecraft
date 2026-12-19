@@ -91,14 +91,15 @@ test('resumed session does not replay actions or accept guest state',async t=>{
  assert.deepEqual((await resumed.until(m=>m.type==='inventory')).data.inv,{31:1});
 });
 
-test('generator v16 and authoritative village intents use the unchanged 1.5 WebSocket envelope',async t=>{
+test('generator v17 and authoritative village intents use the unchanged 1.5 WebSocket envelope',async t=>{
  const f=await fixture(t),host=await f.open(),legacy=await f.open(),guest=await f.open();
- host.send({type:'hello',version:'1.5',mode:'host',nick:'Host',worldGenerator:16,generatorMax:16});
+ host.send({type:'hello',version:'1.5',mode:'host',nick:'Host',worldGenerator:17,generatorMax:17});
  const room=await host.until(m=>m.type==='welcome');
- legacy.send({type:'hello',version:'1.5',mode:'join',nick:'Old',code:room.code,generatorMax:15});
+ legacy.send({type:'hello',version:'1.5',mode:'join',nick:'Old',code:room.code,generatorMax:16});
  assert.equal((await legacy.until(m=>m.type==='error')).code,'generator');
- guest.send({type:'hello',version:'1.5',mode:'join',nick:'Guest',code:room.code,generatorMax:16});
+ guest.send({type:'hello',version:'1.5',mode:'join',nick:'Guest',code:room.code,generatorMax:17});
  const member=await guest.until(m=>m.type==='welcome');
+ assert.equal(member.code,room.code);
  guest.send({type:'ready'});
  await host.until(m=>m.type==='roster'&&m.players.some(p=>p.id===member.id&&p.ready));
  const intent={type:'action',action:'village-trade',seq:1,data:{id:'v-12-34',trade:0}};

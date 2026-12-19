@@ -51,6 +51,59 @@ try{
  await cdp('Page.navigate',{url},sessionId);
  await poll(()=>run('typeof qcVillageEgg==="function" && typeof qcOpenVillageTrade==="function" && typeof qc15NetTick==="function"'));
  assert(await run("qcEnterWorld([true,null,18631,'survival',{type:'flat',structures:false,biome:'Plains',difficulty:'normal',allowCheats:true}],'overworld').then(ok=>{if(ok)show(true);return ok;})"));
+ const registry=await run(`(()=>{
+  const ids=[QC_VILLAGER_EGG,QC_ZOMBIE_VILLAGER_EGG],stairs=Array.from({length:8},(_,i)=>9004+i);
+  const forms=[9001,9002,9003,...stairs,9012];
+  const registryOK=ids.every(id=>EGGS.has(id)&&!T[id]&&matchCreativeItem(id,'villager spawn egg'))&&
+   forms.every(id=>!EGGS.has(id)&&T[id].every(tile=>tile===qcSmoothTile))&&
+   stairs.every(id=>qcStairs.get(id)?.block===9001)&&
+   matchCreativeItem(9004,'smooth stone stairs')&&matchCreativeItem(9002,'smooth stone slab');
+  const categories={
+   block:Object.keys(T).map(Number), egg:[...EGGS.keys()], tool:[...QC_TOOL_BY_ID.keys()],
+   armor:[...QC_GEAR_ARMOR.keys()], enchantment:[...QC_ENCHANT_BOOKS.keys()],
+   potion:[...new Set(QC_BREW_LABELS.map(row=>row[0]).filter(id=>qcPotionInfo(id)||id===QC_AWKWARD))]
+  };
+  const seen=new Map(),otherCollisions=[];
+  for(const [kind,values] of Object.entries(categories))for(const id of values){
+   if(seen.has(id)){
+    // A carved pumpkin is intentionally both a placeable block and headgear.
+    if(!(id===QC_CARVED_PUMPKIN&&seen.get(id)==='block'&&kind==='armor'))otherCollisions.push([id,seen.get(id),kind]);
+   }else seen.set(id,kind);
+  }
+  const eggMapping=[...EGGS].every(([id,row])=>EGG_ID.get(row[0])===id)&&
+   [...EGG_ID].every(([kind,id])=>EGGS.get(id)?.[0]===kind);
+  gameMode='creative';
+  openInv(false);
+  const search=document.getElementById('inv-search');search.value='villager spawn egg';search.dispatchEvent(new Event('input'));
+  const results=[...document.querySelectorAll('#inv-grid [data-qc-inv-item]')].map(node=>Number(node.dataset.qcInvItem));
+  qcCloseInventory();gameMode='survival';
+  return {registryOK,results,ids,otherCollisions,eggMapping};
+ })()`);
+ assert(registry.registryOK&&registry.eggMapping&&!registry.otherCollisions.length,JSON.stringify(registry));
+ assert.deepEqual(registry.results.sort((a,b)=>a-b),registry.ids);
+ console.log('PASS creative search shows two distinct villager eggs; all eight saved stair IDs and both slabs remain blocks',registry);
+ const placement=await run(`(()=>{
+  const before={x:P.x,y:P.y,z:P.z,yaw:P.yaw,pitch:P.pitch},itemBefore=hotbar[activeSlot];
+  const x=Math.floor(P.x)+2,y=Math.floor(P.y)+4,z=Math.floor(P.z),beforeMobs=mobs.length;
+  setBlock(x,y-1,z,3,true);
+  Object.assign(P,{x:x+.5,y:y+3,z:z+.5,yaw:0,pitch:-1.55});
+  gameMode='creative';
+  const blocks=[];
+  try{
+   for(const id of [9010,9011,9002]){
+    hotbar[activeSlot]=canonical(id);
+    act(true,false);
+    blocks.push(get(x,y,z));
+    setBlock(x,y,z,0,true);
+   }
+  }finally{
+   hotbar[activeSlot]=itemBefore;Object.assign(P,before);gameMode='survival';
+  }
+  return {stairs:blocks.slice(0,2).every(id=>qcStairs.get(id)?.block===9001),slab:SLAB_VARIANTS.get(blocks[2])?.block===9001,noNewMobs:mobs.length===beforeMobs,blocks};
+ })()`);
+ assert(placement.stairs&&placement.slab&&placement.noNewMobs,JSON.stringify(placement));
+ console.log('PASS real right-click places affected stair variants and a smooth slab without spawning mobs');
+
  const flow=await run(`(()=>{
   const p=[Math.floor(P.x)+3.5,Math.floor(P.y),Math.floor(P.z)+.5];
   const rng=Math.random;let regular,nitwit,zombie;

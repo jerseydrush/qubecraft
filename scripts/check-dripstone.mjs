@@ -68,6 +68,22 @@ try {
    updateShots(.04);
    assertions.arrow= get(x,y+1,z)===0 && get(x,y,z)===0 && falling.filter(f=>f.x===x&&f.z===z&&f.id===218).length===2;
    assertions.patch=qc15PatchRows(qc15Room).filter(row=>row[0]===x&&row[2]===z&&row[3]===0).length===2;
+   for(const [index,id] of [1593,219,1591].entries()){
+    const spikeX=x+3+index*3,spikeZ=z+4;
+    setBlock(spikeX,y-1,spikeZ,3);
+    setBlock(spikeX,y+2,spikeZ,QC_DRIPSTONE_BLOCK);
+    setBlock(spikeX,y+1,spikeZ,id);
+    setBlock(spikeX,y,spikeZ,id);
+    const shot=qcArrowModel();
+    shot.position.set(spikeX-.24,y+1.54,spikeZ+.5);scene.add(shot);
+    shots.push({kind:'arrow',m:shot,v:new THREE.Vector3(20,0,0),t:1,recover:true,dmg:1});
+    updateShots(.04);
+    const pending=worldPayload().falling.filter(f=>f.x===spikeX&&f.z===spikeZ&&f.id===id);
+    for(let tick=0;tick<30;tick++)updateFalling(.04);
+    const loot=drops.filter(d=>d.id===qcSpikeFamily(id)&&d.x===spikeX+.5&&d.z===spikeZ+.5);
+    assertions['spike'+id]=get(spikeX,y+1,spikeZ)===0&&get(spikeX,y,spikeZ)===0&&
+      pending.length===2&&pending.every(f=>f.recoverSpike)&&loot.length===2;
+   }
    const tx=x+3;
    setBlock(tx,y-1,z,QC_DRIPSTONE_BLOCK);setBlock(tx,y,z,213);
    const trident=qcTridentModel();
@@ -92,7 +108,7 @@ try {
   assertions.lowLight=get(rx+1,ly,lz)===56;
   return assertions;
  });
- assert.deepEqual(result,{arrow:true,patch:true,trident:true,freeze:true,thaw:true,lowLight:true});
+ assert.deepEqual(result,{arrow:true,patch:true,trident:true,spike1593:true,spike219:true,spike1591:true,freeze:true,thaw:true,lowLight:true});
  console.log('PASS arrow/trident detachment, authoritative patch, lava melt and randomTickSpeed=0');
  const density=await host(async()=>{
   const fields={qcDepthVersion:1,qcSparseCaveLavaEnabled:true,qcWarmOceansEnabled:true,qcOceanRuinsEnabled:true,qcDirtPocketsEnabled:true,qcMountainOresEnabled:true};
@@ -109,7 +125,7 @@ try {
   return {older:await count(13),now:await count(14),fresh:qcGeneratorForSave(null)};
  });
  assert.equal(density.older.version,13);assert.equal(density.now.version,14);
- assert.equal(density.fresh,14);assert.deepEqual(density.older.hash,density.now.hash);
+ assert(density.fresh>=14);assert.deepEqual(density.older.hash,density.now.hash);
  for(const field of ['pointed','blocks','columns','deep'])assert(density.now[field]>density.older[field],JSON.stringify(density));
  console.log('PASS generator v13 preserved; denser v14 formations and blocks',density);
  assert.deepEqual(log,[]);

@@ -127,6 +127,111 @@ function qcCommandRespawn(entry){
  else {P.spawn=safePoint;qcCommandPlayerSpawn=safePoint.slice();}
  dirty=true;save();addChat((globalSpawn?'World spawn: ':'Spawn point: ')+safePoint.map(v=>Math.floor(v)).join(' '));
 }
+// Generation records only actual built sites, without persisting extra fields or rescanning chests.
+const qcLocatorSites=new WeakMap();
+function qcRememberStructure(id,position){
+ if(!Array.isArray(position)||position.length!==3||!position.every(Number.isFinite)||!inside(...position.map(Math.floor)))return;
+ let records=qcLocatorSites.get(data);if(!records){records=new Map();qcLocatorSites.set(data,records)}
+ let sites=records.get(id);if(!sites){sites=[];records.set(id,sites)}
+ const point=position.map(Math.floor);
+ if(!sites.some(p=>p.every((value,index)=>value===point[index])))sites.push(point);
+}
+const QC_LOCATE_STRUCTURES=Object.freeze({
+ village:{dimension:'overworld',name:['Village','Деревня','Село','Aldea'],aliases:['деревня']},
+ igloo:{dimension:'overworld',name:['Igloo','Иглу','Іглу','Iglú'],aliases:['иглу','іглу']},
+ ocean_ruins:{dimension:'overworld',name:['Ocean ruins','Подводные руины','Підводні руїни','Ruinas oceánicas'],aliases:['ocean_ruin','underwater_ruins','подводные_руины']},
+ treasure_room:{dimension:'overworld',name:['Dungeon','Сокровищница','Скарбниця','Mazmorra'],aliases:['dungeon','treasure','monster_room','сокровищница','данж']},
+ fortress:{dimension:'nether',name:['Nether fortress','Крепость Незера','Фортеця Незеру','Fortaleza del Nether'],aliases:['blaze','nether_fortress','крепость_незера']},
+ bastion:{dimension:'nether',name:['Bastion','Бастион','Бастіон','Bastión'],aliases:['piglin','bastion_remnant','бастион']},
+ stronghold:{dimension:'overworld',name:['End stronghold','Крепость с порталом в Энд','Фортеця з порталом у Край','Fortaleza del End'],aliases:['end','end_portal','end_vault','крепость_энда']},
+ sift:{dimension:'overworld',name:['Deep Dark chamber','Камера Сифта','Камера Сіфту','Cámara de Sift'],aliases:['dark','deepdark','deep_dark','underground_sift','sift_vault','сифт']}
+});
+const qcLocateKey=name=>String(name??'').trim().toLowerCase().replace(/^(?:minecraft|qubecraft):/u,'').replace(/[\s-]+/gu,'_');
+function qcLocateStructureId(name){
+ const key=qcLocateKey(name);
+ return Object.keys(QC_LOCATE_STRUCTURES).find(id=>id===key||QC_LOCATE_STRUCTURES[id].aliases.includes(key))||null;
+}
+function qcLocateStructurePoints(id){
+ const def=QC_LOCATE_STRUCTURES[id];
+ if(!def||!qcStructuresEnabled()||qcDimension()!==def.dimension)return [];
+ if(id==='village')return qcVillageSites.map(site=>site.center);
+ if(id==='igloo')return qcIglooVillagers.filter(row=>row.surface||row.kind!=='villager').map(row=>row.surface||row.p);
+ return qcLocatorSites.get(data)?.get(id)||[];
+}
+function qcLocateNearest(points){
+ let result=null,dist=Infinity,vertical=Infinity;
+ for(const p of points){
+  if(!Array.isArray(p)||p.length!==3||!p.every(Number.isFinite)||!inside(...p.map(Math.floor)))continue;
+  const range=(p[0]+.5-P.x)**2+(p[2]+.5-P.z)**2,level=Math.abs(p[1]-P.y);
+  if(range>dist||range===dist&&level>=vertical)continue;
+  result=p;dist=range;vertical=level;
+ }
+ return result?.map(Math.floor)||null;
+}
+const QC_LOCATE_SURFACE_BIOMES=['Plains','Jungle','Swamp','Winter','Desert','Ocean','Warm Ocean','Taiga','Mountains','Nether Wastes',
+ 'Soul Sand Valley','Basalt Deltas','Warped Forest','Crimson Forest','Pearl Shoals','Crimson Isles','Turquoise Groves',
+ 'End Barrens','Violet Groves'];
+const QC_LOCATE_CAVE_BIOMES=Object.freeze({
+ cave:'Cave',moss_caves:'Moss',lush_caves:'Moss',dripstone_caves:'Dripstone',ice_caves:'Ice',sulfur_caves:'Sulfur',deep_dark:'Dark'
+});
+const qcLocateBiomeKey=name=>({snowy_plains:'winter',snowy_biome:'winter',cold_ocean:'ocean',old_growth_taiga:'taiga'}[qcLocateKey(name)]||qcLocateKey(name));
+function qcLocateTerrainBiome(name){
+ const wanted=qcLocateBiomeKey(name),cave=QC_LOCATE_CAVE_BIOMES[wanted];
+ let best=Infinity,point=null;
+ if(cave&&(qcDimension()!=='overworld'||worldConfig.type==='flat'||!qcAzaleaSurfaceHeights))return null;
+ for(let z=0;z<N;z++)for(let x=0;x<N;x++){
+  const dist=(x+.5-P.x)**2+(z+.5-P.z)**2;
+  if(dist>=best)continue;
+  if(cave){
+   const limit=Math.min(H-2,qcAzaleaSurfaceHeights[x+z*N]-4,34);
+   for(let y=Math.max(MIN_Y+2,-48);y<=limit;y++){
+    const score=dist+(y-P.y)**2;
+    if(score>=best||get(x,y,z)!==0||get(x,y+1,z)!==0||!qcSolid(get(x,y-1,z))||qcCaveAt(x,y,z)!==cave)continue;
+    point=[x,y,z];best=score;
+   }
+  }else if(qcLocateKey(qcDimensionBiome(x,z))===wanted){
+   if(qcDimension()==='end'||qcDimension()==='sift'){
+    let land=false;for(let y=H-2;y>=4;y--)if(qcSolid(get(x,y,z))){land=true;break}
+    if(!land)continue;
+   }
+   point=[x,z];best=dist;
+  }
+ }
+ return point;
+}
+function qcLocateCompletions(raw){
+ const typed=String(raw).trimStart().toLowerCase(),mode=/^(structure|biome)\s+([\s\S]*)$/u.exec(typed);
+ if(!mode)return ['structure','biome',...Object.keys(QC_LOCATE_STRUCTURES),'end','deep_dark','blaze','piglin']
+  .filter(name=>name.startsWith(typed)).map(name=>'/locate '+name);
+ const keys=mode[1]==='structure'?Object.keys(QC_LOCATE_STRUCTURES):
+  [...QC_LOCATE_SURFACE_BIOMES.map(qcLocateKey),...Object.keys(QC_LOCATE_CAVE_BIOMES)];
+ return [...new Set(keys)].filter(name=>name.startsWith(qcLocateKey(mode[2]))).map(name=>'/locate '+mode[1]+' '+name);
+}
+function qcLocateCommand(args){
+ const kind=qcLocateKey(args[0]),name=(kind==='structure'||kind==='biome'?args.slice(1):args).join(' ').trim();
+ const say=(...lines)=>addChat(qc13Text(...lines));
+ if(!name){addChat('Usage: /locate structure <name> | /locate biome <name>');return}
+ if(kind==='biome'){
+  const point=qcLocateTerrainBiome(name);
+  if(!point){say('No matching biome in this dimension.','В этом измерении такого биома нет.','У цьому вимірі такого біому немає.','No hay un bioma coincidente en esta dimensión.');return}
+  const coords=point.length===3?'X '+point[0]+', Y '+point[1]+', Z '+point[2]:'X '+point[0]+', Z '+point[1];
+  addChat(qc13Text('Biome','Биом','Біом','Bioma')+' '+name+': '+coords);return;
+ }
+ const id=qcLocateStructureId(name);
+ if(!id){say('Unknown structure. Try /locate structure <name>.','Неизвестная структура. Используйте /locate structure <название>.','Невідома споруда. Використайте /locate structure <назва>.','Estructura desconocida. Usa /locate structure <nombre>.');return}
+ if(!qcStructuresEnabled()){qcStructuresOffMessage();return}
+ const def=QC_LOCATE_STRUCTURES[id],label=qc13Text(...def.name);
+ if(qcDimension()!==def.dimension){
+  const dim=def.dimension==='nether'?qc13Text('the Nether','Незере','Незері','el Nether'):qc13Text('the Overworld','обычном мире','звичайному світі','el mundo principal');
+  say('Search for this structure in '+dim+'.','Ищите эту структуру в '+dim+'.','Шукайте цю споруду в '+dim+'.','Busca esta estructura en '+dim+'.');return;
+ }
+ const point=qcLocateNearest(qcLocateStructurePoints(id));
+ if(!point){
+  say('No generated structure of this type in this world.','В этом мире такая структура не сгенерировалась.','У цьому світі така споруда не згенерувалася.','No se generó una estructura de este tipo en este mundo.');return;
+ }
+ addChat(label+': X '+point[0]+', Y '+point[1]+', Z '+point[2]);
+}
+
 function qcModernCommand(entry){
  const {head,tokens,body}=entry;
  if(head==='op'||head==='unop'){
@@ -139,6 +244,7 @@ function qcModernCommand(entry){
   return true;
  }
  if(typeof qcAddonCommand==='function'&&head.includes(':'))return qcAddonCommand(entry.raw);
+ if(head==='locate'){qcLocateCommand(tokens);return true}
  if(head==='fill'||head==='setblock'){qcCommandBlock(entry);return true}
  if(head==='spawnpoint'||head==='setworldspawn'){qcCommandRespawn(entry);return true}
  if(head==='list'){
@@ -161,8 +267,8 @@ function qcModernCommand(entry){
   addChat(got?'+'+got+' × '+qcClearName(id):qc13Text('Inventory full','Инвентарь заполнен','Інвентар заповнений','Inventario lleno'));return true;
  }
  if(head==='help'){
-  addChat(qc13Text('Commands: /tp (/teleport), /setworldspawn, /spawnpoint, /gamerule, /time set|add|query, /weather, /give, /clear, /summon, /kill, /effect give|clear, /gamemode, /setblock, /fill, /difficulty, /list, /seed, /say, /me. Room host: /op and /unop.',
-  'Команды: /tp (/teleport), /setworldspawn, /spawnpoint, /gamerule, /time set|add|query, /weather, /give, /clear, /summon, /kill, /effect give|clear, /gamemode, /setblock, /fill, /difficulty, /list, /seed, /say, /me. Для хоста: /op и /unop.'));
+  addChat(qc13Text('Commands: /tp (/teleport), /setworldspawn, /spawnpoint, /gamerule, /time set|add|query, /weather, /give, /clear, /summon, /kill, /effect give|clear, /gamemode, /setblock, /fill, /difficulty, /locate structure|biome <name>, /list, /seed, /say, /me. Room host: /op and /unop.',
+  'Команды: /tp (/teleport), /setworldspawn, /spawnpoint, /gamerule, /time set|add|query, /weather, /give, /clear, /summon, /kill, /effect give|clear, /gamemode, /setblock, /fill, /difficulty, /locate structure|biome <name>, /list, /seed, /say, /me. Для хоста: /op и /unop.'));
   return true;
  }
  return false;

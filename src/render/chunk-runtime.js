@@ -194,6 +194,7 @@ function flushChunks(){
  const now=performance.now(),deadline=now+(profile==='low'?2:profile==='high'?4:3);
  if(qc15MeshData!==data)qc15ClearMeshJobs();
  qc15MeshDirtyLight(now,deadline);
+ qc15RefreshOverlayPage(Math.min(deadline,now+1));
  if(!dirtyChunks.size&&!qcWorldMeshQueue.size)return;
  const maxDistance=(cfg.dist+18)**2;
  for(const [key,job] of qc15MeshJobs)if((qc15MeshRevisions.get(key)||0)!==job.revision||qcChunkDistance(key)>=maxDistance){

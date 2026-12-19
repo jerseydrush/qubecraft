@@ -13,6 +13,7 @@ const QC_BLOCK_TONES={
  foliage: {filter:'bandpass',hz:3300,q:.53,noise:.28,grain:.16,pitch:[270],ring:.043,type:'sine',tone:.040},
  cloth:   {filter:'lowpass',hz:970,q:.25,noise:.18,grain:.10,pitch:[119],ring:.062,type:'sine',tone:.10},
  snow:    {filter:'bandpass',hz:1530,q:.68,noise:.24,grain:.14,pitch:[76,151],ring:.058,type:'sine',tone:.07},
+ crystal: {filter:'bandpass',hz:4650,q:1.45,noise:.14,grain:.13,pitch:[1094,1640,2460,3690],ring:.26,type:'sine',tone:.13},
  metal:   {filter:'bandpass',hz:2800,q:1.8,noise:.20,grain:.052,pitch:[485,1078,1864],ring:.19,type:'sine',tone:.16}
 };
 const QC_BLOCK_WOOD_SOUND=new Set([4,8,19,20,21,22,27,29,49,53,54,57,58,59,60,75,76,77,100,101,102,104,203,204,220,221,243,251,252,253,450,567]);
@@ -25,6 +26,7 @@ function qcBlockMaterial(id){
  if(panel)return panel.metal>=0?'metal':'wood';
  if(typeof qcTurtleEggCount==='function'&&qcTurtleEggCount(id))return 'glass';
  if(QC_BED_WOOL.includes(id)||QC_BEDS.has(raw)||QC_CARPETS.has(raw)||[36,48,116].includes(id)||id===QC_WET_SPONGE)return 'cloth';
+ if(qcAmethystCluster(id)||id===227)return 'crystal';
  if(QC_GLASS.has(id)||id===7)return 'glass';
  if(qcSlipperyIce(id)||QC_SPIKES.get(raw)?.[0]===219)return 'ice';
  if(isSnowLayer(raw)||id===55||id===QC_POWDER_SNOW)return 'snow';
@@ -50,14 +52,14 @@ function qcBlockFoley(ctx,buf,material,placing,level,rand=Math.random,bus=ctx.de
  };
  grain(0,1,p.grain*density,p.hz*pitch*(placing?.76:1));
  if(!placing){
-  const brittle=['glass','ice','gravel','stone'].includes(material);
+  const brittle=['glass','ice','gravel','stone','crystal'].includes(material);
   grain(brittle?.025:.043,brittle?.59:.32,p.grain*.62,p.hz*pitch*1.22);
   if(brittle)grain(.057,.32,p.grain*.52,p.hz*pitch*.92);
  }
  for(const [i,hz] of p.pitch.entries()){
   const o=ctx.createOscillator(),g=ctx.createGain(),at=t+i*(placing?.005:.014),dur=p.ring*density*(1+i*.13);
   o.type=p.type;o.frequency.setValueAtTime(hz*pitch*(placing?.81:1),at);
-  o.frequency.exponentialRampToValueAtTime(hz*pitch*(placing?.62:.85),at+dur);
+  o.frequency.exponentialRampToValueAtTime(hz*pitch*(material==='crystal'?(placing?.80:.98):placing?.62:.85),at+dur);
   g.gain.setValueAtTime(Math.max(.00015,p.tone*vol/(1+i*.8)),at);g.gain.exponentialRampToValueAtTime(.0001,at+dur);
   o.connect(g).connect(bus);o.onended=()=>{o.disconnect();g.disconnect()};o.start(at);o.stop(at+dur+.002);
  }
@@ -148,6 +150,7 @@ function qcFluidContact(entity,impact=0,offset=.04){
 // A voice is a short bundle of original pitch sweeps: shape, start/end Hz,
 // seconds and optional delay. Noise supplies breath, bubbles and rattling.
 const QC_MOB_VOICES={
+ villager:[['triangle',191,161,.20],['sine',343,304,.14,.023,.37],['triangle',169,187,.10,.14,.63]],
  turtle:[['n',490,260,.18,0,.44],['sine',138,104,.22,.04,.65]],
  rabbit:[['n',1780,1110,.077,0,.51],['sine',710,518,.094,.051,.53]],
  sulfur_cube:[['sine',266,358,.11],['triangle',210,115,.19,.08,.51]],
@@ -183,6 +186,9 @@ const QC_MOB_VOICES={
  dragon:[['sawtooth',88,48,.71,0,.46],['n',331,114,.58,.12,.82],['sine',128,53,.68,.10,.77]]
 };
 const QC_EXTRA_FOLEY_CAPTIONS={
+ villager:['Villager murmurs','Житель бормочет','Житель бурмоче','Murmura el aldeano'],
+ 'villager-hurt':['Villager cries out','Житель вскрикивает','Житель скрикує','El aldeano se queja'],
+ 'villager-death':['Villager dies','Житель погибает','Житель гине','Muere el aldeano'],
  silverfish:['Silverfish skitters','Шорох чешуйницы','Шурхіт лусківниці','Corretea el pececillo de plata'],
  endermite:['Endermite chirps','Писк эндермита','Писк ендерміта','Chirría el endermite'],
  'fire-crackle':['Fire crackles','Потрескивает огонь','Потріскує вогонь','Crepita el fuego'],
@@ -207,8 +213,8 @@ const QC_EXTRA_FOLEY_CAPTIONS={
  wither:['Wither rasps','Визер хрипит','Візер хрипить','Jadea el Wither'],
  dragon:['Dragon roars','Дракон рычит','Дракон гарчить','Ruge el dragón']
 };
-function qcFoleyVoice(voice,level){
- if(!qcWorldAudioLive())return;
+function qcFoleyVoice(voice,level,ui=false){
+ if(ui?document.hidden:!qcWorldAudioLive())return;
  if(!cfg.snd||level<=0)return;
  if(!audio)qcStartSound();
  if(!audio||audio.state!=='running')return;
@@ -225,7 +231,7 @@ function qcFoleyVoice(voice,level){
    o.type=shape;o.frequency.setValueAtTime(a*wobble,t);o.frequency.exponentialRampToValueAtTime(b*wobble,end);
   }
   g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(Math.max(.00011,level*weight),t+Math.min(.035,span*.27));g.gain.exponentialRampToValueAtTime(.0001,end);
-  route.connect(g).connect(qcAudio.worldFxGain);
+  route.connect(g).connect(ui?audio.destination:qcAudio.worldFxGain);
   o.onended=()=>{o.disconnect();if(route!==o)route.disconnect();g.disconnect()};
   if(noisy)o.start(t,Math.random()*.25);else o.start(t);
   o.stop(end+.012);
@@ -235,16 +241,39 @@ let qcFoleyFireNext=0,qcFoleyFireCaption=0,qcFoleyMobNext=0,qcFoleyVoiceGlobal=0
 const qcFoleyMobLast=new WeakMap();
 const qcFoleyMobKey=m=>(m?.qcType||m?.kind||'').split(':').at(-1);
 function qcCanPlayMobVoice(m){return Object.hasOwn(QC_MOB_VOICES,qcFoleyMobKey(m))}
-const qcFoleyRange=k=>['dragon','ghast','warden','wither'].includes(k)?19:k==='bat'?8:13;
+function qcFoleyAwake(m){return qcFoleyMobKey(m)!=='villager'||!m.qcVillageSleeping}
+const qcFoleyRange=k=>['dragon','ghast','warden','wither'].includes(k)?19:k==='bat'||k==='villager'?8:13;
 function qcMobVoice(m){
  if(!qcCanPlayMobVoice(m))return false;
+ if(!qcFoleyAwake(m))return true;
  const key=qcFoleyMobKey(m),dist=Math.hypot(P.x-m.x,P.y-m.y,P.z-m.z),range=qcFoleyRange(key),now=performance.now();
  if(!qcWorldAudioLive()||dist>=range||now<qcFoleyVoiceGlobal||now<(qcFoleyMobLast.get(m)||0))return true;
- qcFoleyVoiceGlobal=now+430;qcFoleyMobLast.set(m,now+3400+Math.random()*4100);
+ qcFoleyVoiceGlobal=now+430;qcFoleyMobLast.set(m,now+(key==='villager'?7800+Math.random()*6400:3400+Math.random()*4100));
  qcCaption(key,m);
  const volume=cfg.vol*(1-dist/range)**1.35;
- if(!qcPackFx(['mob-'+key,'mob'],volume))qcFoleyVoice(QC_MOB_VOICES[key],.07*volume);
+ if(!qcPackFx(['mob-'+key,'mob'],volume))qcFoleyVoice(QC_MOB_VOICES[key],(key==='villager'?.044:.07)*volume);
  return true;
+}
+// Short original artificial syllables and a two-tone trade confirmation.
+const QC_VILLAGER_CUES={
+ hurt:[['triangle',266,175,.15],['sine',491,308,.09,.015,.43]],
+ death:[['triangle',186,96,.29],['sine',292,137,.24,.06,.34],['triangle',140,101,.13,.14,.26]],
+ trade:[['sine',523,527,.115],['triangle',786,784,.16,.092,.65]]
+};
+const qcVillagerHurtAt=new WeakMap();
+function qcVillagerVocal(m,event){
+ if(m?.qcType!=='villager'||!qcWorldAudioLive())return;
+ const range=11,dist=Math.hypot(P.x-m.x,P.y-m.y,P.z-m.z),now=performance.now();
+ if(dist>=range||event==='hurt'&&(!(m.hp>0)||now<(qcVillagerHurtAt.get(m)||0)))return;
+ if(event==='hurt')qcVillagerHurtAt.set(m,now+380);
+ qcFoleyMobLast.set(m,now+5200);
+ const key='villager-'+event,vol=cfg.vol*(1-dist/range)**1.3;
+ qcCaption(key,m);
+ if(!qcPackFx(key,vol))qcFoleyVoice(QC_VILLAGER_CUES[event],.072*vol);
+}
+function qcVillagerTradeSound(){
+ if(document.hidden||!cfg.snd||!cfg.vol)return;
+ if(!qcPackFx('villager-trade',cfg.vol,true))qcFoleyVoice(QC_VILLAGER_CUES.trade,.063*cfg.vol,true);
 }
 const QC_ATTACK_FOLEY={
  bow:[['n',2250,680,.105],['triangle',272,138,.095,0,.62],['n',3610,2120,.095,.026,.43]],
@@ -272,7 +301,7 @@ function qcMobFoley(dt,inMenu){
  const now=performance.now();
  let selected=null,score=Infinity;
  for(const m of mobs){
-  if(m.dead||m.hp<=0||m.qcFuse>0||!qcCanPlayMobVoice(m)||now<(qcFoleyMobLast.get(m)||0))continue;
+  if(m.dead||m.hp<=0||m.qcFuse>0||!qcFoleyAwake(m)||!qcCanPlayMobVoice(m)||now<(qcFoleyMobLast.get(m)||0))continue;
   const k=qcFoleyMobKey(m),d=Math.hypot(P.x-m.x,P.y-m.y,P.z-m.z),range=qcFoleyRange(k);
   const rank=d/range+Math.random()*.65;if(d<range&&rank<score){selected=m;score=rank}
  }

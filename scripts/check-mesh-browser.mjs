@@ -49,6 +49,7 @@ try {
   };
   await cdp('Page.navigate',{url:base},sessionId);
   await poll(()=>run('typeof qc15NetTick==="function" && typeof qc15Translate==="function" && !!document.getElementById("qc15-tab")'));
+  run.mouse=(type,x,y,buttons)=>cdp('Input.dispatchMouseEvent',{type,x,y,clickCount:1,button:'right',buttons},sessionId);
   return run;
  }
  const host=await page();
@@ -189,6 +190,55 @@ try {
  assert.equal(await host("qc15MeshOverlays.size"),0);
  assert(await host("(()=>{const id=qc15OverlayOwner("+[action.x,action.y,action.z].join(",")+");return chunks["+action.key+"].every(mesh=>!mesh.userData.qcChunkOwners||qc15OwnerSpan(mesh.userData.qcChunkOwners,id)<0)})()"));
  console.log('PASS same-turn triangles, rapid real act place/break, stale Worker, glass, torch, animated blocks and no-mesh fallback');
+ const burst=await host(()=>{
+  const key=qc15OverlayKey(P.x,P.z),x=(key%CHUNKS)*C,z=Math.floor(key/CHUNKS)*C,y=Math.floor(P.y)+8;
+  const positions=[];
+  for(let dz=1;dz<=7;dz+=2)for(let dx=1;dx<=13;dx+=2)positions.push([x+dx,y,z+dz]);
+  for(const p of positions)setBlock(...p,0,true);
+  build(key%CHUNKS,Math.floor(key/CHUNKS));
+  const hadJob=qc15MeshPrepare(key);
+  const show=(p,paintOnly=true)=>{
+   for(const mesh of paintOnly?qc15MeshOverlays.get(key)?.meshes||[]:chunks[key]){
+    const a=mesh.geometry.attributes.position.array,idx=mesh.geometry.index.array;
+    for(let j=0;j<idx.length;j+=3){
+     if(idx[j]===idx[j+1]||idx[j]===idx[j+2]||idx[j+1]===idx[j+2])continue;
+     const c=p.map((_v,k)=>(a[idx[j]*3+k]+a[idx[j+1]*3+k]+a[idx[j+2]*3+k])/3);
+     if(c.every((value,k)=>value>=p[k]-.001&&value<=p[k]+1.001))return true;
+    }
+   }
+   return false;
+  };
+  const timings=[];
+  const oldMode=gameMode;gameMode='creative';playing=true;
+  try{
+   for(let i=0;i<positions.length;i++){
+    const t=performance.now();
+    qc15UserMeshDepth++;
+    try{setBlock(...positions[i],4,true)}finally{qc15UserMeshDepth--;}
+    timings.push(performance.now()-t);
+    if(!show(positions[0])||!show(positions[i]))return {stage:'place',i,reason:qc15MeshOverlayStats.reason};
+   }
+   const record=qc15MeshOverlays.get(key);
+   const firstMesh=record.pages.get(qc15OverlayPage(qc15OverlayOwner(...positions[0]))).meshes[0];
+   const last=positions.at(-1),light=[last[0],last[1]+1,last[2]];
+   setBlock(...light,QC_MAGMA_BLOCK,true);qc15QueueMeshLight(light[0],light[2],3);
+   const pending=qc15OverlayRefresh.get(key)?.size||0;
+   const intact=positions.every(p=>get(...p)===4&&show(p));
+   qc15RefreshOverlayPage(performance.now()+10);
+   const retained=record.meshes.includes(firstMesh)&&positions.every(p=>show(p));
+   const allPainted=record.cells.size,meshes=record.meshes.length;
+   globalThis.qcTestBurstDisposed=0;
+   for(const mesh of record.meshes)mesh.geometry.addEventListener('dispose',()=>qcTestBurstDisposed++);
+   return {key,positions,intact,retained,pending,allPainted,meshes,timings,revised:qc15MeshRevisions.get(key)>hadJob.revision};
+  }finally{gameMode=oldMode;playing=false;}
+ });
+ assert(burst.intact&&burst.retained&&burst.pending>0&&burst.revised&&burst.allPainted>96,JSON.stringify(burst));
+ await poll(()=>host('!qc15MeshOverlays.has('+burst.key+')&&!dirtyChunks.has('+burst.key+')'));
+ const bakedBurst=await host(`(${JSON.stringify(burst.positions)}).every(p=>get(...p)===4&&chunks[${burst.key}].some(mesh=>mesh.userData.qcChunkOwners&&qc15OwnerSpan(mesh.userData.qcChunkOwners,qc15OverlayOwner(...p))>=0))`);
+ assert(bakedBurst);
+ assert.equal(await host('qcTestBurstDisposed'),burst.meshes);
+ console.log('PASS 28 rapid placements retained through adjacent simulation/lighting edit and successive chunk revisions', {owners:burst.allPainted,worstCallMs:Math.max(...burst.timings)});
+
 
 
  if(fixture){
@@ -197,6 +247,95 @@ try {
  assert.equal(await host("get("+[fixture.x,fixture.y,fixture.z].join(',')+")"),0);
  console.log('PASS worker-disabled fallback and block removal');
  }
+ const lectern=await host(()=>{
+  const x=Math.floor(P.x)+2,y=Math.floor(P.y)+6,z=Math.floor(P.z)+2,pos=[x,y,z],key=qc15OverlayKey(x,z);
+  const column=Math.floor(qc15OverlayOwner(x,y,z)/(H-MIN_Y));
+  setBlock(...pos,QC15_LECTERN,true);
+  build(key%CHUNKS,key/CHUNKS|0);
+  const oldMode=gameMode,oldCrouch=touchCrouch;
+  gameMode='creative';playing=true;touchCrouch=false;
+  function visibleBook(){
+   const buffer=qcBuildMeshRows(key%CHUNKS,key/CHUNKS|0,null,false,true,new Map([[column,[y]]]),false).next().value[0].u;
+   return buffer.some((u,i)=>i%2===0&&Math.floor(u*TILES)===qc15LecternPages[0]%TILES&&buffer[i+1]<1/3);
+  }
+  try{
+   const before=visibleBook();
+   giveToHotbar(QC_WRITABLE_BOOK,1,undefined,false);qc15UseLectern(pos,QC_WRITABLE_BOOK);
+   const inserted=visibleBook()&&qc15MeshOverlays.has(key)&&qc15Lecterns.get(idx(...pos))?.id===QC_WRITABLE_BOOK;
+   const save=JSON.parse(JSON.stringify(worldPayload()));
+   touchCrouch=true;qc15UseLectern(pos,0);
+   const removed=!visibleBook()&&!qc15Lecterns.has(idx(...pos));
+   const [r,g,b,a]=cx.getImageData(qcAtlasTileX(qc15LecternPages[0])+5,qcAtlasPixelY(qc15LecternPages[0])+6,1,1).data;
+   return {before,inserted,removed,paper:a===255&&r>g&&g>b,stored:save.qc15Lecterns.some(([k,row])=>k===idx(...pos)&&row.id===QC_WRITABLE_BOOK)};
+  }finally{playing=false;gameMode=oldMode;touchCrouch=oldCrouch;}
+ });
+ assert(!lectern.before&&lectern.inserted&&lectern.removed&&lectern.paper&&lectern.stored,JSON.stringify(lectern));
+ console.log('PASS blank lectern, immediate textured open book, persisted state, and immediate removal');
+
+ const gravity=await host(()=>{
+  const x=(Math.floor(P.x/C)*C)+5,z=(Math.floor(P.z/C)*C)+5,y=Math.floor(P.y)+3;
+  const key=qc15OverlayKey(x,z),source=[y+3,y+4,y+5];
+  const originalMode=gameMode;
+  gameMode='creative';playing=true;
+  try{
+   for(let k=-1;k<=6;k++)setBlock(x,y+k,z,0,true);
+   setBlock(x,y-1,z,4,true);setBlock(x,y+2,z,4,true);
+   for(const h of source)setBlock(x,h,z,5,true);
+   build(key%CHUNKS,key/CHUNKS|0);
+   const owners=source.map(h=>qc15OverlayOwner(x,h,z));
+   const baked=owners.map(owner=>{
+    const mesh=chunks[key].find(cell=>cell.userData.qcChunkOwners&&qc15OwnerSpan(cell.userData.qcChunkOwners,owner)>=0);
+    if(!mesh)return null;
+    const spans=mesh.userData.qcChunkOwners,index=qc15OwnerSpan(spans,owner);
+    const array=mesh.geometry.index.array;
+    return {array,start:spans[index+1],end:spans[index+3]??array.length};
+   });
+   fallQueue.length=0;setBlock(x,y+2,z,0,true);
+   let moving=0,ghost=false,flash=false;
+   for(let i=0;i<100;i++){
+    stepFall(.02);updateFalling(.02);
+    const live=falling.filter(f=>f.x===x&&f.z===z&&f.id===5);
+    moving=Math.max(moving,live.length);
+    for(let j=0;j<source.length;j++){
+     const span=baked[j],h=source[j];
+     if(span&&get(x,h,z)===0&&new Set(span.array.slice(span.start,span.end)).size>1)ghost=true;
+    }
+    for(let j=0;j<3;j++){
+     const height=y+j;
+     if(get(x,height,z)===5&&!qc15MeshOverlays.get(key)?.cells.has(qc15OverlayOwner(x,height,z)))flash=true;
+    }
+   }
+   return {moving,ghost,flash,settled:[0,1,2].map(j=>get(x,y+j,z)),remaining:falling.filter(f=>f.x===x&&f.z===z).length,sourceBaked:baked.filter(Boolean).length};
+  }finally{playing=false;gameMode=originalMode;}
+ });
+ assert(gravity.moving>=2&&!gravity.ghost&&!gravity.flash&&gravity.sourceBaked===3&&gravity.remaining===0,JSON.stringify(gravity));
+ assert.deepEqual(gravity.settled,[5,5,5]);
+ console.log('PASS collapsing three-block sand column has no stale source geometry or missing landing frame',gravity);
+
+ const lava=await host(()=>{
+  const x=Math.floor(P.x)+2,y=Math.floor(P.y)+5,z=Math.floor(P.z)+2,pos=[x,y,z],oldMode=gameMode;
+  const oldPlayer={x:P.x,y:P.y,z:P.z,yaw:P.yaw,pitch:P.pitch},oldHeld=hotbar[activeSlot];
+  for(let h=y+1;h<=y+6;h++)setBlock(x,h,z,0,true);
+  setBlock(x,y-1,z,3,true);
+  Object.assign(P,{x:x+.5,y:y+1,z:z+.5,yaw:0,pitch:-1.55});
+  playing=true;gameMode='survival';
+  try{
+   setBlock(...pos,LAVA_SOURCE,true);
+   const aimed=ray();const targeted=aimed?.c.join(',')===pos.join(',');
+   const before=drops.length;
+   act(false,true);
+   mining=true;mineT=100;updateMining(.2);mining=false;
+   const protectedSource=get(...pos)===LAVA_SOURCE&&!drops.slice(before).some(d=>isLava(d.id));
+   giveToHotbar(QC_BUCKET,1,undefined,false);hotbar[activeSlot]=QC_BUCKET;qcSyncHotStacks();
+   const collected=qcUseBucket(true,QC_BUCKET)&&get(...pos)===0&&P.inv[QC_LAVA_BUCKET]>=1;
+   setBlock(...pos,LAVA_FLOW,true);
+   const flowIgnored=ray()?.c.join(',')!==pos.join(',')&&!qcBucketRay();
+   setBlock(...pos,0,true);return {targeted,protectedSource,collected,flowIgnored};
+  }finally{mining=false;playing=false;gameMode=oldMode;Object.assign(P,oldPlayer);hotbar[activeSlot]=oldHeld;qcSyncHotStacks();}
+ });
+ assert(Object.values(lava).every(Boolean),JSON.stringify(lava));
+ console.log('PASS survival cannot mine or drop lava; an empty bucket still collects a source, not flowing lava');
+
  const dense=await host(()=>{
   const cx=Math.floor(P.x/C),cz=Math.floor(P.z/C),key=cx+cz*CHUNKS;
   const x0=cx*C,z0=cz*C,y0=Math.floor(P.y)+6;
@@ -212,6 +351,91 @@ try {
  });
  assert(dense.ownerPairs>1536&&dense.visual,JSON.stringify(dense));
  console.log('PASS dense chunks retain enough owner spans for immediate removal',dense);
+
+
+ const snowShadow=await host(()=>{
+  const x=45,y=23,z=45,key=qc15OverlayKey(x,z),layer=83+0;
+  cfg.smoothLighting=true;gameMode='creative';playing=true;
+  for(let a=-1;a<=2;a++)for(let b=-1;b<=1;b++){
+   setBlock(x+a,y-1,z+b,3,true);
+   setBlock(x+a,y,z+b,layer,true);
+   for(let h=1;h<=5;h++)setBlock(x+a,y+h,z+b,0,true);
+  }
+  setBlock(x+1,y+4,z,3,true);
+  build(key%CHUNKS,key/CHUNKS|0);
+  const owner=qc15OverlayOwner(x,y,z),top=y+snowDepth(layer)/8;
+  const samples=meshes=>{
+   const selected=new Set();
+   for(const mesh of meshes){
+    const pos=mesh.geometry.attributes.position.array,colors=mesh.geometry.attributes.color.array;
+    const size=mesh.geometry.attributes.color.itemSize;
+    const shift=mesh.position;
+    const index=mesh.geometry.index.array;
+    for(let i=0;i<index.length;i+=3){
+     const a=index[i],b=index[i+1],c=index[i+2];if(a===b||b===c||a===c)continue;
+     const indices=[a,b,c];
+     if(!indices.every(k=>Math.abs(pos[k*3+1]+shift.y-top)<.002))continue;
+     const center=dim=>indices.reduce((sum,k)=>sum+pos[k*3+dim],0)/3+(dim===0?shift.x:shift.z);
+     if(center(0)<=x||center(0)>=x+1||center(2)<=z||center(2)>=z+1)continue;
+     for(const k of indices)selected.add(Math.round(colors[k*size]*1000)/1000);
+    }
+   }
+   return [...selected].sort((a,b)=>a-b);
+  };
+  const before=samples(chunks[key]);
+  qc15UserMeshDepth++;
+  try{setBlock(x+1,y+4,z,0,true)}finally{qc15UserMeshDepth--;playing=false;}
+  const record=qc15MeshOverlays.get(key),patched=record?.cells.has(owner);
+  const after=samples(record?.meshes||[]);
+  return {before,after,patched,dirty:dirtyChunks.has(key)};
+ });
+ assert(snowShadow.patched&&snowShadow.dirty&&snowShadow.before.length>1&&snowShadow.after[0]>snowShadow.before[0],JSON.stringify(snowShadow));
+ console.log('PASS smooth snow has corner gradients and losing nearby roof updates the exposed receiver before chunk rebuild',snowShadow);
+ const held=await host(()=>{
+  const x=56,z=56,y=23,key=qc15OverlayKey(x,z);
+  cfg.captureMouse=false;gameMode='creative';playing=true;P.x=x+.5;P.y=y+4;P.z=z+.5;P.pitch=-1.55;P.yaw=0;P.fly=true;
+  P.vx=P.vy=P.vz=0;
+  for(let dy=-1;dy<=5;dy++)setBlock(x,y+dy,z,dy===-1?3:0,true);
+  build(key%CHUNKS,key/CHUNKS|0);
+  giveToHotbar(4,1,undefined,false);
+  globalThis.qcRmbFixture=[];
+  const place=qcPlaceBlock;
+  qcPlaceBlock=(id,hit,target)=>{
+   const point=hit.prev,before=point?get(...point):0,result=place(id,hit,target),record=qc15MeshOverlays.get(key);
+   if(qcHeldBlock&&point&&get(...point)!==before){
+    const owner=qc15OverlayOwner(...point),page=record?.pages.get(qc15OverlayPage(owner));
+    const triangles=page?.meshes.some(mesh=>{
+     const vertices=mesh.geometry.attributes.position.array,positions=mesh.geometry.index.array;
+     for(let i=0;i<positions.length;i+=3){
+      if(new Set([positions[i],positions[i+1],positions[i+2]]).size!==3)continue;
+      if(point.every((n,k)=>{
+       const c=(vertices[positions[i]*3+k]+vertices[positions[i+1]*3+k]+vertices[positions[i+2]*3+k])/3;
+       return c>=n-.001&&c<=n+1.001;
+      }))return true;
+     }
+     return false;
+    });
+    qcRmbFixture.push({point,id:get(...point),interactive:qc15UserMeshDepth>0,triangles:!!triangles});
+   }
+   return result;
+  };
+  globalThis.qcRestoreRmbFixture=()=>{qcPlaceBlock=place};
+  const rect=canvas.getBoundingClientRect();return {x:rect.left+rect.width/2,y:rect.top+rect.height/2,hit:ray()?.prev,id:hotbar[activeSlot]};
+ });
+ assert.deepEqual(held.hit,[56,23,56]);assert.equal(held.id,4);
+ let heldWrites;
+ try{
+  await host.mouse('mousePressed',held.x,held.y,2);
+  await poll(()=>host('qcRmbFixture.length>=2'));
+  assert.equal(await host('qcHeldBlock'),4);
+  heldWrites=await host('qcRmbFixture.slice()');
+  assert(heldWrites.every(row=>row.interactive&&row.triangles&&row.id===4),JSON.stringify(heldWrites));
+ }finally{
+  await host.mouse('mouseReleased',held.x,held.y,0);
+  await host('qcRestoreRmbFixture()');
+ }
+ assert.equal(await host('qcHeldBlock'),0);
+ console.log('PASS trusted held RMB paints repeated block placements before release',heldWrites);
  console.log(await host("qc15MeshStats"));
  assert.deepEqual(log,[]);
 } finally {

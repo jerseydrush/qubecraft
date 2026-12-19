@@ -319,6 +319,28 @@ const snowDepth=id=>SNOW_LAYERS.indexOf(id)+1;
 const isSnowLayer=id=>id===83||id>=160&&id<=166;
 for(const id of SNOW_LAYERS.slice(1))T[id]=T[83];
 const QC_CAVE_BLOCKS=[211,212,213,214,215,216,217,218,219,226,227,228];
+const QC_AMETHYST_CLUSTER=228;
+// Keep the original floor-facing ID; new facings travel as ordinary block IDs.
+const QC_AMETHYST_FACINGS=[QC_AMETHYST_CLUSTER,9911,9912,9913,9914,9915];
+const qcAmethystFacing=id=>id===QC_AMETHYST_CLUSTER?0:id>=9911&&id<=9915?id-9910:-1;
+const qcAmethystCluster=id=>qcAmethystFacing(id)>=0;
+const qcAmethystSupported=(x,y,z,id)=>{
+ const normal=QC_ROD_NORMALS[qcAmethystFacing(id)];
+ if(!normal)return false;
+ const support=get(x-normal[0],y-normal[1],z-normal[2]);
+ return !soft(support)&&!SHAPED.has(support);
+};
+const QC_AMETHYST_PARTS=[[4,0,4,12,3,12],[6,3,5,11,11,10],[7,11,6,10,15,9],[3,3,8,6,8,12],[10,3,9,14,9,13]];
+const QC_AMETHYST_BOXES=QC_AMETHYST_FACINGS.map((id,facing)=>QC_AMETHYST_PARTS.map(([x0,y0,z0,x1,y1,z1])=>{
+ switch(facing){
+  case 1:return [x0,16-y1,16-z1,x1,16-y0,16-z0];
+  case 2:return [y0,16-x1,z0,y1,16-x0,z1];
+  case 3:return [16-y1,x0,z0,16-y0,x1,z1];
+  case 4:return [x0,16-z1,y0,x1,16-z0,y1];
+  case 5:return [x0,z0,16-y1,x1,z1,16-y0];
+  default:return [x0,y0,z0,x1,y1,z1];
+ }
+}));
 const qcCaveLabels={
  en:['Moss Block','Moss Mat','Stalagmite','Packed Cave Ice','Sulfur Rock','Sulfur Crystal','Deep Sculk','Stalactite','Icicle','Calcite','Amethyst Block','Amethyst Cluster'],
  ru:['Моховой блок','Моховой ковёр','Сталагмит','Плотный пещерный лёд','Серная порода','Кристалл серы','Глубинный скалк','Сталактит','Сосулька','Кальцит','Аметистовый блок','Скопление аметиста'],
@@ -2424,9 +2446,9 @@ function qcPanelPaintIcon(c,id){
 }
 
  const validItem=id=>(!qcTurtleEggCount(id)||id===QC_TURTLE_EGG)&&(!qcCakeBlock(id)||id===QC_CAKE)&&(!qcCompostBlock(id)||id===QC_COMPOSTER)&&id!==QC_SUNFLOWER_TOP&&id!==QC_TALL_GRASS_TOP&&!qcIsFire(id)&&Number.isInteger(id)&&id>0&&id!==LAVA_FLOW&&(Object.hasOwn(T,id)||Object.hasOwn(ITEM_EMOJI,id)||QC_STAINED_DYES.has(id));
-const placeable=id=>(!qcTurtleEggCount(id)||id===QC_TURTLE_EGG)&&(!qcEndRod(id)||id===QC_END_ROD)&&(!qcCakeBlock(id)||id===QC_CAKE)&&(!QC_BAMBOO_GATE_FORMS.has(id)||id===QC_BAMBOO_GATE_FORMS.get(id).base)&&(!qcCompostBlock(id)||id===QC_COMPOSTER)&&id!==QC_SUNFLOWER_TOP&&id!==QC_TALL_GRASS_TOP&&(!qcFruitFacings.has(id)||qcFruitFacings.get(id).base===id)&&(!QC_PANEL_FORMS.has(id)||QC_PANEL_FORMS.get(id).base===id)&&(!QC_SIGN_FORMS.has(id)||QC_SIGN_FORMS.get(id).base===id)&&!qcCrop(id)&&id!==QC_FARM_RECOVERY&&!qcIsFire(id)&&id!==QC_UNRIPE_BUSH&&Object.hasOwn(T,id)&&id!==LAVA_FLOW&&!SLAB_VARIANTS.get(id)?.top&&(!qcStairs.has(id)||qcStairs.get(id).stairs===id)&&id!==116&&!OPEN_DOOR.has(id)&&!OPEN_GATE.has(id);
+const placeable=id=>(!qcAmethystCluster(id)||id===QC_AMETHYST_CLUSTER)&&(!qcTurtleEggCount(id)||id===QC_TURTLE_EGG)&&(!qcEndRod(id)||id===QC_END_ROD)&&(!qcCakeBlock(id)||id===QC_CAKE)&&(!QC_BAMBOO_GATE_FORMS.has(id)||id===QC_BAMBOO_GATE_FORMS.get(id).base)&&(!qcCompostBlock(id)||id===QC_COMPOSTER)&&id!==QC_SUNFLOWER_TOP&&id!==QC_TALL_GRASS_TOP&&(!qcFruitFacings.has(id)||qcFruitFacings.get(id).base===id)&&(!QC_PANEL_FORMS.has(id)||QC_PANEL_FORMS.get(id).base===id)&&(!QC_SIGN_FORMS.has(id)||QC_SIGN_FORMS.get(id).base===id)&&!qcCrop(id)&&id!==QC_FARM_RECOVERY&&!qcIsFire(id)&&id!==QC_UNRIPE_BUSH&&Object.hasOwn(T,id)&&id!==LAVA_FLOW&&!SLAB_VARIANTS.get(id)?.top&&(!qcStairs.has(id)||qcStairs.get(id).stairs===id)&&id!==116&&!OPEN_DOOR.has(id)&&!OPEN_GATE.has(id);
 const canonical=id=>qcIsPickle(id)?QC_PICKLE:QC_CORAL.get(id)?.base??qcCanonicalOther(id);
-const qcCanonicalOther=id=>id===QC_SIFT_SEAGRASS?81:qcTurtleEggCount(id)?QC_TURTLE_EGG:qcEndRod(id)?QC_END_ROD:qcCakeBlock(id)?QC_CAKE:QC_BAMBOO_GATE_FORMS.has(id)?QC_BAMBOO_GATE_FORMS.get(id).base:qcCompostBlock(id)?QC_COMPOSTER:id===QC_SUNFLOWER_TOP?QC_SUNFLOWER:id===QC_TALL_GRASS_TOP?QC_TALL_GRASS:QC_PANEL_FORMS.has(id)?QC_PANEL_FORMS.get(id).base:QC_SIGN_FORMS.has(id)?QC_SIGN_FORMS.get(id).base:qcFruitFacings.has(id)?qcFruitFacings.get(id).base:qcCrop(id)?qcCropInfo(id).family[0]:id===QC_FARM_RECOVERY?2:id===QC_WART_RIPE?QC_WART:QC_SPIKES.get(id)?.[0]||qcStairs.get(id)?.stairs||qcBerryRipe(id)||(id===223?222:id===225?224:isSnowLayer(id)?83:SLAB_VARIANTS.has(id)?SLAB_VARIANTS.get(id).lower:id===116?48:([...DOOR_OPEN,...GATE].find(([,open])=>open===id)?.[0]??id));
+const qcCanonicalOther=id=>qcAmethystCluster(id)?QC_AMETHYST_CLUSTER:id===QC_SIFT_SEAGRASS?81:qcTurtleEggCount(id)?QC_TURTLE_EGG:qcEndRod(id)?QC_END_ROD:qcCakeBlock(id)?QC_CAKE:QC_BAMBOO_GATE_FORMS.has(id)?QC_BAMBOO_GATE_FORMS.get(id).base:qcCompostBlock(id)?QC_COMPOSTER:id===QC_SUNFLOWER_TOP?QC_SUNFLOWER:id===QC_TALL_GRASS_TOP?QC_TALL_GRASS:QC_PANEL_FORMS.has(id)?QC_PANEL_FORMS.get(id).base:QC_SIGN_FORMS.has(id)?QC_SIGN_FORMS.get(id).base:qcFruitFacings.has(id)?qcFruitFacings.get(id).base:qcCrop(id)?qcCropInfo(id).family[0]:id===QC_FARM_RECOVERY?2:id===QC_WART_RIPE?QC_WART:QC_SPIKES.get(id)?.[0]||qcStairs.get(id)?.stairs||qcBerryRipe(id)||(id===223?222:id===225?224:isSnowLayer(id)?83:SLAB_VARIANTS.has(id)?SLAB_VARIANTS.get(id).lower:id===116?48:([...DOOR_OPEN,...GATE].find(([,open])=>open===id)?.[0]??id));
 
 // Creative light occupies an overlay, never replacing a voxel or its fluid state.
 const QC_LIGHT_BASE=8440,QC_BARRIER=8456;
@@ -2601,10 +2623,14 @@ function boxes(x,y,z,id){
  if(qcIsTorch(id))return[[7,0,7,9,10,9]];
  if(QC_CARPETS.has(id))return[[0,0,0,16,1,16]];
  if(QC_SPIKES.has(id))return qcSpikeBoxes(id,x,y,z);
- if(id===228)return[[4,0,4,12,3,12],[6,3,5,11,11,10],[7,11,6,10,15,9],[3,3,8,6,8,12],[10,3,9,14,9,13]];
+ if(qcAmethystCluster(id))return QC_AMETHYST_BOXES[qcAmethystFacing(id)];
  if(SLAB_VARIANTS.has(id)){const top=SLAB_VARIANTS.get(id).top;return[[0,top?8:0,0,16,top?16:8,16]]}
  if(id===48||id===116)return[[0,0,0,16,9,16]];
- if(id===QC15_LECTERN){const a=[[1,0,1,15,2,15],[6,2,6,10,12,10],[1,12,2,15,14,14]];if(inside(x,y,z)&&qc15Lecterns.has(idx(x,y,z)))a.push([3,14,4,13,16,12,QT_SHELF]);return a;}
+ if(id===QC15_LECTERN){
+  const parts=[[1,0,1,15,2,15],[6,2,6,10,12,10],[1,12,2,15,14,14]];
+  if(inside(x,y,z)&&qc15Lecterns.has(idx(x,y,z)))parts.push([2.6,14,3.5,13.4,14.65,12.5,qc15LecternWood[1]],[3,14.65,4,13,16,12,qc15LecternPages]);
+  return parts;
+ }
  if(id===49)return[[0,0,0,16,8,16],[0,8,8,16,16,16]];
  const full=(a,b)=>{const n=get(a,y,b);return !soft(n)&&!SHAPED.has(n)};
  if(FENCE.has(id)){
@@ -2631,8 +2657,10 @@ const QC_OVERWORLD_MIN_Y=-32;
 let N=96,H=48,MIN_Y=0,CHUNKS=N/C;
 const qcDimensionMinY=dim=>dim==='overworld'?QC_OVERWORLD_MIN_Y:0;
 const qcDataLength=()=>N*N*(H-MIN_Y);
+const QC_CURRENT_GENERATOR=17;
 function qcGeneratorForSave(s){
- if(!s||s.generatorVersion===16)return 16;
+ if(!s||s.generatorVersion===QC_CURRENT_GENERATOR)return QC_CURRENT_GENERATOR;
+ if(s.generatorVersion===16)return 16;
  if(s.generatorVersion===15)return 15;
  if(s.generatorVersion===14)return 14;
  if(s.generatorVersion===13)return 13;
@@ -3089,6 +3117,7 @@ function qcTreasureRooms(heights){
    if(typeof qcGeneratedChest==='function')qcGeneratedChest('treasure',px,y,pz);
   }
   qcDressDungeonWebs(x,y,z,a,b);
+  qcRememberStructure('treasure_room',[x,y,z]);
  }
  return rooms;
 }
@@ -3512,8 +3541,10 @@ function qcSpawnBastionGuards(saved){
 }
 
 function qcNetherStructure(type){
- if(type==='piglin'&&qcBastionMazeEnabled()){qcBuildBastionMaze();return}
  const [px,y,pz]=qcDimensionSpawn(type),x=Math.floor(px),z=Math.floor(pz),brick=type==='blaze'?245:246;
+ if(type==='piglin'&&qcBastionMazeEnabled()){
+  qcBuildBastionMaze();qcRememberStructure('bastion',[x,y,z]);return;
+ }
  for(let a=-8;a<=8;a++)for(let b=-6;b<=6;b++){
   qcBuild(x+a,y-1,z+b,brick);
   for(let h=0;h<5;h++){
@@ -3546,6 +3577,7 @@ function qcNetherStructure(type){
    if(!qcGateBlockEdited(x+5,y,z+4))qcGeneratedChest('bastion',x+5,y,z+4);
   }
  }
+ qcRememberStructure(type==='blaze'?'fortress':'bastion',[x,y,z]);
 }
 function qcGenerateNetherFire(){
  const allowed=new Set([198,199,200,201,202,QC_SOUL_SOIL]), sites=[[],[]];
@@ -4037,9 +4069,9 @@ function qcDryVault(kind,layout){
 function qcGenerateOverworldGates(){
  if(qcDimName!=='overworld'||!qcStructuresEnabled())return;
  qcGateLayouts.end=qcDryVault('end',qcReplaceEndLayout());
- qcBuildGateVault('end');qcBuildDeepDarkCaveLinks('end');
+ qcBuildGateVault('end');qcRememberStructure('stronghold',qcGateLayouts.end.site);qcBuildDeepDarkCaveLinks('end');
  qcGateLayouts.sift=qcDryVault('sift',qcChooseDeepDarkLayout());
- qcBuildGateVault('sift');qcBuildDeepDarkCaveLinks();
+ qcBuildGateVault('sift');qcRememberStructure('sift',qcGateLayouts.sift.site);qcBuildDeepDarkCaveLinks();
 }
 function qcOnNote(p,pitch){
  if(!qcStructuresEnabled()||qcDimName!=='overworld'||qcProgress.siftUnlocked)return false;
@@ -4896,10 +4928,26 @@ function qcGenerateIgloos(){
   for(let dx=1;dx<=3;dx++){put(dx,y,-1,stone);put(dx,y,2,stone)}
   for(let dz=0;dz<=1;dz++)put(1,y,dz,111);
  }
- put(-3,floor+1,-1,stone);put(-3,floor+2,-1,QC_REDSTONE_TORCH);
- put(-2,floor+1,2,stone);put(-2,floor+2,2,QC_BREWER);
- qcGeneratedChest('igloo',x-3,floor+1,z+1);
- qcIglooVillagers.push({id:'igloo-'+x+'-'+z,p:[x+2.5,floor+1,z+.5]});
+ const iglooId='igloo-'+x+'-'+z;
+ // The legacy eastern cell and resident ID are unchanged in old saves.
+ qcIglooVillagers.push({id:iglooId,p:[x+2.5,floor+1,z+.5],surface:[x,ground+1,z]});
+ if(generatorVersion<17){
+  put(-3,floor+1,-1,stone);put(-3,floor+2,-1,QC_REDSTONE_TORCH);
+  put(-2,floor+1,2,stone);put(-2,floor+2,2,QC_BREWER);
+  qcGeneratedChest('igloo',x-3,floor+1,z+1);
+  return;
+ }
+ // Mirror the east cell around the corridor. The ground-level torches
+ // illuminate both residents and are well below the icy upstairs windows.
+ for(let y=floor+1;y<=floor+3;y++){
+  for(let dx=-3;dx<=-1;dx++){put(dx,y,-1,stone);put(dx,y,2,stone)}
+  for(let dz=0;dz<=1;dz++)put(-1,y,dz,111);
+ }
+ for(const side of [-1,1])put(side*3,floor+1,1,35);
+ put(0,floor+1,2,35);
+ put(2,floor+1,-2,stone);put(2,floor+2,-2,QC_BREWER);
+ qcGeneratedChest('igloo',x-3,floor+1,z-2);
+ qcIglooVillagers.push({id:iglooId+'-villager',kind:'villager',p:[x-2.5,floor+1,z+.5]});
 }
 function qcBalanceDiamondOre(){
  if(generatorVersion<10||qcDimName!=='overworld')return;
@@ -5161,7 +5209,7 @@ function stepFurnaces(dt){
 }
 const qcNetherLights=new Map();
 const qcCoralGlow=id=>{const v=QC_CORAL.get(id);return !!v?.form&&!v.dead};
-const qcNetherLight=id=>id===QC_REDSTONE_TORCH||id===QC_ENCHANT_TABLE||qcEndRod(id)||qcIceCrystal(id)||id===QC_BERRY_VINE||id===QC_MAGMA_BLOCK||qcIsFire(id)||id===467||id===468||qcFruitFacings.get(id)?.base===QC_JACK_O_LANTERN||qcCoralGlow(id);
+const qcNetherLight=id=>id===QC_REDSTONE_TORCH||id===QC_ENCHANT_TABLE||qcEndRod(id)||qcIceCrystal(id)||qcAmethystCluster(id)||id===QC_BERRY_VINE||id===QC_MAGMA_BLOCK||qcIsFire(id)||id===467||id===468||qcFruitFacings.get(id)?.base===QC_JACK_O_LANTERN||qcCoralGlow(id);
 function qcSetNetherLight(x,y,z,id){
  const k=(x/C|0)+(z/C|0)*CHUNKS,n=idx(x,y,z),a=qcNetherLights.get(k);
  if(qcNetherLight(id)){if(a)a.add(n);else qcNetherLights.set(k,new Set([n]))}
@@ -5185,14 +5233,14 @@ function qcNearbyNetherLight(x,y,z,softSource=false){
     const sx=k%N,sy=qcIndexY(k),sz=(k/N|0)%N;
     if(softSource){
      const distance2=(x-sx)**2+(y-sy)**2+(z-sz)**2;if(distance2>=25)continue;
-     const kind=data[k],coral=qcCoralGlow(kind),radius=coral?2.4:kind===QC_REDSTONE_TORCH?2.75:kind===QC_ENCHANT_TABLE||kind===QC_MAGMA_BLOCK||qcIceCrystal(kind)?3:kind===QC_BERRY_VINE?4:5;
-     const peak=coral?.57:kind===QC_REDSTONE_TORCH?.54:kind===QC_ENCHANT_TABLE?.67:kind===QC_MAGMA_BLOCK?.68:qcIceCrystal(kind)?.93:kind===QC_BERRY_VINE?.87:1;
+     const kind=data[k],coral=qcCoralGlow(kind),amethyst=qcAmethystCluster(kind),radius=amethyst?2.35:coral?2.4:kind===QC_REDSTONE_TORCH?2.75:kind===QC_ENCHANT_TABLE||kind===QC_MAGMA_BLOCK||qcIceCrystal(kind)?3:kind===QC_BERRY_VINE?4:5;
+     const peak=amethyst?.55:coral?.57:kind===QC_REDSTONE_TORCH?.54:kind===QC_ENCHANT_TABLE?.67:kind===QC_MAGMA_BLOCK?.68:qcIceCrystal(kind)?.93:kind===QC_BERRY_VINE?.87:1;
      const candidate=qcSourceRamp(peak,radius,Math.sqrt(distance2));
      if(candidate>val&&qcSourceVisible(x,y,z,sx,sy,sz))val=candidate;
      continue;
     }
     const d=Math.abs(x-sx)+Math.abs(z-sz)+Math.abs(y-sy);
-    if(qcCoralGlow(data[k])){if(d<=2){const amount=.57-d*.17;if(amount>val&&qcSourceVisible(x,y,z,sx,sy,sz))val=amount}}
+    if(qcCoralGlow(data[k])||qcAmethystCluster(data[k])){if(d<=2){const amount=(qcAmethystCluster(data[k])?.55:.57)-d*.17;if(amount>val&&qcSourceVisible(x,y,z,sx,sy,sz))val=amount}}
     else if(data[k]===QC_REDSTONE_TORCH){if(d<=2)val=Math.max(val,.54-d*.14)}
     else if(data[k]===QC_ENCHANT_TABLE){if(d<=2)val=Math.max(val,.67-d*.13)}
     else if(data[k]===QC_MAGMA_BLOCK){if(d<=2)val=Math.max(val,.68-d*.13)}
@@ -5437,7 +5485,7 @@ function faceTile(id,x,y,z,n){
  if((id===48||id===116)&&n[1]>0){
   const bed=QC_BEDS.get(qcBedColors.get(idx(x,y,z)));if(bed)return bed.tile+(id===116?16:0);
  }
- if(qc15IsFurnace(id)&&!n[1]&&furnaceGlow.has(idx(x,y,z)))return 95;
+ if(qc15IsFurnace(id)&&!n[1]&&furnaceGlow.has(idx(x,y,z)))return id===QC15_SMOKER?qc15SmokerArt[3]:id===QC15_BLAST_FURNACE?qc15BlastArt[3]:95;
  if(id===1&&generatorVersion<3&&getBiome(x,z)==='Jungle')return n[1]>0?55:n[1]<0?2:78;
  return T[id][n[1]>0?0:n[1]<0?2:1];
 }
@@ -5931,6 +5979,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
   if(id===QC_STONECUTTER){recordOwner(geo[6]);qcEmitStoneSaw(geo[6],x,y,z)}
   if(id===QC_ENCHANT_TABLE){recordOwner(geo[7]);qcEmitTableBook(geo[7],x,y,z)}
   const axisFaces=!shaped&&data===qcBlockAxisData&&qcAxisBlocks.has(id)?qcAxisMeshFaces[qcBlockAxes.get(idx(x,y,z))]:null;
+  const smoothSnow=!!cornerLight&&isSnowLayer(id);
   const smooth=cornerLight&&!shaped&&qcAmbientSolid(id)&&!litOre&&id!==QC_MAGMA_BLOCK;
   for(const bx of id===QC_STONECUTTER?shapes.slice(0,2):shapes)for(let f=0;f<qcMeshFaces.length;f++){
    if(!(mask&(1<<f)))continue;
@@ -5947,8 +5996,8 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
    const shore=water&&o===id&&n[1]===0;
    if(shore?waterHeight(ax,ay,az)>=waterHeight(x,y,z):qcOccludesVoxelFace(id,o,shaped))continue;
    if((id===9||id===210)&&o===56)continue;
-   const crystal=qcIceCrystal(id);
-   let sh=qcEndRod(id)?.90+.1*l:id===QC_MAGMA_BLOCK?(.69+.12*l):litOre?(.64+.32*l):id===QC_REDSTONE_TORCH&&bx[6]===QF_TIP?.86+.14*l:crystal?.90+.10*l:isLava(id)?(.88+.12*l):QC_PORTAL_BLOCKS.has(id)?1:smooth?0:l*(shaped?getLight(x,y,z):getLight(ax,ay,az)),g=geo[crystal||qcEndRod(id)||id===QC_MAGMA_BLOCK||isLava(id)||litOre?2:(id===9||id===210)?1:id==56?3:torchLit?2:0];
+   const crystal=qcIceCrystal(id),amethyst=qcAmethystCluster(id);
+   let sh=amethyst?.73+.13*l:qcEndRod(id)?.90+.1*l:id===QC_MAGMA_BLOCK?(.69+.12*l):litOre?(.64+.32*l):id===QC_REDSTONE_TORCH&&bx[6]===QF_TIP?.86+.14*l:crystal?.90+.10*l:isLava(id)?(.88+.12*l):QC_PORTAL_BLOCKS.has(id)?1:smooth?0:l*(shaped?getLight(x,y,z):getLight(ax,ay,az)),g=geo[crystal||amethyst||qcEndRod(id)||id===QC_MAGMA_BLOCK||isLava(id)||litOre?2:(id===9||id===210)?1:id==56?3:torchLit?2:0];
    let source=null;
    const pts=cs.map((q,j)=>{const [a,b,c]=q,px=bx[a?3:0]/16,py=water?(b?waterHeight(x,y,z):shore?waterHeight(ax,ay,az):0)/16:bx[b?4:1]/16,pz=bx[c?5:2]/16;
     return[x+px,y+py,z+pz,texturedTorch?((6.75+2.5*q[3])/16):shaped?(n[1]&&(id===48||id===116)?qc15BedUV(x,y,z,px,pz)[0]:n[0]?pz:px):(rotation?.[1][j][0]??q[3]),texturedTorch?(.045+.90*Math.max(0,Math.min(1,(py*16-(wallTorch?3:0))/(wallTorch?11:10)))):shaped?(n[1]?(id===48||id===116?qc15BedUV(x,y,z,px,pz)[1]:pz):doorHalf>=0?(doorHalf+py)*.5:py):(rotation?.[1][j][1]??q[4])]});
@@ -5958,14 +6007,16 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
     const front=panel?QC_PANEL_AXES[panel.door&&panel.open?(panel.dir+1)%4:panel.dir]:longX?[0,1]:[1,0];
     if(n[0]===front[0]&&n[2]===front[1])doorFace='front';else if(n[0]===-front[0]&&n[2]===-front[1])doorFace='back';
    }
-   const tile=(qcPackOverrideFace(id,n,rotation?.[0]??n,doorFace))??bx[6]??(litOre&&!qcPackTiles.has(id===7906?334:QF_ORE)?(id===7906?QC_DEEP_LIT_REDSTONE:QC14_LIT_ORE_TILE):faceTile(id,x,y,z,rotation?.[0]??n));
-   let ao=smooth?cornerLight(f,ax,ay,az):null;
-   if(smooth){
-    const ambient=qcBakedAmbient(ax,ay,az);g=geo[0];sh=l;
-    const sky=qcSoftSkyCorners(ax,ay,az,f,ambient);
+   const partTile=Array.isArray(bx[6])?bx[6][n[1]>0?0:n[1]<0?2:1]:bx[6];
+   const tile=(id===QC15_LECTERN&&Array.isArray(bx[6])?null:qcPackOverrideFace(id,n,rotation?.[0]??n,doorFace))??partTile??(litOre&&!qcPackTiles.has(id===7906?334:QF_ORE)?(id===7906?QC_DEEP_LIT_REDSTONE:QC14_LIT_ORE_TILE):faceTile(id,x,y,z,rotation?.[0]??n));
+   const soften=smooth||smoothSnow&&n[1]>=0,lightY=smoothSnow&&n[1]>0?y:ay;
+   let ao=soften?cornerLight(f,ax,lightY,az):null;
+   if(soften){
+    const ambient=qcBakedAmbient(ax,lightY,az);g=geo[0];sh=l;
+    const sky=qcSoftSkyCorners(ax,lightY,az,f,ambient);
     ao=sky.map((v,i)=>v*(ao?.[i]??1));
     if(qcLavaLightBins.size||qcNetherLights.size||torchSet.size||furnaceGlow.size||qcLanterns.size||qc14OreGlow.size||qcLightRows.size)
-     source=qcSoftSourceCorners(f,ax,ay,az).map((v,i)=>v/sky[i]);
+     source=qcSoftSourceCorners(f,ax,lightY,az).map((v,i)=>v/sky[i]);
    }
    if(wetShade&&(water||(!litOre&&id!==QC_MAGMA_BLOCK&&!crystal&&!qcEndRod(id)&&qcFlowableWater(o))))ao=wetShade(pts,water?1:.61,ao);
     quad(g,pts,tile,sh,false,generatorVersion>=3&&(id===1&&n[1]>=0||tile===QC_DIRT_TILE),id===9||id===210,
@@ -6513,7 +6564,7 @@ function qcBlastDropBlock(id,x,y,z,add){
  else if(id===1||id===106||id===52||id===QC_FARM_RECOVERY)drop=2;
  else if(id===3)drop=23;
  else if(id===QC_DEEPSLATE)drop=QC_COBBLED_DEEPSLATE;
- else if(id===228)drop=349;
+ else if(qcAmethystCluster(id))drop=349;
  else if(id===QC_BOOKSHELF)drop=QC_TABLE_BOOK_REFERENCE;
  else if(id===QC_MELON)drop=QC_MELON_SLICE;
  else if(id===QC_CHORUS_FLOWER)drop=QC_CHORUS_FRUIT;
@@ -6659,10 +6710,10 @@ function qcFallingSpikeModel(id){
  }
  return m;
 }
-function qcDropIcicle(x,y,z,id=219){
+function qcDropIcicle(x,y,z,id=219,recoverSpike=false){
  if(typeof qc15Guest==='function'&&qc15Guest())return;
  const m=qcFallingSpikeModel(id);
- m.position.set(x+.5,y,z+.5);scene.add(m);qcTrackFalling({id,x,y,z,v:0,m},.46);
+ m.position.set(x+.5,y,z+.5);scene.add(m);qcTrackFalling({id,x,y,z,v:0,m,recoverSpike},.46);
 }
 function qcFallIcicle(f,i,dt){
  const x=f.x+.5,z=f.z+.5,prev=f.y+.125;
@@ -6682,7 +6733,7 @@ function qcFallIcicle(f,i,dt){
  }
  if(!hit){f.m.position.y=f.y;return}
  if(Math.hypot(P.x-x,P.y-tip,P.z-z)<16){spawnParticles(f.x,tip,f.z,COL[T[f.id][1]],8);sfx('hit')}
- if(qcIsPointedDripstone(f.id))spawnDrop(x,tip,z,qcSpikeFamily(f.id),0,.55,0,.25);
+ if(f.recoverSpike||qcIsPointedDripstone(f.id))spawnDrop(x,tip,z,qcSpikeFamily(f.id),0,.55,0,.25);
  disposeMesh(f.m);falling.splice(i,1);dirty=true;
 }
 function updateFalling(dt){
@@ -6813,9 +6864,9 @@ function stepFall(dt){
   const id=get(x,y,z),u=get(x,y-1,z);
   if(y>MIN_Y+1&&id===QC_DRAGON_EGG&&!qcEggSupport(x,y,z)){setBlock(x,y,z,0);qcEggFall(x,y,z);continue}
   if(y<=MIN_Y+1||!loose(id))continue;
-  if(qcConcreteByPowder.has(id)&&qcConcreteWet(x,y,z))setBlock(x,y,z,qcConcreteByPowder.get(id));
+  if(qcConcreteByPowder.has(id)&&qcConcreteWet(x,y,z))qcSetFallingVoxel(x,y,z,qcConcreteByPowder.get(id));
   else if(qcLoosePasses(u)||qcLooseFragile(x,y-1,z,u)){
-   setBlock(x,y,z,0);qcLooseStartFall(x,y,z,id);
+   qcSetFallingVoxel(x,y,z,0);qcLooseStartFall(x,y,z,id);
   }
  }
 }
@@ -7725,6 +7776,7 @@ function qcEntityLight(x,y,z){
  return Math.max(.065,getLight(Math.floor(x),Math.floor(y),Math.floor(z),ambient,.34));
 }
 function qcMarkMobHurt(m,seconds=.35){
+ if(m.qcType==='villager')qcVillagerVocal(m,'hurt');
  m.hurt=Math.max(m.hurt||0,seconds);
  m.qcHitFlash=.38;
 }
@@ -9445,6 +9497,7 @@ function qcFlyBat(m,dt,dist){
 }
 
 function qcMobDeath(m){
+ if(m.qcType==='villager')qcVillagerVocal(m,'death');
  if(gameMode==='survival'){
   const count=QC_TYPES[m.qcType]?.xp??(m.hostile?4:2);
   if(m.qcType==='dragon')qcDropXp(P.x,P.y+.15,P.z,count);else qcDropXp(m.x,m.y,m.z,count);

@@ -350,6 +350,8 @@ function qcRenderPlayerView(inMenu,t,dt){
  if(qc15Sleeping){const b=qc15Sleeping;qcWorldAvatar.position.set(b.x,b.y,b.z);qcWorldAvatar.rotation.y=b.yaw;qcPosePlayer(true,0,0);qcAvatarPose.position.set(0,.14,-.85);qcAvatarPose.rotation.x=Math.PI/2;qcAvatarHead.rotation.set(-Math.PI/2,0,0);}
  else if(seat)qcPoseBoatRider(seat);
  else qcPosePlayer(prone,motion,dt);
+ qcRenderOffHand(t,true);
+ if(qcOffModel)qcHeldLight.value=light;
  if(qcViewMode!==0)handSwing=Math.max(0,handSwing-dt);
 }
 function qcPoseBoatRider(boat){
@@ -653,7 +655,9 @@ function syncHeld(){
 const qcOffPivot=new THREE.Group(),qcOffModels=new Map(),qcOffGlint={value:0},qcOffEmission={value:0};
 let qcOffModel=null,qcOffModelKey=null;
 handScene.add(qcOffPivot);
-function qcRenderOffHand(t){
+function qcRenderOffHand(t,avatar=false){
+ const parent=avatar?qcAvatarLeftArm:handScene;
+ if(qcOffPivot.parent!==parent)parent.add(qcOffPivot);
  const [id,i]=qcOffHand||[0,0],wear=qcInvWear[id]?.[qcStackOffset(id,i)];
  const dye=qcArmorDye(id,wear),key=dye?id+':'+dye:id;
  qcOffGlint.value=+qcIsGlintItem(id,wear);qcOffEmission.value=qcHeldEmissivePower(id);
@@ -672,8 +676,21 @@ function qcRenderOffHand(t){
   }
  }
  const guard=qcShieldBlocking()&&qcShieldUse.off;
- qcOffPivot.position.set(-Math.min(.53,handCam.aspect*.34)+(guard?.18:0),guard?-.19:-.36,-.72);
- qcOffPivot.rotation.set(guard?-.20:0,guard?.12:0,guard?0:.20);
+ if(avatar){
+  // Follow the left arm's existing walk, swim and rider joints. Guard still
+  // draws the shield in front instead of swinging it with a walking arm.
+  if(guard&&!qcSwimming&&!qcRidingBoat&&!qc15Sleeping)qcAvatarLeftArm.rotation.set(1.28,.28,-.14);
+  qcOffPivot.position.set(guard?.075:0,-11.25*qcSkinUnit,guard?-.17:-.13);
+  qcOffPivot.rotation.set(guard?-1.10:-.12,guard?-.23:.22,guard?0:.12);
+  qcOffPivot.scale.setScalar(1);
+ }else{
+  const walking=!guard&&!reducedMotion.matches&&P.ground?Math.min(1,Math.hypot(P.vx,P.vz)/4):0;
+  const step=Math.sin(t*.011)*walking;
+  qcOffPivot.position.set(-Math.min(.53,handCam.aspect*.34)+(guard?.18:0)-step*.019,
+   guard?-.19:-.36+Math.abs(step)*.018,-.72+step*.016);
+  qcOffPivot.rotation.set(guard?-.20:step*.072,guard?.12:0,guard?0:.20-step*.051);
+  qcOffPivot.scale.setScalar(1);
+ }
  if(qcOffModel?.userData.needle)qcOffModel.userData.needle.rotation.z=-qcCompassAngle(t);
 }
 function qcClearWorldItemModels(){

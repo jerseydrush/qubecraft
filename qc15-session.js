@@ -40,7 +40,7 @@ function qc15WithPlayer(a,operation){
 }
 function qc15SendInventory(id,a){
  const {p,inv,ar,hp,hg,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}=a;
- qc15Send({type:'inventory',to:id,data:{p,inv,ar,hp,hg,sp,mode:qc15AccountMode(a),hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}});
+ qc15Send({type:'inventory',to:id,data:{p,inv,ar,hp,hg,sp,mode:qc15AccountMode(a),hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs,deathCause:a.hp<=0?a.deathCause??null:null}});
 }
 function qc15Patch(x,y,z){
  const r=qc15Room;
@@ -93,9 +93,9 @@ function qc15ActorFrame(r){
   if(!qc15MobIds.has(m))qc15MobIds.set(m,++r.counter);
   if(m.kind==='villager'||m.kind==='zombie-villager'){
    const undead=m.kind==='zombie-villager';
-   return [qc15MobIds.get(m),undead?-1:0,m.x,m.y,m.z,m.yaw||0,null,0,false,null,
+   return [qc15MobIds.get(m),undead?-1:0,m.x,m.y,m.z,m.yaw||0,null,m.qcBaby||0,false,null,
     {id:m.qcVillageId,role:m.qcProfession,stock:m.qcTradeStocks||[],cured:m.qcCured===true,
-     ...(undead&&Number.isFinite(m.qcCureAt)?{cureAt:m.qcCureAt}:{})}];
+     ...(undead&&Number.isFinite(m.qcCureAt)?{cureAt:m.qcCureAt}:{}),...(!undead&&m.qcVillageSleeping?{sleeping:true}:{})}];
   }
   return [qc15MobIds.get(m),pickedEgg(m),m.x,m.y,m.z,m.yaw||0,m.coat??null,m.qcBaby||0,m.qcHasTrident===true,m.qcUndeadLoadout||null];
  }).filter(row=>EGGS.has(row[1])||(row[1]===0||row[1]===-1)&&qc15VillageId(row[10]?.id));
@@ -123,7 +123,7 @@ function qc15ApplyActors(rows){
     for(const [otherKey,other] of qc15ActorModels)if(otherKey!==key&&other.qcVillageId===village.id){
      qc15RemoveActor(other);qc15ActorModels.delete(otherKey);
     }
-    m=add({x,y,z,yaw,qcVillageId:village.id,qcProfession:village.role,qcTradeStocks:stock,qcCured:cured,qcCureAt:cureAt});
+    m=add({x,y,z,yaw,qcVillageId:village.id,qcProfession:village.role,qcTradeStocks:stock,qcCured:cured,qcCureAt:cureAt,qcBaby:Math.max(0,Math.min(QC_BABY_SECONDS,Number(baby)||0))});
     if(m){m.qc15Egg=egg;qc15ActorModels.set(key,m);villageChanged=true}
    }
    if(m){
@@ -132,7 +132,8 @@ function qc15ApplyActors(rows){
     }
     if(m.qcCured!==cured){m.qcCured=cured;villageChanged=true}
     if(undead)m.qcCureAt=cureAt;
-    Object.assign(m,{x,y,z,yaw});m.mesh.position.set(x,y,z);m.mesh.rotation.y=yaw;
+    Object.assign(m,{x,y,z,yaw,qcVillageSleeping:!undead&&village.sleeping===true,qcBaby:Math.max(0,Math.min(QC_BABY_SECONDS,Number(baby)||0))});
+    qcSizeBreedingMob(m);qcVillageRenderPose(m,m.qcVillageSleeping);
    }
    continue;
   }
@@ -219,7 +220,7 @@ function qc15Snapshot(r,id){
  // World geometry and objects are shared, never send the host's inventory or saves from other dimensions.
  const {p,inv,ar,hp,hg,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}=a;
  const snapshot={...world,p,inv,ar,hp,hg,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs,mode:qc15AccountMode(a,r),qc15Permission:qc15GuestPermission(r,id),hardcore:false,hardcoreDead:false,
-  qcDeathCause:null,qcPoison:[0,0],qcBurn:[0,0,false],dimensions:{},qc15Players:undefined,
+  qcDeathCause:hp<=0?a.deathCause??null:null,qcPoison:[0,0],qcBurn:[0,0,false],dimensions:{},qc15Players:undefined,
   qcEnderChest:undefined,enderChest:undefined};
  qc15Send({type:'snapshot',to:id,data:snapshot},r);
 }
@@ -285,6 +286,7 @@ function qc15TrySleep(id,x,y,z){
  const pos=a?.p||[P.x,P.y,P.z],head=qc15BedPair([x,y,z],48);
  if(get(...head)!==116||Math.hypot(pos[0]-x-.5,pos[1]-y-.5,pos[2]-z-.5)>6.3)return false;
  const q=[(head[0]+x+1)*.5,y+.65,(head[2]+z+1)*.5,Math.atan2(head[0]-x,head[2]-z),0];
+ if(typeof qcVillageReleaseBedForPlayer==='function')qcVillageReleaseBedForPlayer([x,y,z]);
  if(a){a.sp=[x+.5,y+1,z+.5];a.bed={p:[x,y,z],pose:q};
   qc15MoveAvatar(id,q,true);qc15Send({type:'notice',to:id,data:{bed:q}})}
  return qc15Send({type:'sleep',id,value:true});
@@ -308,7 +310,7 @@ function qc15RemoteVillageTrade(r,id,account,intent){
  if(now-(account.lastVillageTrade??-Infinity)<150)return respond({ok:false,reason:'busy'});
  account.lastVillageTrade=now;
  const villager=mobs.find(m=>m.kind==='villager'&&m.qcVillageId===intent.id&&!m.dead&&m.hp>0);
- if(!villager)return respond({ok:false,reason:'closed'});
+ if(!villager||villager.qcVillageSleeping||villager.qcBaby>0)return respond({ok:false,reason:'closed'});
  const [x,y,z]=account.p||[];
  if(![x,y,z].every(Number.isFinite)||Math.hypot(x-villager.x,y-villager.y,z-villager.z)>QC_VILLAGE_TRADE_RANGE)
   return respond({ok:false,reason:'range'});
@@ -336,6 +338,28 @@ function qc15RemoteVillagerCure(r,id,account,intent){
  });
  if(used===true){dirty=true;qc15SendInventory(id,account);qc15Send({type:'actors',data:qc15ActorFrame(r)},r)}
  else if(used==='weakness')qc15Send({type:'notice',to:id,data:{villagerCure:'weakness'}},r);
+}
+function qc15RemoteVillagerUse(r,id,account,intent){
+ if(!qc15VillageId(intent.villager)||!['wake','feed'].includes(intent.villageVerb)||account.hp<=0||account.bed||
+  r.dim!==qcDimension()||r.lastData!==data||qc15AccountMode(account,r)==='spectator')return false;
+ const now=Date.now();
+ if(now-(account.lastVillagerUse||0)<150)return false;
+ account.lastVillagerUse=now;
+ const target=mobs.find(m=>m.kind==='villager'&&m.qcVillageId===intent.villager&&!m.dead&&m.hp>0);
+ const [x,y,z]=account.p||[];
+ if(!target||![x,y,z].every(Number.isFinite)||Math.hypot(x-target.x,y-target.y,z-target.z)>4.5)return false;
+ const scale=qcMobAgeScale(target),reach=target.qcVillageSleeping?.85*scale:0;
+ const aim=new THREE.Vector3(target.x-Math.sin(target.yaw)*reach,target.y+(reach?.14:1.2)*scale,target.z-Math.cos(target.yaw)*reach);
+ if(qcBoltBlockHit(new THREE.Vector3(x,y+STAND_HEIGHT-.2,z),aim))return false;
+ const used=intent.villageVerb==='wake'?qcVillageWakeFromUse(target):qc15WithPlayer(account,()=>{
+  const off=!qcVillageFood(qcHandItem(false)),item=qcHandItem(off);
+  return qcVillageFood(item)&&qcWithOffHand(off,()=>qcVillageFeed(target,item));
+ });
+ if(used){
+  if(intent.villageVerb==='feed')qc15SendInventory(id,account);
+  qc15Send({type:'actors',data:qc15ActorFrame(r)},r);
+ }
+ return !!used;
 }
 function qc15GuestPermission(r,id){
  return {operator:r.operators?.has(id)===true,allowCheats:worldConfig.allowCheats!==false};
@@ -423,9 +447,10 @@ function qc15RemoteAction(r,{id,action,data}){
  if(action==='villager-cure'){qc15RemoteVillagerCure(r,id,a,data);return}
  if(!Number.isInteger(data.slot)||data.slot<0||data.slot>8)return;
  a.activeSlot=data.slot;
+ if(action==='use'&&Object.hasOwn(data,'villageVerb')){qc15RemoteVillagerUse(r,id,a,data);return}
  if(action==='wake'){a.bed=null;qc15Send({type:'sleep',id,value:false});return}
  if(action==='sleep'&&[data.x,data.y,data.z].every(Number.isInteger)){qc15TrySleep(id,data.x,data.y,data.z);return}
- if(action==='jump'&&a.hp<=0){a.p=[...(a.sp&&(qcRespawnSafe(a.sp)||qcRespawnSafe(a.sp,true))?a.sp:findDrySpawn()),0,-.2];a.hp=a.hg=20;qc15Send({type:'move',to:id,data:a.p});qc15SendInventory(id,a);return}
+ if(action==='jump'&&a.hp<=0){a.p=[...(a.sp&&(qcRespawnSafe(a.sp)||qcRespawnSafe(a.sp,true))?a.sp:findDrySpawn()),0,-.2];a.hp=a.hg=20;a.deathCause=null;qc15Send({type:'move',to:id,data:a.p});qc15SendInventory(id,a);return}
  if(a.hp<=0||a.bed)return;
  const now=performance.now();
  if(action==='hit'||action==='use'){
@@ -598,7 +623,7 @@ async function qc15Receive(r,m){
    if(qc15ApplyingSnapshot){r.patchQueue.push(d);return}if(r.ready)qc15ApplyPatch(d);return;
   }
   if(!r.ready)return;
-  if(m.type==='inventory'){const before=JSON.stringify(qc15Personal()),wasAlive=P.hp>0;qc15EquipAccount(d,false);if(qc15ValidAccountMode(d?.mode)&&d.mode!==qcCurrentMode()){qcAdventure=d.mode==='adventure';gameMode=qcAdventure?'survival':d.mode;P.fly=d.mode==='spectator';resetControls();}if(wasAlive&&P.hp<=0)show(true);else if(!wasAlive&&P.hp>0){$('dead').classList.add('hide');show(true)}if(JSON.stringify(qc15Personal())!==before){renderBar();updateStatsUI();if(qcInventoryOpen())openInv(!$('craft-grid').classList.contains('hide'));if(qcChestOpen)qcRenderChest();if(typeof qcVillageTradeRefresh==='function')qcVillageTradeRefresh()}return}
+  if(m.type==='inventory'){const before=JSON.stringify(qc15Personal()),wasAlive=P.hp>0;qc15EquipAccount(d,false);if(qc15ValidAccountMode(d?.mode)&&d.mode!==qcCurrentMode()){qcAdventure=d.mode==='adventure';gameMode=qcAdventure?'survival':d.mode;P.fly=d.mode==='spectator';resetControls();}if(wasAlive&&P.hp<=0){qcDeathCause=qcCleanDeath(d?.deathCause);qc15Sleeping=null;show(true)}else if(!wasAlive&&P.hp>0){qcDeathCause=null;$('dead').classList.add('hide');show(true)}if(JSON.stringify(qc15Personal())!==before){renderBar();updateStatsUI();if(qcInventoryOpen())openInv(!$('craft-grid').classList.contains('hide'));if(qcChestOpen)qcRenderChest();if(typeof qcVillageTradeRefresh==='function')qcVillageTradeRefresh()}return}
   if(m.type==='move'&&Array.isArray(d)&&d.length===5){[P.x,P.y,P.z,P.yaw,P.pitch]=d;P.vx=P.vy=P.vz=0;return}
   if(m.type==='notice'){
    if(d?.operatorResult){
@@ -694,10 +719,50 @@ function qc15NetworkSuggestions(raw){
  return qc15Roster.filter(p=>p.nick.toLowerCase().startsWith(last)).map(p=>[...tokens.slice(0,-1),p.nick].join(' '));
 }
 
+function qc15KillNetworkPlayers(target,issuer){
+ const r=qc15Room;if(!r?.host||!r.ready)return null;
+ const online=qc15Roster.filter(row=>row.ready);
+ const current=issuer||r.id;
+ let ids;
+ if(target==='@a')ids=[...new Set([r.id,...online.map(row=>row.id)])];
+ else if(target==='@s')ids=[current];
+ else {
+  const named=online.filter(row=>row.nick.toLowerCase()===target);
+  if(named.length>1)return 0;
+  if(!named.length&&target!=='player')return null;
+  ids=[named[0]?.id||current];
+ }
+ let killed=0;
+ // Process guests first so the host can still submit their death packets before its own screen changes.
+ for(const id of ids){
+  if(id===r.id)continue;
+  const account=r.accounts.get(id);
+  if(!account||account.hp<=0)continue;
+  const ownDeath=qcDeathCause;
+  try{
+   qc15WithPlayer(account,()=>{
+    if(qcKillCurrentPlayer())account.deathCause=qcDeathCause;
+   });
+  }finally{qcDeathCause=ownDeath;}
+  if(account.hp>0)continue;
+  if(account.bed){account.bed=null;qc15Send({type:'sleep',id,value:false},r)}
+  account.draw=null;account.shield=null;account.mine=null;account.chest=null;
+  if(account.fishing){disposeMesh(account.fishing.mesh);account.fishing=null}
+  qc15SendInventory(id,account);killed++;
+ }
+ if(ids.includes(r.id))killed+=qcKillCurrentPlayer();
+ return killed;
+}
+function qc15KillNetworkFishing(){
+ const r=qc15Room;if(!r?.host)return 0;
+ let count=0;
+ for(const account of r.accounts.values())if(account.fishing){disposeMesh(account.fishing.mesh);account.fishing=null;count++}
+ return count;
+}
 function qc15ArchivePlayers(r){
  return Object.fromEntries([...r.accounts].map(([id,a])=>{
   const {p,inv,ar,hp,hg,sp,mode,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}=a;
-  return [id,{p,inv,ar,hp,hg,sp,mode:a.operatorMode?r.guestMode:mode,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs,ender:a.ender}];
+  return [id,{p,inv,ar,hp,hg,sp,mode:a.operatorMode?r.guestMode:mode,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs,deathCause:a.deathCause,ender:a.ender}];
  }));
 }
 function qc15TridentOwner(q){

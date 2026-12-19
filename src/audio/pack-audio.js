@@ -8,7 +8,7 @@ function qcPackAudioKeys(){
  return ['menu',...Object.keys(QC_SONGS).map(id=>'record-'+id),'click','brk','plc','jump','hurt','eat','hit','step','hiss','craft','mob','thunder',
   'portal-nether','portal-end','portal-sift','rabbit','rabbit-hop','blab','blab-pet','bow','throw','step-water','step-soft','step-stone','land',
   ...Object.keys(qcFootSounds).map(x=>'step-'+x),...Object.keys(QC_BLOCK_TONES).flatMap(x=>['break-'+x,'place-'+x]),
-  ...Object.keys(QC_MOB_VOICES).map(x=>'mob-'+x),'fire-crackle','fire-soul','fluid-water','fluid-pearl','fluid-lava'].filter((k,i,a)=>a.indexOf(k)===i);
+  ...Object.keys(QC_MOB_VOICES).map(x=>'mob-'+x),'villager-hurt','villager-death','villager-trade','fire-crackle','fire-soul','fluid-water','fluid-pearl','fluid-lava'].filter((k,i,a)=>a.indexOf(k)===i);
 }
 async function qcPackDecodeAudio(section){
  if(section===undefined)return new Map();
