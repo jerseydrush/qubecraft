@@ -309,6 +309,10 @@ function qc15GuardUse(source){
  }
  const off=qcHandItem(false)!==QC_SHIELD&&qcHandItem(true)===QC_SHIELD;
  if(!h&&(qcHandItem(false)===QC_SHIELD||off))qcShieldUse={source,off,slot:activeSlot,index:qcHandIndex(off,QC_SHIELD)};
+ // Send the current fishing aim before the use packet; the periodic pose
+ // can still point at the previous angle on a quick touch or click.
+ if(qc15Room.ready&&(qcHandItem(false)===QC_ROD||qcHandItem(true)===QC_ROD))
+  qc15Send({type:'pose',p:[P.x,P.y,P.z,P.yaw,P.pitch],held:hotbar[activeSlot]},qc15Room);
  qc15Action('use');return true;
 }
 function qc15CraftRecipe(i,fuel){
@@ -783,6 +787,12 @@ async function qc15Receive(r,m){
    }
    if(Array.isArray(d?.qc16TntBlast)){
     const [x,y,z,dim]=d.qc16TntBlast;if(dim===qcDimName&&[x,y,z].every(Number.isFinite))qcTntBlastSound(x,y,z);
+    return;
+   }
+   if(Array.isArray(d?.panelSound)&&d.panelSound.length===6){
+    const [x,y,z,iron,open,dim]=d.panelSound,pos=[x,y,z];
+    if(dim===qcDimName&&pos.every(Number.isSafeInteger)&&inside(...pos)&&typeof iron==='boolean'&&typeof open==='boolean')
+     qcRSPanelPlay(pos,iron,open);
     return;
    }
    if(Array.isArray(d?.qc16MusicBlock)&&d.qc16MusicBlock.length===6){

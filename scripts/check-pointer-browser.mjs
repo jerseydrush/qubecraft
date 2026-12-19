@@ -113,6 +113,34 @@ try {
  await click();await native();
  assert.equal(await run('qcPointerTest()'),before);
  console.log('PASS browser revocation does not open pause; one trusted canvas click only reacquires capture');
+
+ const move=async (x,y)=>cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x,y,buttons:0},run.sessionId);
+ const pose=()=>run(()=>({yaw:P.yaw,pitch:P.pitch,roll:camera.rotation.z}));
+ const moved=(a,b)=>Math.abs(a.yaw-b.yaw)>.001||Math.abs(a.pitch-b.pitch)>.001;
+ const readyDrop=()=>run(()=>{giveToHotbar(31,5);qcSetHotStack(0,31,0);activeSlot=0;return {drops:drops.length,n:P.inv[31]};});
+ const measureDrop=async()=>{
+  const before=await readyDrop(),view=await pose();
+  await key('KeyQ','q',81);await pause(280);
+  assert.deepEqual(await pose(),view,'stationary camera did not rotate when Q threw an item');
+  const after=await run(()=>({drops:drops.length,n:P.inv[31]}));assert.equal(after.drops,before.drops+1);assert.equal(after.n,before.n-1);
+ };
+ let view=await pose();
+ await move(point.x+14,point.y+7);
+ assert(moved(view,await pose()),'native trusted mouse movement still turns the camera');
+ await measureDrop();
+ await run('qc14ReleaseMouse()');await clear();
+ assert(await run("qc14MouseFallback(qc14MouseRequest);qc14MouseState==='fallback'"));
+ const edge=await run(()=>{const r=canvas.getBoundingClientRect();return {x:Math.round(r.left+3),y:Math.round(r.top+r.height*.51)}});
+ await move(edge.x+65,edge.y+12);
+ view=await pose();await move(edge.x,edge.y);
+ assert(moved(view,await pose()),'trusted fallback movement turns in intended direction');
+ await pause(220);view=await pose();await pause(330);
+ assert.deepEqual(await pose(),view,'parked cursor near edge did not steer');
+ await measureDrop();
+ await move(edge.x+45,edge.y);view=await pose();await move(edge.x+65,edge.y+5);
+ assert(moved(view,await pose()),'moving away and back still steers after idle');
+ console.log('PASS trusted native and fallback look, no idle edge drift, Q drops with unchanged view');
+
  assert.deepEqual(log,[]);
 
 } finally {

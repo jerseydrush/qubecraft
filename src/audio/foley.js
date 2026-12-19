@@ -393,7 +393,7 @@ function qcFoleyClassify(x,y,z){
 }
 function qcFoleyInvalidate(x,y,z){if(qcFoleySpatial)qcFoleySpatial.invalidate(x,y,z)}
 function qcStepFoleyIndex(inMenu){
- if(!qcFoleySpatial||inMenu||document.hidden||!worldLoaded||!playing||(!cfg.captions&&(!cfg.snd||!cfg.amb)))return;
+ if(!qcFoleySpatial||inMenu||(!cfg.captions&&(!cfg.snd||!cfg.amb)))return;
  qcFoleySpatial.prepare(data,P.x,P.y+.7,P.z);
  qcFoleySpatial.drain();
 }
@@ -414,7 +414,7 @@ function qcVisitFoleySources(visit,fire){
  }
 }
 function qcFireFoley(dt,inMenu){
- if(inMenu||document.hidden||!playing||!worldLoaded||(!cfg.captions&&(!cfg.snd||!cfg.amb||!cfg.vol))){qcFoleyFireNext=0;return}
+ if(inMenu||(!cfg.captions&&(!cfg.snd||!cfg.amb||!cfg.vol))){qcFoleyFireNext=0;return}
  if((qcFoleyFireNext-=dt)>0)return;
  qcFoleyFireNext=.55+Math.random()*.45;
  let nearest=null,best=6.8**2;

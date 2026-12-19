@@ -21,6 +21,13 @@ ok('patched panorama gate prevents rain even with stale host state',weather.mast
 evalJS('panoramaMenu=false;updateRainSound()');ok('rain plays back in world',weather.master.gain.value>0);
 evalJS('isRaining=false;updateRainSound()');ok('stale wet visuals cannot play a rain burst in clear weather',weather.master.gain.value===0);
 evalJS('isRaining=true;updateRainSound()');
+evalJS('var ticks=[]; qcStepFoleyIndex=paused=>ticks.push(["index",paused]); qcFluidAmbience=()=>ticks.push(["fluid"]); qcFireFoley=(_,paused)=>ticks.push(["fire",paused]); qcMobFoley=(_,paused)=>ticks.push(["mobs",paused]);');
+evalJS(extract(music,'qcTickAudio'));
+evalJS('var qc15Room={token:"joined"};playing=false;qcTickAudio(.1,true)');
+ok('multiplayer overlay keeps rain, fluid, fire and mob ambience active',weather.master.gain.value>0&&evalJS('JSON.stringify(ticks)===JSON.stringify([["index",false],["fluid"],["fire",false],["mobs",false]])'));
+evalJS('qc15Room=null;ticks=[];qcTickAudio(.1,true)');
+ok('leaving a multiplayer room under an overlay mutes ambience and stops fluid work',weather.master.gain.value===0&&evalJS('JSON.stringify(ticks)===JSON.stringify([["index",true],["fire",true],["mobs",true]])'));
+evalJS('playing=true;qcTickAudio(.1,false);');
 evalJS('playing=false;qcStopWorldAudio(true);qcBackdropTick("world")');
 ok('pause keeps score while cutting rain, other ambient, underwater and effects',w.qcBackdrop.current?.root===132&&w.qcAudio.worldMusicGain.gain.value>0&&weather.master.gain.value===0&&w.ambGain.gain.value===0&&w.qcAudio.worldFxGain.gain.value===0&&w.qcWaterAudio.bed.gain.gain.value===0);
 evalJS('playing=true;qcBackdropTick("world");qcBackdropTick("world")');

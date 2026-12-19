@@ -1845,7 +1845,7 @@ Object.assign(COL,{352:'#d2b99b',353:'#d4bda2',354:'#a87651',355:'#c2453d',356:'
 tex.needsUpdate=true;
 const qcGrowthTouchesPlayer=(x,y,z)=>P.x+.3>x&&P.x-.3<x+1&&P.z+.3>z&&P.z-.3<z+1&&P.y+playerHeight()>y&&P.y<y+1;
 const qcGrowthDirections=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
-function qcPlanRoomyGrowth(core,canopy,natural=false){
+function qcPlanRoomyGrowth(core,canopy,natural=false,complete=false){
  // The first cell holds the sapling/mushroom. The player intentionally
  // planted it here, so clear trunk air can be reused after harvesting a tree.
  if(core.some(([x,y,z],i)=>!inside(x,y,z)||(i>0&&get(x,y,z)!==0)||!natural&&qcGrowthTouchesPlayer(x,y,z)))return null;
@@ -1857,7 +1857,9 @@ function qcPlanRoomyGrowth(core,canopy,natural=false){
   wanted++;
   // Air is available even after a previous harvest; real blocks stay.
   if(k>=0&&get(x,y,z)===0&&(natural||!qcGrowthTouchesPlayer(x,y,z)))free.set(k,[x,y,z,id]);
+  else if(complete)return null;
  }
+ if(complete)return [...core,...free.values()];
  const plan=core.slice();
  for(let i=0;i<plan.length;i++){
   const [x,y,z]=plan[i];
@@ -1888,7 +1890,8 @@ function qcGrowFancyOak(x,y,z,snow,native=false){
    const px=a+dx,py=b+dy,pz=c+dz;canopy.set(px+','+py+','+pz,[px,py,pz,leaf,0]);
   }
  }
- const plan=qcPlanRoomyGrowth(core,[...canopy.values()],native);if(!plan)return false;
+ const plan=qcPlanRoomyGrowth(core,[...canopy.values()],native,!native||generatorVersion>=21);if(!plan)return false;
+ if(native&&generatorVersion>=21)return qcWriteNativeTree(plan);
  for(const [a,b,c,id,axis] of plan){
   if(native){qcBuild(a,b,c,id);if(axis)qcNativeOakAxes.set(idx(a,b,c),axis)}
   else setBlock(a,b,c,id,true,axis);
@@ -1930,10 +1933,11 @@ function qcAzaleaTree(x,y,z,natural=false){
   const variation=qcCaveRandom(x+a,8114+y+d,z+c);
   parts.push([x+a,y+d,z+c,flowering&&variation<.32?QC_FLOWERING_AZALEA_LEAVES:QC_AZALEA_LEAVES]);
  }
- const plan=natural?parts:qcPlanRoomyGrowth(parts.slice(0,h),parts.slice(h));
+ const plan=natural?parts:qcPlanRoomyGrowth(parts.slice(0,h),parts.slice(h),false,true);
  if(!plan||natural&&parts.some(([a,b,c],i)=>!inside(a,b,c)||(i>0&&get(a,b,c)!==0)))return false;
  const put=(a,b,c,id)=>{if(natural)qcBuild(a,b,c,id);else setBlock(a,b,c,id,true)};
- for(const [a,b,c,id] of plan)put(a,b,c,id);
+ if(natural&&generatorVersion>=21){if(!qcWriteNativeTree(plan))return false;}
+ else for(const [a,b,c,id] of plan)put(a,b,c,id);
  if(ground!==211&&!Object.hasOwn(edits,idx(x,y-1,z)))put(x,y-1,z,QC_ROOTED_DIRT);
  for(let d=2;d<=4&&[2,QC_COARSE_DIRT].includes(get(x,y-d,z));d++)
   if(!Object.hasOwn(edits,idx(x,y-d,z)))put(x,y-d,z,QC_ROOTED_DIRT);
@@ -2115,7 +2119,7 @@ function* qcStartWorldSteps(fresh,custom,customSeed,customMode,newConfig,newRule
  qcNaturalSpikeRoots.length=0;yield* qcGenerateWorldSteps();yield [1,24];
  qcGenerateOverworldGates();qcPrepareSiftSave(s);yield;
  qcRedstoneDeposits();qcMagmaDeposits();qcLapisDeposits();qcBalanceDiamondOre();yield [1,34];
- yield* qcGenerateDeepslate();yield* qcSupplementalSulfurPools();qcAzaleaSurface();qcCompleteNativeSpikes();qcOceanRuins();qcCoralReef();qcGenerateSiftCoral();qcGeneratePickles();qcDirtPockets();yield* qcMountainOrePass();qcGenerateVillages(!s);qcGenerateIgloos();yield* qcBlendDeepslateBoundary();const shaftCarts=qcGenerateMineshafts();yield [2,44];
+ yield* qcGenerateDeepslate();yield* qcSupplementalSulfurPools();qcAzaleaSurface();qcCompleteNativeSpikes();qcOceanRuins();qcCoralReef();qcGenerateSiftCoral();qcGeneratePickles();qcDirtPockets();yield* qcMountainOrePass();qcGenerateVillages(!s);qcGenerateIgloos();yield* qcBlendDeepslateBoundary();const shaftCarts=qcGenerateMineshafts();qcRemoveClippedNativeTrees();yield [2,44];
  for(const k in edits)data[k]=edits[k];
  qcFrostWalkIce.clear();qcFrostWalkClock=qcFrostWalkMeltClock=0;
  for(const row of (Array.isArray(s?.qcFrostWalkIce)?s.qcFrostWalkIce:[]).slice(0,QC_FROST_WALK_CAP)){
@@ -2461,14 +2465,15 @@ function qcHoneyWall(){
    qcCreateBoat(b.x,b.y,b.z,b.yaw,b.id);
   }
  }
- function qcAimBoat(){
-  const o=qcEyeOrigin(),d=qcEyeDirection(),limit=Math.min(4,ray()?.dist??4);
+ function qcAimBoat(limit=Math.min(4,ray()?.dist??4),hit=null){
+  const o=qcEyeOrigin(),d=qcEyeDirection();
   let picked=null,near=limit;
   for(const b of qcBoats){
    const x=b.x-o.x,y=b.y+.17-o.y,z=b.z-o.z,t=x*d.x+y*d.y+z*d.z;
    if(t<.15||t>near||(x-d.x*t)**2+(y-d.y*t)**2+(z-d.z*t)**2>.65**2)continue;
    picked=b;near=t;
   }
+  if(hit&&picked)hit.dist=near;
   return picked;
  }
  function qcBoatSeatPoint(b,seat){
@@ -2746,7 +2751,7 @@ function qcPlayerClimbable(x,y,z,h){
  }
  qcSprintLens=false;
  qcStepEmptyBoats(dt);
- qcFluidContact(P);qcFluidAmbience(dt);
+ qcFluidContact(P);
  let f=(qcHeld('forward')?1:0)-(qcHeld('backward')?1:0)-joy.y,s=(qcHeld('right')?1:0)-(qcHeld('left')?1:0)+joy.x;
  if(qcTransportRide(f)||qcStepBoatMotion(dt,f,s))return;
   const len=Math.max(1,Math.hypot(f,s));
@@ -3100,7 +3105,7 @@ function setBlock(x,y,z,id,noWater,axis=0,recoverSpike=false){
   for(const [a,b] of horizontal)for(let d=-1;d<=1;d++)if(get(x+a,gy+d,z+b)===2)qcQueueGrass(x+a,gy+d,z+b);
  }
  if(!noWater||!qcFlowableWater(id))wl.delete(k);
- qc15MarkMeshCell(x,z);
+ qc15MarkMeshCell(x,z,cfg.smoothLighting&&(qcStairs.has(was)||qcStairs.has(id))?2:1);
  if(qc15UserMeshDepth>0&&playing&&!qcWorldLoading){
   const clearsShadow=cfg.smoothLighting&&(qcOccludesSky(was)&&!qcOccludesSky(id)||isLeaf(was)&&!isLeaf(id));
   if(typeof qc15Remote!=='function'||!qc15Remote()){
@@ -7076,18 +7081,23 @@ function updateShots(dt){
  }
 }
 
-function qcBucketRay(){
- const h=ray(),origin=qcEyeOrigin(),dir=qcEyeDirection();
- const max=Math.min(5.8,h?.dist??5.8);let last=-1;
+function qcBucketTrace(h=ray()){
+ const origin=qcEyeOrigin(),dir=qcEyeDirection(),max=Math.min(5.8,h?.dist??5.8);
  for(let t=0;t<max;t+=.035){
-  const x=Math.floor(origin.x+dir.x*t),y=Math.floor(origin.y+dir.y*t),z=Math.floor(origin.z+dir.z*t);
-  if(!inside(x,y,z))continue;const k=idx(x,y,z);if(k===last)continue;last=k;
-  const b=get(x,y,z);
-  if(qcFlowableWater(qcAquaticFluid(b))&&!(wl.get(k)>0)||b===LAVA_SOURCE)return [x,y,z,qcAquaticFluid(b)];
+  const height=origin.y+dir.y*t;
+  const x=Math.floor(origin.x+dir.x*t),y=Math.floor(height),z=Math.floor(origin.z+dir.z*t);
+  if(!inside(x,y,z))continue;
+  const id=get(x,y,z),fluid=qcAquaticFluid(id);
+  if(qcFlowableWater(fluid)&&height-y<waterHeight(x,y,z)/16)
+   return {pos:[x,y,z],fluid,source:qcWaterSourceAt(x,y,z,fluid)};
+  if(isLava(id)&&height-y<lavaHeight(x,y,z)/16)return {pos:[x,y,z],fluid:id,source:id===LAVA_SOURCE};
  }
- // Some renderers consider the lowered lava source itself a solid ray target.
- if(h&&get(...h.c)===LAVA_SOURCE)return [...h.c,LAVA_SOURCE];
+ if(h&&h.dist<=5.8&&get(...h.c)===LAVA_SOURCE)return {pos:h.c,fluid:LAVA_SOURCE,source:true};
  return null;
+}
+function qcBucketRay(){
+ const hit=qcBucketTrace();
+ return hit?.source?[...hit.pos,hit.fluid]:null;
 }
 function qcHandBucket(to){
  if(!qcOffUse){hotbar[activeSlot]=to;return}
@@ -7113,12 +7123,14 @@ function qcUseBucket(put,id){
   qcExchangeBucket(id,block===9?QC_WATER_BUCKET:block===210?QC_PEARL_BUCKET:QC_LAVA_BUCKET);return true;
  }
  const water=id===QC_WATER_BUCKET?9:id===QC_PEARL_BUCKET?210:0,h=ray();
- const wash=water&&h&&qcWaterWashTarget(get(...h.c)),p=wash?h.c:h?.prev;
- if(!p||!inside(...p)||(!wash&&get(...p)!==0))return false;
+ const hit=water?qcBucketTrace(h):null;
+ const flowing=hit&&!hit.source&&hit.fluid===water&&get(...hit.pos)===water;
+ const wash=water&&h&&qcWaterWashTarget(get(...h.c)),p=flowing?hit.pos:wash?h.c:h?.prev;
+ if(!p||!inside(...p)||(!flowing&&!wash&&get(...p)!==0))return false;
  if(water&&qcDimension()==='nether'){
   qcExchangeBucket(id,QC_BUCKET);sfx('hiss');spawnParticles(p[0],p[1],p[2],'#dadada',5);return true;
  }
- if(water){setBlock(...p,water);wl.set(idx(...p),0)}
+ if(water){if(!qcPourWaterSource(...p,water))return false}
  else setBlock(...p,LAVA_SOURCE);
  qcExchangeBucket(id,QC_BUCKET);return true;
 }
@@ -7141,13 +7153,23 @@ function qcRepeatPlacement(dt){
 }
 function qcSpongeAbsorb(p,displaced){
  const [x,y,z]=p;
- let n=Number(isWater(displaced));
+ let n=Number(isWater(displaced));const drained=[];
  for(let dx=-4;dx<=4;dx++)for(let dy=-4;dy<=4;dy++)for(let dz=-4;dz<=4;dz++){
   const a=x+dx,b=y+dy,c=z+dz;if(!isWater(get(a,b,c)))continue;
-  if(!qcCoralDrain(a,b,c,get(a,b,c)))setBlock(a,b,c,0,true);n++;
+  if(!qcCoralDrain(a,b,c,get(a,b,c)))setBlock(a,b,c,0,true);
+  drained.push([a,b,c]);n++;
  }
  if(n){
-  waterDirty=true;
+  // Do not immediately erase the player's sponge work by replaying queued
+  // inflow at its edge. A new bucket source can wake these shores again.
+  const drainedCells=new Set(drained.map(([x,y,z])=>idx(x,y,z)));
+  let kept=0;
+  for(const pos of waterQueue){
+   const [x,y,z]=pos;
+   if(drainedCells.has(idx(x,y,z))||QC_RS_DIR.some(([dx,dy,dz])=>inside(x+dx,y+dy,z+dz)&&drainedCells.has(idx(x+dx,y+dy,z+dz))))continue;
+   waterQueue[kept++]=pos;
+  }
+  waterQueue.length=kept;waterDirty=true;
   qcFluidSound(displaced===210||qcDimName==='sift'?210:9,{x:x+.5,y:y+.5,z:z+.5},true,.2);
  }
  return n;
@@ -7670,10 +7692,40 @@ function qcActImpl(put,done,frameChecked=false){
 const sun=new THREE.Mesh(new THREE.BoxGeometry(6,6,1),new THREE.MeshBasicMaterial({color:0xfff3a1,fog:false}));
 const moon=new THREE.Mesh(new THREE.BoxGeometry(5,5,1),new THREE.MeshBasicMaterial({color:0xdbe6ff,fog:false}));
 scene.add(sun,moon);
-const clouds=[];
-for(let i=0;i<18;i++){
- const c=new THREE.Mesh(new THREE.BoxGeometry(8+Math.random()*6,1.2,5+Math.random()*4),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.75,fog:false,depthWrite:false}));
- c.position.set(Math.random()*N,H+6+Math.random()*3,Math.random()*N);scene.add(c);clouds.push(c);
+// A world-space grid follows the view without sticking to it or ending at terrain boundaries.
+const QC_CLOUD_TILE=30,QC_CLOUD_RADIUS=Math.ceil(camera.far/QC_CLOUD_TILE)+1,QC_CLOUD_SIDE=2*QC_CLOUD_RADIUS+1;
+const qcCloudMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.75,fog:false,depthWrite:false});
+const qcCloudField=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),qcCloudMat,QC_CLOUD_SIDE**2),clouds=[qcCloudField];
+const qcCloudTransform=new THREE.Matrix4();
+let qcCloudDrift=0,qcCloudTileX=Infinity,qcCloudTileZ=Infinity,qcCloudSeed=Infinity;
+qcCloudField.frustumCulled=false;qcCloudField.count=0;qcCloudField.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(qcCloudField);
+function qcCloudNoise(x,z,salt){
+ let h=(Math.imul(x,0x6c8e9cf5)^Math.imul(z,0x4b55d6a3)^salt)|0;
+ h=Math.imul(h^(h>>>16),0x45d9f3b);h=Math.imul(h^(h>>>16),0x45d9f3b);
+ return ((h^(h>>>16))>>>0)/4294967296;
+}
+function qcUpdateCloudField(dt){
+ qcCloudField.visible=qcDimName==='overworld';
+ if(!qcCloudField.visible)return;
+ qcCloudDrift+=1.2*dt;
+ const ix=Math.floor((camera.position.x-qcCloudDrift)/QC_CLOUD_TILE),iz=Math.floor(camera.position.z/QC_CLOUD_TILE),salt=seed|0;
+ if(ix!==qcCloudTileX||iz!==qcCloudTileZ||salt!==qcCloudSeed){
+  qcCloudTileX=ix;qcCloudTileZ=iz;qcCloudSeed=salt;
+  let i=0;
+  for(let z=iz-QC_CLOUD_RADIUS;z<=iz+QC_CLOUD_RADIUS;z++)for(let x=ix-QC_CLOUD_RADIUS;x<=ix+QC_CLOUD_RADIUS;x++){
+   const cx=(x+.16+.68*qcCloudNoise(x,z,salt))*QC_CLOUD_TILE;
+   const cz=(z+.16+.68*qcCloudNoise(x,z,salt^0x5b119e5b))*QC_CLOUD_TILE;
+   const form=qcCloudNoise(x,z,salt^0x2d7b60ad);
+   qcCloudTransform.makeScale(8+form*6,1.2,5+qcCloudNoise(x,z,salt^0x97ad3ac5)*4);
+   qcCloudTransform.setPosition(cx,form*3,cz);qcCloudField.setMatrixAt(i++,qcCloudTransform);
+  }
+  qcCloudField.count=i;qcCloudField.instanceMatrix.needsUpdate=true;
+ }
+ qcCloudField.position.set(qcCloudDrift,H+6,0);
+ const day=smooth(-.32,.46,Math.sin(worldTime/QC_DAY_TIME*Math.PI*2));
+ qcCloudMat.opacity=(.71+.06*day)*(1-wetView*.48)*(1-thunderView*.24)*(1-wetView*sandView*.86);
+ qcCloudMat.color.setRGB(.65+.35*day,.73+.27*day,.91+.09*day);
+ if(qc14Flash)qcCloudMat.color.lerp(qc14LightningColor,qc14Flash*.8);
 }
 // Keep the saved clock in its original units, so old worlds keep the same time of day.
 const QC_DAY_TIME=180,QC_DAY_TICKS=24000,QC_DAY_RATE=QC_DAY_TIME/300;
@@ -8024,12 +8076,7 @@ function updateEnvironment(dt,preview=false){
  if(!preview){stepSnow(dt);qcStepSurfaceFreeze(dt)}
  sun.position.set(P.x+Math.cos(ang)*65,P.y+Math.sin(ang)*65,P.z);sun.lookAt(P.x,P.y,P.z);
  moon.position.set(P.x-Math.cos(ang)*65,P.y-Math.sin(ang)*65,P.z);moon.lookAt(P.x,P.y,P.z);
- for(const c of clouds){
-  c.position.x+=1.2*dt;if(c.position.x>N+10)c.position.x=-10;
-  c.material.opacity=(.71+.06*day)*(1-wetView*.48)*(1-thunderView*.24)*(1-wetView*sandView*.86);
-  c.material.color.setRGB(.65+.35*day,.73+.27*day,.91+.09*day);
-  if(qc14Flash)c.material.color.lerp(qc14LightningColor,qc14Flash*.8);
- }
+
 }
 
 /* Chat & Commands */
@@ -8118,11 +8165,24 @@ function qcCommandCoordinates(tokens){
 // The voxel world has no negative X/Z. Center an edge block when the player's body would overhang it.
 const qcCommandEdge=v=>v<.3?.5:v>=N-.3?N-.5:v;
 const qcCommandInWorld=([x,y,z],dim=qcDimName)=>x>=0&&x<N&&z>=0&&z<N&&y>=qcDimensionMinY(dim)&&y<=H+79;
+const QC_SUMMON_BOATS=new Map([[QC_BOAT,'oak'],[1660,'birch'],[1661,'spruce'],[1662,'jungle'],[1663,'crimson'],[1664,'warped'],[1665,'sift'],[QC_END_BOAT,'end']]);
+const qcSummonCarts=()=>new Map([[QC_MINECART,'normal'],[QC_HOPPER_CART,'hopper'],[QC_TNT_CART,'tnt'],[QC_SPAWNER_CART,'spawner'],[QC_CHEST_CART,'chest']]);
+function qcSummonTransportLookup(key){
+ if(['minecart','cart','вагонетка','вагонетка звичайна','vagoneta'].includes(key))return 'minecart';
+ for(const [id,name] of QC_SUMMON_BOATS){
+  if(key===foldItemName(name+' boat')||[...Object.values(I18N)].some(lang=>lang.items[id]&&foldItemName(lang.items[id])===key))return id;
+ }
+ for(const [id,name] of qcSummonCarts()){
+  if([name+' minecart',name+' cart','minecart with '+name].includes(key)||[...Object.values(I18N)].some(lang=>lang.items[id]&&foldItemName(lang.items[id])===key))return id;
+ }
+ return null;
+}
 function qcSummonLookup(raw){
  const s=raw.trim().replace(/^(['"])(.*)\1$/u,'$2').replace(/^(?:minecraft|qubecraft):/,'');
  const key=foldItemName(s);
  if(['lightning','lightning bolt','молния','блискавка','rayo','relampago','relámpago'].includes(key))return 'lightning';
  if(['boat','oak boat','лодка','човен','barca','bote'].includes(key))return 'boat';
+ const transport=qcSummonTransportLookup(key);if(transport!==null)return transport;
  const alias=new Map([['ender dragon','dragon'],['zombie pigman','zombified_piglin'],['zombified hoglin','zoglin'],['husk','desert:zombie'],['stray','snow:skeleton'],['drowned','drowned:zombie'],['drowned zombie','drowned:zombie']]);
  if(alias.has(key))return EGG_ID.get(alias.get(key));
  if(EGG_ID.has(s))return EGG_ID.get(s);
@@ -8131,7 +8191,7 @@ function qcSummonLookup(raw){
   [name,en,ru,uk,QC_TYPES[name]?.es,I18N.es.items[id]?.split(': ').at(-1)?.replace(/^Huevo de /i,'')].some(n=>n&&foldItemName(n)===key));
  return match?.[0];
 }
-const QC_SUMMON_WOOL=['white','red','yellow','blue','black','gray','orange','green','purple','pink','brown','indigo','light_blue','dark_gray','lime'];
+const QC_SUMMON_WOOL=['white','red','yellow','blue','black','gray','orange','green','purple','pink','brown','indigo','light_blue','dark_gray','lime','magenta'];
 const QC_SUMMON_COATS={
  fish:['orange','teal','purple','blue'],
  axolotl:['pink','albino','brown','gold','blue','twilight','opal'],
@@ -8141,6 +8201,10 @@ const QC_SUMMON_COATS={
  slime:['green',null,null,null,'lime']
 };
 function qcSummonVariants(id){
+ if(id==='boat'||id==='minecart'){
+  const boats=id==='boat',types=boats?QC_SUMMON_BOATS:qcSummonCarts();
+  return [...types].map(([entity,name],index)=>({name,index,entity,aliases:boats?[]:[name+' minecart',...(name==='normal'?['default','regular','plain']:[])]}));
+ }
  const type=EGGS.get(id)?.[0];if(!type)return [];
  const [group,kind]=type.includes(':')?type.split(':'):[null,type];
  const rows=[];
@@ -8198,7 +8262,7 @@ function qcSummonCompletions(input){
  const chosen=qcSummonLookup(subject)||(parts.length>=4?qcSummonLookup(parts.slice(0,-3).join(' ')):null);
  if(chosen&&(partial||text!==trimmed)&&qcSummonVariants(chosen).length)return ['/summon '+subject+' variant='];
  if(split.length!==1||text!==trimmed)return [];
- return [...new Set(['lightning_bolt','boat',...[...EGG_ID.keys()].flatMap(k=>[k,k.replace(':','_')])])]
+ return [...new Set(['lightning_bolt','boat','minecart',...[...QC_SUMMON_BOATS.values()].map(n=>n+'_boat'),...[...qcSummonCarts().values()].filter(n=>n!=='normal').map(n=>n+'_minecart'),...[...EGG_ID.keys()].flatMap(k=>[k,k.replace(':','_')])])]
   .filter(k=>k.startsWith(trimmed)).slice(0,18).map(k=>'/summon '+k);
 }
 function qcSummonMobSpace(id,x,y,z){
@@ -8228,16 +8292,18 @@ function qcSummonCommand(args){
   id=qcSummonLookup(args.slice(0,-3).join(' '));point=qcCommandCoordinates(args.slice(-3));supplied=true;
  }
  if(!id||!point.every(Number.isFinite)||flags.length>1||flags.length&&!requested){
-  say('Usage: /summon <mob|boat|lightning_bolt> [x y z] [variant=name]','Формат: /summon <моб|boat|lightning_bolt> [x y z] [variant=name]','Формат: /summon <моб|boat|lightning_bolt> [x y z] [variant=name]','Uso: /summon <criatura|boat|lightning_bolt> [x y z] [variant=name]');return;
+  say('Usage: /summon <mob|boat|minecart|lightning_bolt> [x y z] [variant=name]','Формат: /summon <моб|boat|lightning_bolt> [x y z] [variant=name]','Формат: /summon <моб|boat|lightning_bolt> [x y z] [variant=name]','Uso: /summon <criatura|boat|lightning_bolt> [x y z] [variant=name]');return;
  }
- const rows=qcSummonVariants(id),selection=requested&&requested!=='random'?qcSummonVariantLookup(rows,requested):null;
+ const rows=qcSummonVariants(id),transport=id==='boat'||id==='minecart';
+ const selection=requested&&requested!=='random'?qcSummonVariantLookup(rows,requested):
+  requested==='random'&&transport?rows[Math.floor(Math.random()*rows.length)]:null;
  if(requested&&(!rows.length||requested!=='random'&&!selection)){
   const choices=rows.map(r=>r.name).join(', ');
   const info=choices?' ('+choices+')':'';
   say('Invalid variant'+info,'Недопустимый вариант'+info,'Неприпустимий варіант'+info,'Variante no válida'+info);return;
  }
  const original=EGGS.get(id)?.[0];
- id=selection?.egg??qcSummonRollEgg(id);
+ id=selection?.entity??selection?.egg??(id==='boat'?QC_BOAT:id==='minecart'?QC_MINECART:qcSummonRollEgg(id));
  if(selection?.name==='baby'||selection?.name==='adult')variant=selection.options||null;
  else if(selection)variant=selection.options||null;
  if(selection&&original==='creeper'&&selection.name==='normal')id=EGG_ID.get('creeper');
@@ -8247,11 +8313,22 @@ function qcSummonCommand(args){
  let [x,y,z]=point;
  if(id==='lightning'){qc14Strike(x,y,z,true);say('Lightning summoned.','Молния призвана.','Блискавку викликано.','Rayo invocado.');return}
  x=qcCommandEdge(x);z=qcCommandEdge(z);
+ if(QC_CART_TYPES.has(id)){
+  const rail=[Math.floor(x),Math.floor(y),Math.floor(z)];
+  const offsets=supplied?[[0,0,0],[0,-1,0]]:[[0,0,0],[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[1,-1,0],[-1,-1,0],[0,-1,1],[0,-1,-1]];
+  const at=offsets.map(delta=>rail.map((v,i)=>v+delta[i])).find(p=>inside(...p)&&QC_RAIL_TYPES.has(get(...p))&&
+   ![...qcTransportCarts.values()].some(c=>qcTransportDist(c.p,p)<.1));
+  if(!at||!qcTransportNewCart(id,at)){
+   say('A free rail is required to summon a minecart.','Для призыва вагонетки нужны свободные рельсы.','Для виклику вагонетки потрібна вільна колія.','Se necesita un raíl libre para invocar una vagoneta.');return;
+  }
+  dirty=true;save();const cell=at.join(' ');
+  say('Minecart summoned at '+cell,'Вагонетка призвана: '+cell,'Вагонетку викликано: '+cell,'Vagoneta invocada en '+cell);return;
+ }
  if(!supplied&&!qcSummonSpace(id,x,y,z)){
   const spot=[[1,0],[-1,0],[0,1],[0,-1]].find(([dx,dz])=>qcSummonSpace(id,x+dx,y,z+dz));
   if(spot){x+=spot[0];z+=spot[1]}
  }
- if(!qcSummonSpace(id,x,y,z)||(id==='boat'?!qcCreateBoat(x,y+.025,z,P.yaw):!spawnEggMob(id,x,y,z,null,false,variant))){
+ if(!qcSummonSpace(id,x,y,z)||(QC_BOAT_TYPES.has(id)?!qcCreateBoat(x,y+.025,z,P.yaw,id):!spawnEggMob(id,x,y,z,null,false,variant))){
   say('Not enough space or the entity limit was reached.','Не хватает места или достигнут лимит сущностей.','Бракує місця або досягнуто ліміт сутностей.','No hay espacio o se alcanzó el límite de entidades.');return;
  }
  dirty=true;save();
@@ -8259,7 +8336,7 @@ function qcSummonCommand(args){
  say('Entity summoned at '+at,'Сущность призвана: '+at,'Сутність викликано: '+at,'Entidad invocada en '+at);
 }
 function qcSummonSpace(id,x,y,z){
- return id==='boat'?y>MIN_Y&&y<H&&qcBoats.length<64&&qcBoatClear(x,y+.025,z,P.yaw):qcSummonMobSpace(id,x,y,z);
+ return QC_BOAT_TYPES.has(id)?y>MIN_Y&&y<H&&qcBoats.length<64&&qcBoatClear(x,y+.025,z,P.yaw):qcSummonMobSpace(id,x,y,z);
 }
 const qcLiveTeleportMob=m=>!!m.kind&&!m.dead&&m.hp>0;
 const qcMobIds=new WeakMap();
@@ -9085,9 +9162,12 @@ function qc14TickPointer(dt){
  const on=qc14MouseState==='fallback'&&cfg.captureMouse&&qcLiveInput()&&document.hasFocus()&&qc14MouseHere;
  if(canvas.style.cursor!==(on?'none':''))canvas.style.cursor=on?'none':'';
  if(!on||!qc14MousePoint)return;
- const {x,y}=qc14MousePoint,w=canvas.clientWidth,h=canvas.clientHeight,edge=24;
+ // A parked cursor near a WebView edge must not steer forever. Only extend
+ // recent motion toward that edge briefly, fading out before idle or a drop.
+ const {x,y,edgeX,edgeY}=qc14MousePoint,w=canvas.clientWidth,h=canvas.clientHeight,edge=24,now=performance.now();
+ const fade=until=>Math.max(0,Math.min(1,(until-now)/105));
  const bias=(p,n)=>Math.max(0,1-(n-p)/edge)**2-Math.max(0,1-p/edge)**2;
- if(x>=0&&y>=0&&x<=w&&y<=h)look(bias(x,w)*475*dt,bias(y,h)*375*dt,.0025);
+ if(x>=0&&y>=0&&x<=w&&y<=h){const dx=bias(x,w)*fade(edgeX)*475*dt,dy=bias(y,h)*fade(edgeY)*375*dt;if(dx||dy)look(dx,dy,.0025);}
 }
 function qcUpdateMouseButton(){
  const b=$('qc-mouse-toggle'),tip={
@@ -9124,10 +9204,10 @@ function qcWorldResumePending(){
 function show(game){
  if(typeof qc15Remote==='function'&&qc15Remote())return;
  qcWorldPendingPlay=false;
- if(game&&(qcHardcoreDead||P.hp===0)){panoramaMenu=false;playing=false;qcStopWorldAudio();if(qcChatOpen())toggleChat(false,false);resetControls();$('menu').classList.add('hide');$('hud').classList.add('hide');$('dead').classList.remove('hide');qcRefreshDeathLabels();return}
+ if(game&&(qcHardcoreDead||P.hp===0)){panoramaMenu=false;playing=false;if(!qcWorldAudioLive(true))qcStopWorldAudio();if(qcChatOpen())toggleChat(false,false);resetControls();$('menu').classList.add('hide');$('hud').classList.add('hide');$('dead').classList.remove('hide');qcRefreshDeathLabels();return}
  panoramaMenu=false;
  playing=game;if(game)qcAudioExited=false;resetControls();
- if(!game){qcStopWorldAudio(true);qc14ReleaseMouse();if(!$('chat-box').classList.contains('hide'))toggleChat(false,false)}
+ if(!game){if(!qcWorldAudioLive(true))qcStopWorldAudio(true);qc14ReleaseMouse();if(!$('chat-box').classList.contains('hide'))toggleChat(false,false)}
  else{qcUpdateMouseButton();qc14ShowCaptureHint()}
  $('knob').style.translate='';
  $('hud').classList.toggle('hide',!game);$('menu').classList.toggle('hide',game);
@@ -9899,7 +9979,9 @@ addEventListener('mousemove',e=>{
  if(qc14MouseState==='fallback'&&cfg.captureMouse){
   if(e.target!==canvas){qc14MouseHere=false;qc14MousePoint=null;canvas.style.cursor='';return}
   const x=e.offsetX,y=e.offsetY,old=qc14MousePoint;
-  qc14MouseHere=true;qc14MousePoint={x,y};
+  const now=performance.now(),dx=old?x-old.x:0,dy=old?y-old.y:0;
+  const edgeUntil=(p,extent,delta,until=0)=>p<24?(delta<0?now+105:delta>0?0:until):p>extent-24?(delta>0?now+105:delta<0?0:until):0;
+  qc14MouseHere=true;qc14MousePoint={x,y,edgeX:edgeUntil(x,canvas.clientWidth,dx,old?.edgeX),edgeY:edgeUntil(y,canvas.clientHeight,dy,old?.edgeY)};
   if(old)look(Math.max(-80,Math.min(80,x-old.x)),Math.max(-80,Math.min(80,y-old.y)),.0025);
  }else if(cfg.captureMouse&&qc14MouseState!=='asking'&&e.target===canvas&&(e.buttons&1))look(e.movementX,e.movementY,.0025);
 });
@@ -10202,10 +10284,14 @@ function pickedEgg(m){
 function pickBlock(){
  if(qcChatOpen()||gameMode==='spectator')return;
  const creative=gameMode==='creative',h=ray(false,creative&&qcIsLightTool(hotbar[activeSlot]),false,creative),target=qcFrameAt(Math.min(h?.dist??6,6));
- const m=gameMode==='creative'&&![236,239].includes(get(...(h?.c||[-1,-1,-1])))?aimMob(target?.[2]??h?.dist??6):null;
+ const limit=target?.[2]??h?.dist??6,boatHit={},cartHit={};
+ const boat=creative?qcAimBoat(limit,boatHit):null,cart=creative?qcTransportAim(limit,cartHit):null;
+ const vehicle=boat&&(!cart||boatHit.dist<cartHit.dist)?boat:cart;
+ const vehicleDist=vehicle===boat?boatHit.dist:cartHit.dist;
+ const m=creative&&![236,239].includes(get(...(h?.c||[-1,-1,-1])))?aimMob(Math.min(limit,vehicleDist??limit)):null;
  const light=h?.light?QC_LIGHT_BASE+qcLightRows.get(idx(...h.c)).level:0;
  const block=h?get(...h.c):0,egg=m?pickedEgg(m):0;
- const id=light||egg||(target?(target[1].item||qcFrameItemOf(target[1])):
+ const id=light||egg||vehicle?.id||(target?(target[1].item||qcFrameItemOf(target[1])):
   creative&&isLava(block)?LAVA_SOURCE:h?((block===48||block===116)&&qcBedColors.get(idx(...h.c))||canonical(block)):0);
  if(!validItem(id)||gameMode==='survival'&&(qcCreativeOnly(id)||!(P.inv[id]>0)))return;
  let slot=hotbar.slice(0,qcVisibleSlots()).indexOf(id);
@@ -10225,7 +10311,7 @@ function pickBlock(){
  if(creative&&!P.inv[id]&&!qcCreativeAcquire(id,1))return;
  if(hotbar[slot]!==id&&!qcSetHotStack(slot,id,index))return;
  activeSlot=slot;
- dirty=true;renderBar();if(egg||target){save();haptic()}showItemName(id);
+ dirty=true;renderBar();if(egg||target||vehicle){save();haptic()}showItemName(id);
 }
 $('pick-btn').onpointerdown=pickBlock;
 qcTouchHold($('crouch-btn'),()=>{pressSneak(performance.now());touchCrouch=true},()=>{touchCrouch=false;releaseSneak()});

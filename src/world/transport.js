@@ -445,12 +445,13 @@ function qcTransportStep(dt){
   if(qcHopperId(get(...below))&&!qcTransportPower(below))qcTransportDrain(c.slots,below,c.p);
  }
 }
-function qcTransportAim(){
- const o=qcEyeOrigin(),d=qcEyeDirection();let nearest=Math.min(5,ray()?.dist??5),best=null;
+function qcTransportAim(limit=Math.min(5,ray()?.dist??5),hit=null){
+ const o=qcEyeOrigin(),d=qcEyeDirection();let nearest=limit,best=null;
  for(const c of qcTransportCarts.values()){
   const [a,b,z]=c.pos,x=a-o.x,y=b+.28-o.y,tz=z-o.z,t=x*d.x+y*d.y+tz*d.z;
   if(t>.12&&t<nearest&&(x-t*d.x)**2+(y-t*d.y)**2+(tz-t*d.z)**2<.49**2){best=c;nearest=t;}
  }
+ if(hit&&best)hit.dist=nearest;
  return best;
 }
 function qcTransportUse(put,item){

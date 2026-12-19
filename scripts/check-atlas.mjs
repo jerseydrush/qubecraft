@@ -257,6 +257,52 @@ console.log('PASS Magenta Dye belongs to Wool & dyes and uses the standard dye s
  }
  assert.deepEqual(skins.imported,[[255,0,136,255],[17,34,51,255]]);
  console.log('PASS preset heads in selection menu, local third-person and remote avatars, disposal and imported PNG overlay');
+ if(process.env.QC_PARTIAL_LIGHT==='1'){
+  const lit=await tab.run(`(async()=>{
+   if(!await qcEnterWorld([true,null,68572,'creative',{type:'flat',biome:'Plains',structures:false},DEFAULT_RULES],'overworld'))throw Error('flat world');
+   playing=false;
+   const x=C,y=Math.floor(P.y)+5,z=C+4;
+   const slab=[...SLAB_VARIANTS].find(([,b])=>!b.top&&b.block===3)[0];
+   const stairs=[...qcStairs].find(([,b])=>b.dir===0&&!b.top&&b.block===3)[0];
+   for(const left of [x-1,x]){setBlock(left,y,z,slab,true);setBlock(left,y,z+4,stairs,true)}
+   setBlock(x-1,y+1,z-1,3,true);setBlock(x-1,y+1,z+3,3,true);
+   setBlock(x+2,y-1,z+1,3,true);setBlock(x+2,y,z+1,35,true);
+   const meshes=()=>{
+    const out=[];
+    for(let cx0=0;cx0<=1;cx0++){
+     qcMeshLighting={sky:new Map(),faces:new Map(),ambient:new Map(),soft:new Map(),torches:new Map()};
+     try{const iterator=qcBuildMeshRows(cx0,1,null,false,true,null,true);let current;do current=iterator.next();while(!current.done);out.push(current.value[0])}
+     finally{qcMeshLighting=null}
+    }
+    return out;
+   };
+   const top=(mesh,px,py,pz)=>{
+    const quads=[];
+    for(let i=0;i<mesh.p.length/3;i+=4){
+     const corners=Array.from({length:4},(_,j)=>[...mesh.p.slice((i+j)*3,(i+j)*3+3),mesh.c[(i+j)*3],mesh.source[i+j]]);
+     if(corners.every(p=>p[1]===py&&p[0]>=px&&p[0]<=px+1&&p[2]>=pz&&p[2]<=pz+1)&&
+       new Set(corners.map(p=>p[0])).size>1&&new Set(corners.map(p=>p[2])).size>1)quads.push(...corners);
+    }
+    return quads;
+   };
+   const seamMatches=(left,right)=>{
+    const on=a=>a.filter(p=>p[0]===x).map(p=>p.slice(1).join(',')).sort();
+    const L=on(left),R=on(right);return L.length>0&&L.join(';')===R.join(';')
+   };
+   cfg.smoothLighting=true;let [left,right]=meshes();
+   const ls=top(left,x-1,y+.5,z),rs=top(right,x,y+.5,z);
+   const lt=top(left,x-1,y+1,z+4),rt=top(right,x,y+1,z+4);
+   const slabGrad=new Set(ls.map(p=>p[3])).size,stairGrad=new Set(lt.map(p=>p[3])).size;
+   const hasSource=ls.concat(rs).some(p=>p[4]>0);
+   setBlock(x+2,y,z+1,0,true); // Legacy lit blocks use a separate batch.
+   cfg.smoothLighting=false;[left]=meshes();
+   const flat=top(left,x-1,y+.5,z);
+   return {slabSeam:seamMatches(ls,rs),stairsSeam:seamMatches(lt,rt),slabGrad,stairGrad,hasSource,
+    off:flat.length>0&&new Set(flat.map(p=>p[3])).size===1&&flat.every(p=>p[4]===0)};
+  })()`);
+  assert(lit.slabSeam&&lit.stairsSeam&&lit.slabGrad>1&&lit.stairGrad>1&&lit.hasSource&&lit.off,JSON.stringify(lit));
+  console.log('PASS fractional stair/slab AO and torch light, cross-chunk seams and settings toggle',lit);
+ }
  if(process.env.QC_RENDER_LIFECYCLE==='1'){
   const life=await tab.run("(async()=>{\n const rules={...DEFAULT_RULES,doMobSpawning:false};\n const enter=seed=>qcEnterWorld([true,null,seed,'creative',{type:'flat',biome:'Plains',structures:false},rules],'overworld');\n if(!await enter(68570))throw Error('Could not start disposable world');\n playing=false;\n const watched={},watch=(key,object)=>{watched[key]=0;object.addEventListener('dispose',()=>watched[key]++)};\n const woodCalls=[],drawWood=qcAnimateDimWoodEnds;\n qcAnimateDimWoodEnds=phase=>{woodCalls.push(phase);return drawWood(phase)};\n try{for(const t of [12000,12200,12400,12600,12800,13000,13201])qcAnimateLiquids(t)}\n finally{qcAnimateDimWoodEnds=drawWood}\n const oldChunk=chunks.filter(Boolean).flat()[0];if(!oldChunk)throw Error('Warm world has no chunks');\n watch('chunk',oldChunk.geometry);watch('worldMaterial',oldChunk.material);\n const bolt=qcArrowModel();let firstBolt;bolt.traverse(o=>{if(o.geometry&&!firstBolt)firstBolt=o});\n watch('bolt',firstBolt.geometry);scene.add(bolt);qcMobShots.push({mesh:bolt});\n const elemental=new THREE.Mesh(qcShotGeo,new THREE.MeshBasicMaterial());watch('sharedShotGeo',qcShotGeo);watch('shotMat',elemental.material);scene.add(elemental);qcMobShots.push({mesh:elemental});\n qcMakeParticles(P.x,P.y,P.z,'#ffffff',2);watch('particleMat',particles[0].m.material);watch('sharedParticleGeo',pGeo);\n qcEffectBubble(P,{color:0xffa500});watch('bubbleMap',qcBubbleFxTexture);watch('bubbleMats',qcEffectBubbles[0].sprite.material);\n const id=[...QC_SPLASH_POTIONS.keys()][0];qcThrowSplash(id);watch('potionMap',qcItemDropTexture(id));watch('potionMat',qcSplashShots[0].mesh.material);\n spawnDrop(P.x+.7,P.y,P.z,QC_CARVED_PUMPKIN);\n const g=qcDropModels.get(QC_CARVED_PUMPKIN);let mesh;g.traverse(o=>{if(o.geometry&&!mesh)mesh=o});\n watch('dropMesh',mesh.geometry);watch('dropSharedMaterial',mesh.material);\n handItem=qcMakeHeld(QC_CARVED_PUMPKIN);qcHeldModels.set(QC_CARVED_PUMPKIN,handItem);heldPivot.add(handItem);\n let hand;handItem.traverse(o=>{if(o.geometry&&!hand)hand=o});watch('handMesh',hand.geometry);\n const spriteM=new THREE.Sprite(new THREE.SpriteMaterial());watch('spriteGeom',spriteM.geometry);watch('spriteMat',spriteM.material);disposeMesh(spriteM);\n if(!await enter(68571))throw Error('Could not switch disposable world');\n return {watched,woodCalls:woodCalls.length,state:{mobs:qcMobShots.length,particles:particles.length,splashes:qcSplashShots.length,bubbles:qcEffectBubbles.length,oldChunk:!!oldChunk.parent,holding:!!handItem,dropModel:qcDropModels.has(QC_CARVED_PUMPKIN)}};\n})()");
   assert.equal(life.woodCalls,2);

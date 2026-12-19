@@ -595,9 +595,9 @@ function qcRSEject(p,f){
  }else if(f.kind==='dispenser'&&target===0&&[QC_WATER_BUCKET,QC_PEARL_BUCKET,QC_LAVA_BUCKET].includes(id)){
   if(!take())return;
   if(id===QC_LAVA_BUCKET)setBlock(...dest,LAVA_SOURCE);
-  else if(qcDimName!=='nether'){setBlock(...dest,id===QC_WATER_BUCKET?9:210);wl.set(idx(...dest),0)}
+  else if(qcDimName!=='nether')qcPourWaterSource(...dest,id===QC_WATER_BUCKET?9:210);
   give(QC_BUCKET);
- }else if(f.kind==='dispenser'&&id===QC_BUCKET&&((target===9||target===210)&&!wl.get(idx(...dest))||target===LAVA_SOURCE)){
+ }else if(f.kind==='dispenser'&&id===QC_BUCKET&&((target===9||target===210)&&qcWaterSourceAt(...dest,target)||target===LAVA_SOURCE)){
   if(!take())return;
   setBlock(...dest,0);give(target===9?QC_WATER_BUCKET:target===210?QC_PEARL_BUCKET:QC_LAVA_BUCKET);
  }else{
@@ -605,6 +605,19 @@ function qcRSEject(p,f){
   spawnDrop(pos.x,pos.y,pos.z,id,d[0]*2,1.2+d[1]*2,d[2]*2,.2,1,wear?.slice(0,1));
  }
  qcRSNotify(...p,get(...p),get(...p));if(qcChestOpen?.keys.includes(idx(...p)))qcRenderChest();dirty=true;
+}
+function qcRSPanelPlay(p,iron,open){
+ const [x,y,z]=p;
+ if((P.x-x-.5)**2+(P.y-y-.65)**2+(P.z-z-.5)**2<=18**2)
+  sfx((iron?'iron':'wood')+(open?'-open':'-close'),{x:x+.5,y:y+.65,z:z+.5});
+}
+function qcRSPanelSound(p,iron,open){
+ // The first solver passes reconcile persisted power without replaying old actions.
+ if(qcRSTime<=.10)return;
+ qcRSPanelPlay(p,iron,open);
+ const room=qc15Room;
+ if(room?.host)for(const row of qc15Roster)if(row.ready&&row.id!==room.id)
+  qc15Send({type:'notice',to:row.id,data:{panelSound:[...p,iron,open,qcDimName]}},room);
 }
 function qcRSWoodPanelTick(p,id){
  const [x,y,z]=p,form=QC_PANEL_FORMS.get(id);
@@ -629,7 +642,7 @@ function qcRSWoodPanelTick(p,id){
  for(const [i,pos] of positions.entries())if(state[i]&&get(...pos)!==state[i]){
   setBlock(...pos,state[i],true);qc15QueueConfirmedMesh(...pos,false);changed=true;
  }
- if(changed)sfx('plc',{x:x+.5,y:y+.5,z:z+.5});
+ if(changed)qcRSPanelSound(positions.at(-1)[1]<y?positions.at(-1):p,false,want);
 }
 function qcRSRunOne(k,p){
  const id=get(...p),f=qcRSForm(id);
@@ -655,7 +668,10 @@ function qcRSRunOne(k,p){
  if(qcRSIron(id)){
   const panel=QC_PANEL_FORMS.get(id),mate=panel.door?[p[0],p[1]+(panel.upper?-1:1),p[2]]:null;
   const want=qcRSInput(p)>0||!!mate&&qcRSInput(mate)>0;
-  if(want!==panel.open)qcPanelChange(p,panel,panel.base+(panel.variant^8));
+  if(want!==panel.open){
+   qcPanelChange(p,panel,panel.base+(panel.variant^8));
+   qcRSPanelSound(panel.upper&&mate?mate:p,true,want);
+  }
   return;
  }
  if(qcRSWoodPanel(id)){qcRSWoodPanelTick(p,id);return}

@@ -128,10 +128,11 @@ function qcBackdropTick(mode,dt=0){
 }
 
 function qcTickAudio(dt,inMenu){
- qcStepFoleyIndex(inMenu);
  const active=qcWorldAudioLive(inMenu);
+ qcStepFoleyIndex(!active);
  if(active!==qcAudio.worldActive){qcAudio.worldActive=active;if(!active)qcStopWorldAudio(inMenu&&!panoramaMenu);else{qcAudioGainTarget(qcAudio.worldOutput,1,.055);qcAudioGainTarget(qcAudio.worldFxGain,1,.055);}}
  updateRainSound(active?wetView:0);
+ if(active)qcFluidAmbience(dt);
  qcFireFoley(dt,!active);qcMobFoley(dt,!active);
  if(!audio||!qcAudio.voices)return;
  const t=audio.currentTime,live=cfg.snd&&active;

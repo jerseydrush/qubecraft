@@ -8,8 +8,10 @@ function startAmbient(){qcStartSound()}
 let qcAudioExited=false;
 const QC_AUDIO_MENU_IDS=['menu','worlds','world-create','settings','qc15-network','qc-profile-screen','qc-language-screen'];
 function qcWorldAudioLive(inMenu){
- if(qcAudioExited||!playing||!worldLoaded||panoramaMenu||qcWorldLoading||document.hidden)return false;
- return !(inMenu??QC_AUDIO_MENU_IDS.some(id=>$(id)&&!$(id).classList.contains('hide')));
+ if(qcAudioExited||!worldLoaded||panoramaMenu||qcWorldLoading||document.hidden)return false;
+ // A joined room continues running behind its local UI. Keep reconnects in the same world audible.
+ if(typeof qc15Room!=='undefined'&&qc15Room?.token)return true;
+ return playing&&!(inMenu??QC_AUDIO_MENU_IDS.some(id=>$(id)&&!$(id).classList.contains('hide')));
 }
 function qcAudioGainTarget(bus,value,fade){
  if(!bus||!audio||fade===null)return;
@@ -53,6 +55,8 @@ Object.assign(QC_SYNTH_TONES,{
    'step-stone':['triangle',375,155,.04,.073],
    rabbit:['sine',950,530,.042,.10],
    'rabbit-hop':['triangle',275,125,.027,.067],
+   'wood-open':['triangle',160,286,.075,.12], 'wood-close':['square',205,103,.060,.10],
+   'iron-open':['sawtooth',144,355,.060,.105], 'iron-close':['square',302,117,.082,.13],
    bow:['triangle',1230,146,.052,.115],
    throw:['sine',620,195,.035,.095]
   });

@@ -2762,9 +2762,10 @@ const QC_OVERWORLD_MIN_Y=-32;
 let N=96,H=48,MIN_Y=0,CHUNKS=N/C;
 const qcDimensionMinY=dim=>dim==='overworld'?QC_OVERWORLD_MIN_Y:0;
 const qcDataLength=()=>N*N*(H-MIN_Y);
-const QC_CURRENT_GENERATOR=20;
+const QC_CURRENT_GENERATOR=21;
 function qcGeneratorForSave(s){
  if(!s||s.generatorVersion===QC_CURRENT_GENERATOR)return QC_CURRENT_GENERATOR;
+ if(s.generatorVersion===20)return 20;
  if(s.generatorVersion===19)return 19;
  if(s.generatorVersion===18)return 18;
  if(s.generatorVersion===17)return 17;
@@ -3392,7 +3393,30 @@ function qcStructuresOffMessage(){
 const qcDimensionLabel=()=>({overworld:'Overworld',nether:'Nether',end:'End',sift:'Sift'})[qcDimName];
 const qcSay=(en,ru,uk,es)=>addChat(({en,ru,uk,es})[cfg.lang]||en);
 const qcDimNumber=(x,y,z)=>{const f=Math.sin(x*12.9898+y*78.233+z*37.719+seed*.066)*43758.5453;return f-Math.floor(f)};
-const qcBuild=(x,y,z,id)=>{if(inside(x,y,z))data[idx(x,y,z)]=id};
+const qcNativeTreePlans=[],qcNativeTreeCells=new Map();
+function qcOverwriteNativeTreeCell(k){
+ if(generatorVersion<21)return;
+ const owner=qcNativeTreeCells.get(k);
+ if(owner){owner.damaged=true;qcNativeTreeCells.delete(k);}
+}
+const qcBuild=(x,y,z,id)=>{if(inside(x,y,z)){const k=idx(x,y,z);qcOverwriteNativeTreeCell(k);data[k]=id;}};
+function qcWriteNativeTree(plan){
+ const [x,y,z]=plan[0],owner={cells:[],ground:idx(x,y-1,z),damaged:false};
+ if(!inside(x,y-1,z)||plan.some(([a,b,c],i)=>!inside(a,b,c)||(get(a,b,c)!==0&&(i!==0||![43,44,45,91].includes(get(a,b,c))))))return false;
+ for(const [a,b,c,id,axis] of plan){const k=idx(a,b,c);data[k]=id;owner.cells.push([k,id]);qcNativeTreeCells.set(k,owner);if(axis)qcNativeOakAxes.set(k,axis)}
+ qcNativeTreePlans.push(owner);return true;
+}
+function qcRemoveClippedNativeTrees(){
+ for(const tree of qcNativeTreePlans){
+  if(!tree.damaged&&!tree.cells.some(([k,id])=>data[k]!==id)&&(qcTerrainNativeTop.has(data[tree.ground])||data[tree.ground]===QC_ROOTED_DIRT||data[tree.ground]===QC_COARSE_DIRT))continue;
+  for(const [k,id] of tree.cells){
+   if(qcNativeTreeCells.get(k)!==tree)continue;
+   if(data[k]===id)data[k]=0;
+   qcNativeOakAxes.delete(k);
+  }
+ }
+ qcNativeTreePlans.length=0;qcNativeTreeCells.clear();
+}
 /* Deterministic, save-preserving portal entrances. */
 let qcGateLayouts={},qcLastEye=-Infinity;
 const qcRouteDirs=[[0,1],[0,-1],[1,0],[-1,0]];
@@ -3623,6 +3647,11 @@ function qcDimensionSpawn(type){
 }
 function qcEndExitCenter(){return[N/2,qcFlatTerrain?21:18,N/2]}
 function qcNativeTree(x,y,z,log,leaf,height){
+ if(generatorVersion>=21&&qcDimName==='overworld'){
+  const core=[],crown=[];for(let a=0;a<height;a++)core.push([x,y+a,z,log]);
+  for(let a=-2;a<=2;a++)for(let c=-2;c<=2;c++)for(let b=-2;b<=1;b++)if(Math.abs(a)+Math.abs(c)+Math.max(0,b)<4)crown.push([x+a,y+height+b,z+c,leaf]);
+  const plan=qcPlanRoomyGrowth(core,crown,true,true);if(plan)qcWriteNativeTree(plan);return;
+ }
  for(let a=0;a<height;a++)qcBuild(x,y+a,z,log);
  for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=-2;dy<=1;dy++){
   if(Math.abs(dx)+Math.abs(dz)+Math.max(0,dy)<4&&!get(x+dx,y+height+dy,z+dz))qcBuild(x+dx,y+height+dy,z+dz,leaf);
@@ -4659,7 +4688,7 @@ function qcFlatResources(){
 }
 function generate(){for(const _ of qcGenerateWorldSteps()){}}
 function* qcGenerateWorldSteps(){
- qcNativeOakAxes.clear();
+ qcNativeOakAxes.clear();qcNativeTreePlans.length=0;qcNativeTreeCells.clear();
  // New dry sites are chosen after terrain generation. Replay the same cave exclusions on load.
  const saved=qcGateLayouts;
  if(saved.end?.drySite||saved.sift?.drySite){
@@ -4798,6 +4827,16 @@ function* generateTerrain(surfacePreview=false){
   if(taiga){
    const length=5+Math.floor(qcCaveRandom(x,h,z)*3),cold=h>=31,leaf=leavesForWood(21,cold);
    data[idx(x,h,z)]=235;
+   if(generatorVersion>=21){
+    const core=[],crown=[[x,h+length+1,z,leaf]];
+    for(let d=1;d<=length;d++)core.push([x,h+d,z,21]);
+    for(let d=2;d<=length;d++){
+     const radius=d===length?0:d===length-1?1:d%2===0?2:1;
+     for(let a=-radius;a<=radius;a++)for(let b=-radius;b<=radius;b++)if((a||b)&&Math.abs(a)+Math.abs(b)<=radius+1)crown.push([x+a,h+d,z+b,leaf]);
+    }
+    const plan=qcPlanRoomyGrowth(core,crown,true,true);if(plan)qcWriteNativeTree(plan);
+    continue;
+   }
    for(let d=1;d<=length+1;d++)if(inside(x,h+d,z))data[idx(x,h+d,z)]=d===length+1?leaf:21;
    for(let d=2;d<=length;d++){
     const r=d===length?0:d===length-1?1:d%2===0?2:1;
@@ -4811,9 +4850,16 @@ function* generateTerrain(surfacePreview=false){
   const wood=jungle?100:bm==='Swamp'?8:[8,19,21][i%3];
   data[idx(x,h,z)]=2;
   if(wood===8&&qcFancyOakEnabled&&qcCaveRandom(x,h+8312,z)<.22){fancyOakSites.push([x,h+1,z,winter]);continue}
-  for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=3;dy<=6;dy++)
-   if(Math.abs(dx)+Math.abs(dz)+Math.max(0,dy-4)*2<4&&inside(x+dx,h+dy,z+dz))data[idx(x+dx,h+dy,z+dz)]=leavesForWood(wood,winter);
-  for(let y=1;y<=4;y++)if(inside(x,h+y,z))data[idx(x,h+y,z)]=wood;
+  if(generatorVersion>=21){
+   const core=[],crown=[];for(let y=1;y<=4;y++)core.push([x,h+y,z,wood]);
+   for(let a=-2;a<=2;a++)for(let c=-2;c<=2;c++)for(let b=3;b<=6;b++)
+    if(Math.abs(a)+Math.abs(c)+Math.max(0,b-4)*2<4)crown.push([x+a,h+b,z+c,leavesForWood(wood,winter)]);
+   const plan=qcPlanRoomyGrowth(core,crown,true,true);if(plan)qcWriteNativeTree(plan);
+  }else{
+   for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=3;dy<=6;dy++)
+    if(Math.abs(dx)+Math.abs(dz)+Math.max(0,dy-4)*2<4&&inside(x+dx,h+dy,z+dz))data[idx(x+dx,h+dy,z+dz)]=leavesForWood(wood,winter);
+   for(let y=1;y<=4;y++)if(inside(x,h+y,z))data[idx(x,h+y,z)]=wood;
+  }
    if(jungle&&rnd()<.75){const bx=x+(rnd()*5|0)-2,bz=z+(rnd()*5|0)-2;if(generatorVersion>=3)bamboo.push([bx,bz]);else for(let yy=1;yy<=3;yy++)if(inside(bx,h+yy,bz)&&!data[idx(bx,h+yy,bz)])data[idx(bx,h+yy,bz)]=102;}
    if(jungle&&rnd()<.55){const vx=x+(rnd()*5|0)-2,vz=z+(rnd()*5|0)-2;if(generatorVersion>=3)vineStarts.push([vx,h,vz]);else for(let yy=2;yy<=5;yy++)if(inside(vx,h+yy,vz)&&!data[idx(vx,h+yy,vz)])data[idx(vx,h+yy,vz)]=103;}
  }
@@ -4821,7 +4867,8 @@ function* generateTerrain(surfacePreview=false){
   if(qcGrowFancyOak(x,y,z,snow,true))continue;
   const core=[],canopy=[];for(let j=0;j<4;j++)core.push([x,y+j,z,8]);
   for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)for(let h=2;h<=5;h++)if(Math.abs(a)+Math.abs(b)+Math.max(0,h-3)*2<4)canopy.push([x+a,y+h,z+b,leavesForWood(8,snow)]);
-  const small=qcPlanRoomyGrowth(core,canopy,true);if(small)for(const [a,b,c,id] of small)qcBuild(a,b,c,id);
+  const small=qcPlanRoomyGrowth(core,canopy,true,generatorVersion>=21);
+  if(small){if(generatorVersion>=21)qcWriteNativeTree(small);else for(const [a,b,c,id] of small)qcBuild(a,b,c,id);}
  }
  for(const [x,h,z] of snowy)if((data[idx(x,h,z)]===1||(generatorVersion>=4&&[3,55].includes(data[idx(x,h,z)])))&&!data[idx(x,h+1,z)])data[idx(x,h+1,z)]=83;
  for(let x=0;x<N;x++)for(let z=0;z<N;z++){
@@ -4908,7 +4955,7 @@ function qcLandscapedPad(x,z,level,heights,extentX,extentZ,isCore,coreTop,founda
   if(!inside(px,py,pz))return;
   const k=idx(px,py,pz),prior=data[k];
   if(prior!==value&&qcLeafTreeTrunks.has(prior))cutTrunks.push([px,py,pz,prior]);
-  data[k]=value;
+  qcOverwriteNativeTreeCell(k);data[k]=value;
  };
  for(let dz=-extentZ;dz<=extentZ;dz++)for(let dx=-extentX;dx<=extentX;dx++)
   if(isCore(dx,dz))core[dx+left+(dz+back)*width]=1;
@@ -4946,7 +4993,7 @@ function qcLandscapedPad(x,z,level,heights,extentX,extentZ,isCore,coreTop,founda
    if(isSnowLayer(cover)&&!get(px,top+1,pz))data[idx(px,top+1,pz)]=cover;
   }
  }
- qcTrimStructureCanopy(cutTrunks);
+ if(generatorVersion<21)qcTrimStructureCanopy(cutTrunks);
 }
 function qcTrimStructureCanopy(cutTrunks){
  if(!cutTrunks.length)return;
@@ -6050,6 +6097,41 @@ function qcSoftSourceCorners(f,x,y,z){
   return sum/n;
  });
 }
+// Sample the air just beyond each rendered stair/slab vertex, not the
+// placement voxel. Opposite sides of a chunk use the same world coordinates.
+function qcPartialLightSampler(withSources){
+ const stairs=new Map();
+ const blocked=(x,y,z,sx,sy,sz)=>{
+  const id=get(x,y,z),slab=SLAB_VARIANTS.get(id);
+  if(slab)return slab.top?sy>=.5:sy<.5;
+  const stair=qcStairs.get(id);
+  if(!stair)return qcAmbientSolid(id);
+  const k=idx(x,y,z);let pieces=stairs.get(k);
+  if(!pieces){pieces=qcStairBoxes(stair,x,y,z);stairs.set(k,pieces)}
+  const px=sx*16,py=sy*16,pz=sz*16;
+  return pieces.some(([x0,y0,z0,x1,y1,z1])=>px>=x0&&px<x1&&py>=y0&&py<y1&&pz>=z0&&pz<z1);
+ };
+ return (pts,normal)=>{
+  const ao=[],source=withSources?[]:null;
+  const axis=normal[0]?0:normal[1]?1:2,u=(axis+1)%3,v=(axis+2)%3;
+  const sample=[0,0,0];
+  for(const point of pts){
+   let sky=0,emission=0,occupied=0,open=0;
+   sample[axis]=point[axis]+normal[axis]*.12;
+   for(const first of [-.22,.22])for(const second of [-.22,.22]){
+    sample[u]=point[u]+first;sample[v]=point[v]+second;
+    const [px,py,pz]=sample,x=Math.floor(px),y=Math.floor(py),z=Math.floor(pz);
+    const ambient=qcBakedAmbient(x,y,z);
+    if(blocked(x,y,z,px-x,py-y,pz-z)){sky+=Math.min(ambient,.53);occupied++}
+    else{sky+=ambient;open++;if(withSources)emission+=qcSoftSourceCell(x,y,z)}
+   }
+   const ambient=sky/4;
+   ao.push(ambient*qcAOShade[Math.min(3,occupied)]);
+   if(source)source.push(open?emission/open/Math.max(.01,ambient):0);
+  }
+  return [ao,source];
+ };
+}
 function qcChunkCornerLighting(cxi,czi){
  const w=C+2,x0=cxi*C-1,z0=czi*C-1,cells=new Uint8Array(w*w*(H-MIN_Y));
  const nearby=new Uint8Array(8),shades=new Float32Array(4);
@@ -6226,6 +6308,8 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
  const minX=cxi*C,minZ=czi*C,height=H-MIN_Y;
  let owner=0;
  const cornerLight=!previewSimple&&cfg.smoothLighting?qcChunkCornerLighting(cxi,czi):null;
+ const hasSoftSources=!!(qcLavaLightBins.size||qcNetherLights.size||torchSet.size||furnaceGlow.size||qcLanterns.size||qc14OreGlow.size||qcLightRows.size);
+ let partialLight=null;
  let wetCache=null;
  const wetShade=cornerLight?(pts,strength,ao)=>((wetCache??=qcChunkWaterLighting(cxi,czi))(pts,strength,ao)):null;
  // Keep sparse owner spans for every rendered batch, even dense cave chunks.
@@ -6368,6 +6452,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
   const trophy=qcTrophyHead(id),trophyFaces=trophy?qcTrophyMountAt(x,y,z).faceMap:null;
   const axisFaces=!shaped&&data===qcBlockAxisData&&qcAxisBlocks.has(id)?qcAxisMeshFaces[qcBlockAxes.get(idx(x,y,z))]:null;
   const smoothSnow=!!cornerLight&&isSnowLayer(id);
+  const smoothPartial=!!cornerLight&&(SLAB_VARIANTS.has(id)||qcStairs.has(id));
   const smooth=cornerLight&&!shaped&&qcAmbientSolid(id)&&!litOre&&id!==QC_MAGMA_BLOCK;
   for(const bx of id===QC_STONECUTTER?shapes.slice(0,2):shapes)for(let f=0;f<qcMeshFaces.length;f++){
    if(!(mask&(1<<f)))continue;
@@ -6387,7 +6472,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
    if(shore?waterHeight(ax,ay,az)>=waterHeight(x,y,z):qcOccludesVoxelFace(id,o,shaped))continue;
    if((id===9||id===210)&&o===56)continue;
    const crystal=qcIceCrystal(id),amethyst=qcAmethystCluster(id);
-   let sh=amethyst?.73+.13*l:qcEndRod(id)?.90+.1*l:id===QC_MAGMA_BLOCK?(.69+.12*l):litOre?(.64+.32*l):id===QC_REDSTONE_TORCH&&bx[6]===QF_TIP?.86+.14*l:crystal?.90+.10*l:isLava(id)?(.88+.12*l):QC_PORTAL_BLOCKS.has(id)?1:smooth?0:l*(shaped?getLight(x,y,z):getLight(ax,ay,az)),g=geo[crystal||amethyst||qcEndRod(id)||id===QC_MAGMA_BLOCK||isLava(id)||litOre?2:(id===9||id===210)?1:id==56?3:torchLit?2:0];
+   let sh=amethyst?.73+.13*l:qcEndRod(id)?.90+.1*l:id===QC_MAGMA_BLOCK?(.69+.12*l):litOre?(.64+.32*l):id===QC_REDSTONE_TORCH&&bx[6]===QF_TIP?.86+.14*l:crystal?.90+.10*l:isLava(id)?(.88+.12*l):QC_PORTAL_BLOCKS.has(id)?1:(smooth||smoothPartial)?0:l*(shaped?getLight(x,y,z):getLight(ax,ay,az)),g=geo[crystal||amethyst||qcEndRod(id)||id===QC_MAGMA_BLOCK||isLava(id)||litOre?2:(id===9||id===210)?1:id==56?3:torchLit?2:0];
    let source=null;
    const pts=cs.map((q,j)=>{const [a,b,c]=q,px=bx[a?3:0]/16,py=water?(b?waterHeight(x,y,z):shore?waterHeight(ax,ay,az):0)/16:bx[b?4:1]/16,pz=bx[c?5:2]/16;
     return[x+px,y+py,z+pz,texturedTorch?((6.75+2.5*q[3])/16):shaped?(n[1]&&(id===48||id===116)?qc15BedUV(x,y,z,px,pz)[0]:n[0]?pz:px):(rotation?.[1][j][0]??q[3]),texturedTorch?(.045+.90*Math.max(0,Math.min(1,(py*16-(wallTorch?3:0))/(wallTorch?11:10)))):shaped?(n[1]?(id===48||id===116?qc15BedUV(x,y,z,px,pz)[1]:pz):doorHalf>=0?(doorHalf+py)*.5:banner?qcBannerMeshV(bx,py):py):(rotation?.[1][j][1]??q[4])]});
@@ -6402,12 +6487,13 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
    const tile=(id===QC15_LECTERN&&Array.isArray(bx[6])?null:qcPackOverrideFace(id,n,rotation?.[0]??n,doorFace))??partTile??(litOre&&!qcPackTiles.has(id===7906?334:QF_ORE)?(id===7906?QC_DEEP_LIT_REDSTONE:QC14_LIT_ORE_TILE):faceTile(id,x,y,z,rotation?.[0]??n));
    const soften=smooth||smoothSnow&&n[1]>=0,lightY=smoothSnow&&n[1]>0?y:ay;
    let ao=soften?cornerLight(f,ax,lightY,az):null;
-   if(soften){
+   if(smoothPartial){
+    [ao,source]=(partialLight??=qcPartialLightSampler(hasSoftSources))(pts,n);g=geo[0];sh=l;
+   }else if(soften){
     const ambient=qcBakedAmbient(ax,lightY,az);g=geo[0];sh=l;
     const sky=qcSoftSkyCorners(ax,lightY,az,f,ambient);
     ao=sky.map((v,i)=>v*(ao?.[i]??1));
-    if(qcLavaLightBins.size||qcNetherLights.size||torchSet.size||furnaceGlow.size||qcLanterns.size||qc14OreGlow.size||qcLightRows.size)
-     source=qcSoftSourceCorners(f,ax,lightY,az).map((v,i)=>v/sky[i]);
+    if(hasSoftSources)source=qcSoftSourceCorners(f,ax,lightY,az).map((v,i)=>v/sky[i]);
    }
    if(wetShade&&(water||(!litOre&&id!==QC_MAGMA_BLOCK&&!crystal&&!qcEndRod(id)&&qcFlowableWater(o))))ao=wetShade(pts,water?1:.61,ao);
     quad(g,pts,tile,sh,false,generatorVersion>=3&&(id===1&&n[1]>=0||tile===QC_DIRT_TILE),id===9||id===210,
@@ -6657,6 +6743,37 @@ function stepIceHeat(dt){
 /* Water flow physics */
 const waterQueue=[],fallQueue=[];let wl=new Map(),waterTimer=0,fallTimer=0,chokeT=0,cactusT=0;
 const qcFlowableWater=id=>id===9||id===210;
+const qcWaterSourceAt=(x,y,z,fluid)=>inside(x,y,z)&&qcAquaticFluid(get(x,y,z))===fluid&&!(wl.get(idx(x,y,z))>0);
+function qcSetWaterLevel(x,y,z,level){
+ const key=idx(x,y,z);
+ if((wl.get(key)||0)===level)return false;
+ if(level)wl.set(key,level);else wl.delete(key);
+ dirty=true;qcFoleyInvalidate(x,y,z);qc15Patch(x,y,z);
+ qc15MarkMeshCell(x,z);qc15InvalidateOverlayBlock(x,y,z);
+ return true;
+}
+function qcPourWaterSource(x,y,z,fluid){
+ if(!inside(x,y,z))return false;
+ if(get(x,y,z)!==fluid)setBlock(x,y,z,fluid);
+ if(get(x,y,z)!==fluid)return false;
+ if(qcSetWaterLevel(x,y,z,0))qc15QueueConfirmedMesh(x,y,z,false);
+ scheduleWater(x,y,z);
+ // Wake dormant sources at the shores of a sponge-sized basin.
+ for(let dx=-5;dx<=5;dx++)for(let dz=-5;dz<=5;dz++)for(let dy=-1;dy<=1;dy++){
+  if(!dx&&!dy&&!dz)continue;
+  const a=x+dx,b=y+dy,c=z+dz;
+  if(!qcWaterSourceAt(a,b,c,fluid))continue;
+  if(qcWaterMayFill(a,b-1,c)||horizontal.some(([u,v])=>qcWaterMayFill(a+u,b,c+v)))waterQueue.push([a,b,c]);
+ }
+ return true;
+}
+function qcWaterCanRenew(x,y,z,fluid){
+ const below=get(x,y-1,z);
+ if(!(qcSolid(below)||qcWaterSourceAt(x,y-1,z,fluid)))return false;
+ let neighbors=0;
+ for(const [dx,dz] of horizontal)if(qcWaterSourceAt(x+dx,y,z+dz,fluid)&&++neighbors>=2)return true;
+ return false;
+}
 const qcWaterUnderBlocks=new Map();
 function qcRestoreCoveredWater(s){
  qcWaterUnderBlocks.clear();
@@ -6724,7 +6841,7 @@ function reconnectWater(){
   if(!l||levels.get(k)===l)continue;
   const x=k%N,y=qcIndexY(k),z=(k/N|0)%N;
   if(!levels.has(k)){setBlock(x,y,z,0,true);scheduleWater(x,y,z)}
-  else{wl.set(k,levels.get(k));qcFoleyInvalidate(x,y,z);markLavaMesh(x,z);waterQueue.push([x,y,z])}
+  else if(qcSetWaterLevel(x,y,z,levels.get(k)))waterQueue.push([x,y,z]);
  }
 }
 function scheduleWater(x,y,z){
@@ -6735,7 +6852,9 @@ function scheduleWater(x,y,z){
 function flow(x,y,z,l,fluid=9){
  const flower=get(x,y,z);
  if(qcWashableFlowers.has(flower))spawnDrop(x+.5,y+.15,z+.5,flower);
- setBlock(x,y,z,fluid,true);wl.set(idx(x,y,z),l);qcFoleyInvalidate(x,y,z);waterQueue.push([x,y,z])}
+ setBlock(x,y,z,fluid,true);
+ if(get(x,y,z)===fluid){qcSetWaterLevel(x,y,z,l);waterQueue.push([x,y,z]);}
+}
 const QC14_WATER_CADENCE=.52;
 function stepWater(dt){
  if(!waterQueue.length&&!waterDirty){waterTimer=0;return}
@@ -6747,7 +6866,10 @@ function stepWater(dt){
    const nx=x+a,ny=y+b,nz=z+c,n=get(nx,ny,nz);
    if(isLava(n))hardenLava(nx,ny,nz,n===LAVA_SOURCE?OBSIDIAN_ID:23);
   }
-  const l=wl.get(idx(x,y,z))||0;
+  let l=wl.get(idx(x,y,z))||0;
+  if(l&&get(x,y,z)===fluid&&qcWaterCanRenew(x,y,z,fluid)){
+   qcSetWaterLevel(x,y,z,0);scheduleWater(x,y,z);l=0;
+  }
   if(qcWaterMayFill(x,y-1,z)){flow(x,y-1,z,1,fluid);continue}
   if(l>=(fluid===210?4:6)||!qcWaterSpreadsSideways(x,y,z,fluid,l))continue;
   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])
@@ -7062,7 +7184,7 @@ function growSaplings(dt,only){
     canopy.push([x+a,y+d,z+b,leavesForWood(wood,frost)]);
    }
   }
-  const plan=qcPlanRoomyGrowth(core,canopy);
+  const plan=qcPlanRoomyGrowth(core,canopy,false,true);
   if(!plan)continue;
   for(const [a,b,c,v] of plan)setBlock(a,b,c,v,true);
   if(only!==undefined)return true;
@@ -7699,10 +7821,13 @@ function qcRodHitMob(pos){
 }
 function qcRodPull(mob){
  if(mob.dead||mob.hp<=0||mob.qcVillageSleeping)return;
- const dx=P.x-mob.x,dz=P.z-mob.z,d=Math.hypot(dx,dz);
- if(d<.65)return;
- const distance=Math.min(4.8,d-.65);
- mob.qcRodDrag={dx:dx/d,dz:dz/d,left:distance,speed:Math.min(16,Math.max(7,d*2.4))};
+ const dx=P.x-mob.x,dz=P.z-mob.z,horizontalDistance=Math.hypot(dx,dz);
+ const forward=Math.min(4.8,Math.max(0,horizontalDistance-.65));
+ const lift=Math.min(2.3,Math.max(0,P.y-mob.y-.18)*.72);
+ const distance=Math.hypot(forward,lift);if(distance<.05)return;
+ const direction=Math.max(.001,horizontalDistance);
+ mob.qcRodDrag={dx:dx/direction*forward/distance,dy:lift/distance,dz:dz/direction*forward/distance,left:distance,
+  speed:Math.min(16,Math.max(7,Math.hypot(horizontalDistance,lift)*2.4))};
 }
 function qcRodDragStep(mob,dt){
  const pull=mob.qcRodDrag;if(!pull)return;
@@ -7710,17 +7835,23 @@ function qcRodDragStep(mob,dt){
  const steps=Math.max(1,Math.ceil(distance/.12)),step=distance/steps;
  let moved=0;
  for(let i=1;i<=steps;i++){
-  const x=pull.dx*step*i,z=pull.dz*step*i;
+  const x=pull.dx*step*i,y=pull.dy*step*i,z=pull.dz*step*i;
   let blocked=false;
   for(let bx=Math.floor(area.min.x+x+.001);!blocked&&bx<=Math.floor(area.max.x+x-.001);bx++)
    for(let bz=Math.floor(area.min.z+z+.001);!blocked&&bz<=Math.floor(area.max.z+z-.001);bz++)
-    for(let by=Math.floor(mob.y+.04);by<=Math.floor(area.max.y-.001);by++){
-     if(!inside(bx,by,bz)||qcSolid(get(bx,by,bz))||qcFenceStopsMob(bx+.5,by,bz+.5)){blocked=true;break}
+    for(let by=Math.floor(mob.y+y+.025);by<=Math.floor(area.max.y+y-.001);by++){
+     if(!inside(bx,by,bz)||qcSolid(get(bx,by,bz))||qcFenceStopsMob(bx+.5,mob.y+y,bz+.5)){blocked=true;break}
     }
   if(blocked)break;
   moved=step*i;
  }
- mob.x+=pull.dx*moved;mob.z+=pull.dz*moved;pull.left-=moved;
+ const dx=pull.dx*moved,dy=pull.dy*moved,dz=pull.dz*moved;
+ mob.x+=dx;mob.y+=dy;mob.z+=dz;pull.left-=moved;
+ if(moved>0){
+  mob.mesh.position.x+=dx;mob.mesh.position.y+=dy;mob.mesh.position.z+=dz;
+  if(dy>0){mob.vy=Math.max(0,mob.vy||0);mob.fallPeak=null;}
+  dirty=true;
+ }
  if(pull.left<.01||moved<distance-.001)mob.qcRodDrag=null;
 }
 function qcFishStartReturn(f){
@@ -7755,9 +7886,14 @@ function qcCastOrReel(){
  const mesh=new THREE.Group(),bob=new THREE.Mesh(qcBobGeo,new THREE.MeshBasicMaterial({color:0xec493c}));
  const floater=new THREE.Mesh(qcBobGeo,new THREE.MeshBasicMaterial({color:0xf0f6f7}));
  floater.scale.set(.9,.43,.9);floater.position.y=-.095;mesh.add(bob,floater);scene.add(mesh);
- const dir=qcEyeDirection(),pos=qcEyeOrigin().addScaledVector(dir,.55);
+ const dir=qcEyeDirection(),origin=qcEyeOrigin(),pos=origin.clone().addScaledVector(dir,.55);
  mesh.position.copy(pos);
- const v=dir.multiplyScalar(10);v.y+=2.6;
+ const target=aimMob(Math.min(9,ray()?.dist??9));
+ const contact=target?new THREE.Ray(origin,dir).intersectBox(qcMobTargetBounds(target,qcRodHookBox),new THREE.Vector3()):null;
+ // Aimed casts still travel and collide normally, but their starting arc
+ // meets the visible hitbox instead of sailing over short mobs.
+ const lift=contact?Math.min(6.3,.16+.65*Math.max(0,contact.distanceTo(origin)-.55)):2.6;
+ const v=dir.multiplyScalar(10);v.y+=lift;
  qcBobber={mesh,pos,v,age:0,water:null,t:qcFishingWait(lure),bite:0,rodIndex,off,lure};
  qcBobLine.visible=true;sfx('click');
 }

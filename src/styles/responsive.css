@@ -44,3 +44,11 @@ canvas[data-qc-lamp-tint="blue"]{--qc-glow:#82dfff}canvas[data-qc-lamp-tint="pur
 }
 .qc-light-hud .menu-bg{animation:none!important}
 .qc-light-hud #hud canvas[data-qc-lamp-tint],.qc-light-hud #qc-touch-preview canvas[data-qc-lamp-tint]{filter:none!important}
+
+.qc-touch-icons .qc-touch-glyph{font-size:0!important}
+.qc-touch-icons .qc-touch-glyph::before{content:"";display:block;width:24px;height:24px;margin:auto;background:var(--qc-touch-glyph) center / contain no-repeat;pointer-events:none}
+.qc-touch-style-option span{display:flex;align-items:center;gap:6px}
+#qc-touch-style-sample{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;padding:6px 0 9px}
+#qc-touch-style-sample span{display:grid;place-items:center;min-width:34px;min-height:34px;padding:2px 6px;background:#233243;color:#effff9;border:1px solid #49635f;border-radius:7px;font-size:11px;white-space:nowrap}
+#qc-touch-style-sample.qc-touch-icons span::before{width:21px;height:21px}
+@media(orientation:landscape) and (max-height:440px){.qc-touch-icons .qc-touch-glyph::before{width:21px;height:21px}}

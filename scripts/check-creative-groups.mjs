@@ -170,6 +170,48 @@ try {
    P.inv=originalInv;hotbar=originalBar;activeSlot=originalSlot;qcLoadStacks({invStacks:originalStacks,hotStacks:originalRefs});
   }
 
+
+  // Aimed flow blocks pickup of a real source farther down the same ray.
+  const levelY=42,pos=[92,levelY,63],far=[92,levelY,61];
+  setBlock(...far,9,true);flow(...pos,1,9);
+  Object.assign(P,{x:92.5,y:41.6,z:65.5,yaw:0,pitch:-.47});eyeOffset=1.62;
+  const hit=qcBucketTrace();
+  if(hit?.source!==false||hit.pos.join()!==pos.join()||qcBucketRay()||qcUseBucket(true,QC_BUCKET))throw Error('Bucket collected or looked past flow: '+JSON.stringify(hit));
+  if(!qcUseBucket(true,QC_WATER_BUCKET)||waterHeight(...pos)!==waterHeight(...far)||waterHeight(...pos)!==16||!qcWaterSourceAt(...pos,9))
+   throw Error('Poured source has a lower surface');
+  if(!qcUseBucket(true,QC_BUCKET)||get(...pos)!==0||get(...far)!==9)throw Error('The bucket did not take the aimed source');
+  // Restore a real two-layer section drained by an actual sponge.
+  const pond=[101,40,90],px=pond[0],py=pond[1],pz=pond[2];
+  for(let dx=-6;dx<=6;dx++)for(let dz=-6;dz<=6;dz++){
+   const ax=px+dx,az=pz+dz,wall=Math.abs(dx)===6||Math.abs(dz)===6;
+   setBlock(ax,py-2,az,3,true);
+   setBlock(ax,py-1,az,wall?3:9,true);setBlock(ax,py,az,wall?3:9,true);
+  }
+  if(!qcSpongeAbsorb(pond,9)||get(...pond)!==0||get(px,py-1,pz)!==0)throw Error('Sponge fixture did not drain');
+   for(let i=0;i<16;i++)stepWater(.53);
+  if(get(...pond)||get(px,py-1,pz))throw Error('Quiet ocean immediately undid the sponge');
+  qcPourWaterSource(px,py-1,pz,9);
+  if(get(...pond)!==0)throw Error('Pouring water made it climb upwards');
+  for(let i=0;i<220&&!qcWaterSourceAt(...pond,9);i++)stepWater(.53);
+  if(!qcWaterSourceAt(...pond,9)||waterHeight(...pond)!==16)throw Error('Drained ocean did not regenerate');
+  const single=[114,43,92];
+  setBlock(single[0],single[1]-1,single[2],3,true);qcPourWaterSource(...single,9);
+  for(let i=0;i<12;i++)stepWater(.53);
+  if(get(single[0],single[1]+1,single[2])!==0||qcWaterSourceAt(single[0]+1,single[1],single[2],9))throw Error('Single water source replicated or rose');
+
+
+  const pearl=[88,42,84];
+  setBlock(88,41,84,3,true);setBlock(87,41,84,3,true);setBlock(89,41,84,3,true);
+  qcPourWaterSource(87,42,84,210);qcPourWaterSource(89,42,84,9);flow(...pearl,1,210);
+  for(let i=0;i<15;i++)stepWater(.53);
+  if(get(...pearl)!==210||qcWaterSourceAt(...pearl,210))throw Error('Different waters formed a new pearl source');
+  qcPourWaterSource(89,42,84,210);
+  for(let i=0;i<40&&!qcWaterSourceAt(...pearl,210);i++)stepWater(.53);
+  if(!qcWaterSourceAt(...pearl,210)||waterHeight(...pearl)!==16)throw Error('Pearl sources did not refill the gap');
+  const pearlFlow=[92,42,63];flow(...pearlFlow,1,210);
+  Object.assign(P,{x:92.5,y:41.6,z:65.5,yaw:0,pitch:-.47});eyeOffset=1.62;
+  if(qcUseBucket(true,QC_BUCKET)||!qcUseBucket(true,QC_PEARL_BUCKET)||!qcWaterSourceAt(...pearlFlow,210))throw Error('Pearl bucket source/flow behavior');
+
   const queries=[['White Disc','Music & lighting',QC_GHAST_DISC],['Незерский кварц','Materials',QC_RS_QUARTZ],['Iron Nugget','Materials',323],['Magenta Dye','Wool & dyes',QC_MAGENTA_DYE]];
   openInv(false,false);
   for(const [query,group,id] of queries){

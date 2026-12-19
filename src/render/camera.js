@@ -789,7 +789,7 @@ function qcClearWorldItemModels(){
 }
 function renderHand(t,dt){
  qcUpdateCompass(t);
- if(qcViewMode!==0||!playing||gameMode==='spectator'||!$('chat-box').classList.contains('hide'))return;
+ if(qcViewMode!==0||!playing||gameMode==='spectator')return;
  syncHeld();qcRenderOffHand(t);qcRenderHeldSurveyMaps();if(handItem||qcOffModel)qcUpdateHeldLighting(dt);
  if(handItem?.userData.needle)handItem.userData.needle.rotation.z=-qcCompassAngle(t);
  const thrust=qcTridentDrawUpdate(),draw=qcBowDraw?qcBowUpdate():0;

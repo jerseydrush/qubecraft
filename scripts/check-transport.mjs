@@ -267,6 +267,74 @@ try{
  }.toString()+')()');
  assert.deepEqual(railFeet,{hits:[true,true,true],walking:true,mobWalking:true});
  console.log('PASS player and pig walk over ordinary, powered and detector rails without bouncing; all three remain targetable');
+ const pickSetup=await run('('+function(){
+  qcTransportClear();gameMode='creative';cfg.captureMouse=false;show(true);hasStarted=true;hotbar.fill(0);qcHotStackRefs.fill(null);
+  const ids=[...QC_CART_TYPES,...[...QC_BOAT_TYPES.keys()].slice(0,2)],z=84,y=36;
+  const fixtures=globalThis.qcTestVehiclePicks=new Map();
+  for(let i=0;i<ids.length;i++){
+   const id=ids[i],x=36+i*5;
+   delete P.inv[id];qcStackList(id);
+   for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=4;dz++){
+    setBlock(x+dx,y-1,z+dz,3,true);for(let dy=0;dy<=3;dy++)setBlock(x+dx,y+dy,z+dz,0,true);
+   }
+   if(QC_CART_TYPES.has(id)){
+    setBlock(x,y,z,QC_RAIL,true);const c=qcTransportNewCart(id,[x,y,z]);
+    if(id===QC_CHEST_CART||id===QC_HOPPER_CART)c.slots[0]=[89,7];
+    if(id===QC_SPAWNER_CART){c.spawnerEgg=EGG_ID.get('pig');c.spawnerLeft=1e6;}
+    fixtures.set(id,c);
+   }else{
+    const boat=qcCreateBoat(x+.5,y,z+.5,0,id);spawnEggMob(EGG_ID.get('pig'),x+.5,y,z+.5);const passenger=mobs.at(-1);boat.testPassenger=passenger;
+    qcBoatAttach(boat,passenger);fixtures.set(id,boat);
+   }
+  }
+  globalThis.qcAimPickFixture=id=>{
+   const v=fixtures.get(id),isCart=QC_CART_TYPES.has(id),[x,y,z]=isCart?v.pos:[v.x,v.y,v.z],fy=Math.floor(y);
+   Object.assign(P,{x,y:fy,z:z+2.6,yaw:0,pitch:Math.atan2(y+(isCart?.28:.17)-fy-eyeOffset,2.6),fly:false,ground:true,vx:0,vy:0,vz:0});
+   return (isCart?qcTransportAim():qcAimBoat())?.id===id;
+  };
+  globalThis.qcVehiclePickClicks=[];canvas.addEventListener('mousedown',event=>{if(event.button===1)qcVehiclePickClicks.push(event.isTrusted)});
+  const r=canvas.getBoundingClientRect();return {ids,point:{x:r.left+r.width/2,y:r.top+r.height/2}};
+ }.toString()+')()');
+ async function midClick(){for(const [type,buttons] of [['mousePressed',4],['mouseReleased',0]])await cdp('Input.dispatchMouseEvent',{type,...pickSetup.point,button:'middle',buttons,clickCount:1},sessionId)}
+ for(const id of pickSetup.ids){
+  assert(await run('qcAimPickFixture('+id+')'));await midClick();
+  assert(await run('hotbar[activeSlot]==='+id+' && P.inv['+id+']===1 && !qcInvWear['+id+']?.length'),id);
+ }
+ assert(await run('(()=>{const p=qcTestVehiclePicks;return p.get(QC_CHEST_CART).slots[0][1]===7&&p.get(QC_HOPPER_CART).slots[0][1]===7&&p.get(QC_SPAWNER_CART).spawnerEgg===EGG_ID.get("pig")&&[...p.values()].filter(x=>x.seats).every(x=>x.seats[0]===x.testPassenger)})()'));
+ const noSurvival=pickSetup.ids[0];
+ assert(await run('(()=>{const id='+noSurvival+';gameMode="survival";delete P.inv[id];qcStackList(id);return qcAimPickFixture(id)})()'));await midClick();
+ assert(await run('!P.inv['+noSurvival+'] && qcVehiclePickClicks.length==='+(pickSetup.ids.length+1)+' && qcVehiclePickClicks.every(Boolean)'));
+ console.log('PASS trusted Creative middle-click picks all carts and two boats without payload or passengers; Survival does not acquire');
+ const cloudCoverage=await run('('+function(){
+  const worldSize=N,priorCamera=camera.clone(),beforeDim=qcDimName,wet=wetView,thunder=thunderView,sand=sandView;
+  const src=qcCloudField.parent,testScene=new THREE.Scene(),previous=renderer.getRenderTarget();
+  const target=new THREE.WebGLRenderTarget(120,80),pixels=new Uint8Array(120*80*4);
+  const points=[[N/2,N/2,0,-1],[.5,.5,-1,-1],[N-.5,.5,1,-1],[.5,N-.5,-1,1],[N-.5,N-.5,1,1]],counts=[];
+  testScene.background=new THREE.Color(0);testScene.add(qcCloudField);camera.aspect=1.5;camera.updateProjectionMatrix();
+  try{
+   renderer.setRenderTarget(target);wetView=thunderView=sandView=0;
+   for(const [x,z,dx,dz] of points){
+    camera.position.set(x,H-16,z);camera.lookAt(x+dx*90,H+8,z+dz*90);camera.updateMatrixWorld();
+    qcUpdateCloudField(0);renderer.render(testScene,camera);
+    renderer.readRenderTargetPixels(target,0,0,120,80,pixels);let lit=0;
+    for(let i=0;i<pixels.length;i+=4)if(pixels[i]+pixels[i+1]+pixels[i+2]>15)lit++;
+    counts.push([lit,renderer.info.render.calls]);
+   }
+   const version=qcCloudField.instanceMatrix.version,offset=qcCloudField.position.x,clear=qcCloudMat.opacity;
+   qcUpdateCloudField(.05);const stable=qcCloudField.instanceMatrix.version===version&&qcCloudField.position.x>offset;
+   wetView=thunderView=sandView=1;qcUpdateCloudField(0);const storm=qcCloudMat.opacity<clear*.2;
+   qcDimName='nether';qcUpdateCloudField(0);const nether=!qcCloudField.visible;
+   qcDimName='end';qcUpdateCloudField(0);const end=!qcCloudField.visible;
+   qcDimName='sift';qcUpdateCloudField(0);const sift=!qcCloudField.visible;
+   return {worldSize,counts,stable,storm,nether,end,sift,height:qcCloudField.position.y===H+6,panorama:src===scene&&src!==preview&&clouds!==previewClouds};
+  }finally{
+   renderer.setRenderTarget(previous);target.dispose();src.add(qcCloudField);camera.copy(priorCamera);
+   qcDimName=beforeDim;wetView=wet;thunderView=thunder;sandView=sand;qcUpdateCloudField(0);
+  }
+ }.toString()+')()');
+ assert(cloudCoverage.worldSize>=128 && cloudCoverage.counts.every(([lit,calls])=>lit>15&&calls===1),JSON.stringify(cloudCoverage));
+ for(const key of ['stable','storm','nether','end','sift','height','panorama'])assert(cloudCoverage[key],key);
+ console.log('PASS one cloud draw rendered at large-world center and all four outward corners; stable buffers and weather/dimension visibility');
  console.log('PASS five cart inventory icons and held meshes, real right-click mount/dismount, seated pose and onward/brake controls');
  assert.deepEqual(log,[]);
  console.log('PASS hopper regular chest, not Ender Chest, hopper transfer, rail slopes, detector signal, minecart persistence and replication, protected blast blocks');
