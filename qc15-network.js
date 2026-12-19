@@ -73,7 +73,7 @@ const qc15Nick=qc15Input(qc15Advanced,'Nickname','Ник',qcProfileName(),24);qc
 const qc15DirectBlock=qc15Make('div',qc15Advanced),qc15RelayBlock=qc15Make('div',qc15Advanced);
 const qc15Direct=qc15Input(qc15DirectBlock,'Address','Адрес',location.protocol==='http:'?location.host:'',250);
 qc15Direct.placeholder='192.168.1.10:3000';
-const qc15Code=qc15Input(qc15Panel,'Room code','Код комнаты','',6);qc15Code.autocapitalize='characters';qc15Code.spellcheck=false;
+const qc15Code=qc15Input(qc15Panel,'Room code','Код комнаты','',6);qc15Code.autocapitalize='characters';qc15Code.spellcheck=false;qc15Code.placeholder='ABC234';
 const qc15RelayUrl=qc15Input(qc15RelayBlock,'Relay address','Адрес релея',load('qc15_relay'),250);qc15RelayUrl.placeholder='wss://relay.example.com/ws';
 qc15Advanced.before(qc15Code.closest('label'));
 const qc15PrivateBlock=qc15Make('div',qc15Advanced);qc15PrivateBlock.id='qc15-private';
@@ -97,7 +97,7 @@ const qc15Copy=qc15Button(qc15Controls,'Copy address / invite','Копирова
 const qc15Leave=qc15Button(qc15Controls,'Leave room','Покинуть комнату',()=>qc15Close(true));
 qc15Button(qc15Controls,'Back','Назад',qc15HideNet);
 const qc15Status=qc15Make('p',qc15Panel);qc15Status.className='note';qc15Status.setAttribute('role','status');
-const qc15NetButton=qc15Button($('menu').querySelector('.panel'),'Multiplayer','Сетевая игра',()=>qc15ShowNet());
+const qc15NetButton=qc15Button($('menu').querySelector('.panel'),'Multiplayer','Мультиплеер',()=>qc15ShowNet({preset:true}));
 qc15NetButton.id='qc15-multiplayer-menu';
 $('worlds-btn').insertAdjacentElement('afterend',qc15NetButton);
 const qc15Tab=qc15Make('div',$('hud'));qc15Tab.id='qc15-tab';qc15Tab.hidden=true;
@@ -107,13 +107,29 @@ function qc15Translate(){
  for(const [el,...words] of qc15I18n)el.textContent=qc15Text(...words);
  qcWorldMenuTranslate();qc15RenderTab();qcProfileTranslate();qc15UpdateQuickHint();
 }
+let qc15SameOriginRelay=false,qc15RelayProbe=null;
+const qc15OfficialValue=()=>globalThis.QC_OFFICIAL_RELAY||document.querySelector('meta[name=qc-official-relay]')?.content||'';
 function qc15ConfiguredAddress(){
- const value=document.querySelector('meta[name=qc-official-relay]')?.content||globalThis.QC_OFFICIAL_RELAY;
+ const value=qc15OfficialValue();
+ if(value==='/ws')return qc15SameOriginRelay||location.hostname.endsWith('.pages.dev')?qc15Address(location.origin,false):null;
  return typeof value==='string'?qc15Address(value.trim(),false):null;
+}
+function qc15ProbePagesRelay(){
+ if(qc15OfficialValue()!=='/ws'||!['http:','https:'].includes(location.protocol)||qc15ConfiguredAddress()||
+  location.hostname.endsWith('.github.io'))return Promise.resolve(qc15ConfiguredAddress());
+ return qc15RelayProbe??=(async()=>{
+  const controller=typeof AbortController==='function'?new AbortController():null;
+  const timer=controller&&setTimeout(()=>controller.abort(),1800);
+  try{
+   const response=await fetch('/ws',{method:'HEAD',cache:'no-store',signal:controller?.signal});
+   qc15SameOriginRelay=response.status===204&&response.headers.get('X-Qubecraft-Relay')==='pages';
+  }catch{}finally{clearTimeout(timer)}
+  return qc15ConfiguredAddress();
+ })();
 }
 function qc15UpdateQuickHint(){
  const endpoint=qc15ConfiguredAddress();
- qc15QuickHint.textContent=qc15Room?.code?qc15Text('Room code: ','Код комнаты: ')+qc15Room.code:endpoint&&qc15Mode==='relay'?qc15Text('Create a room and share its code or invite link.','Создай комнату и отправь код или ссылку другу.'):qc15Mode==='lan'?qc15Text('Play on the same network or VPN.','Игра в одной сети или через VPN.'):qc15Text('No common relay configured. You can enter your server address below.','Общий релей ещё не настроен. Свой адрес можно указать ниже.');
+ qc15QuickHint.textContent=qc15Room?.code?qc15Text('Room code: ','Код комнаты: ')+qc15Room.code:endpoint&&qc15Mode==='relay'?qc15Text('Create a room and share its code or invite link.','Создай комнату и отправь код или ссылку другу.'):qc15Mode==='lan'?qc15Text('Play on the same network or VPN.','Игра в одной сети или через VPN.'):qc15Mode==='private'?qc15Text('Enter your server address to create or join a room.','Укажи адрес своего сервера, чтобы создать комнату или войти.'):qc15Text('No common relay configured. You can enter your server address below.','Общий релей ещё не настроен. Свой адрес можно указать ниже.');
 }
 function qc15SetMode(mode){
  qc15Mode=mode;qc15DirectBlock.hidden=mode!=='lan';qc15RelayBlock.hidden=mode!=='relay';
@@ -123,12 +139,35 @@ function qc15SetMode(mode){
  qc15LAN.setAttribute('aria-pressed',String(mode==='lan'));qc15Relay.setAttribute('aria-pressed',String(mode==='relay'));qc15UpdateQuickHint();
  if(mode==='lan'&&!qc15Net.classList.contains('hide'))qc15Discover();
 }
-function qc15ShowNet(){
- const endpoint=qc15ConfiguredAddress();if(!qc15Room&&endpoint&&!qc15RelayUrl.value){qc15RelayUrl.value=endpoint.ws;qc15SetMode('relay')}
+function qc15ShowNet({preset=false}={}){
+ const endpoint=qc15ConfiguredAddress();
+ if(!qc15Room){
+  // On the public site, menu entries always start at the common relay.
+  // An explicit invitation or local LAN is not overridden by this preset.
+  if(preset){
+   qc15Advanced.open=false;
+   if(endpoint&&(location.protocol==='https:'||endpoint.http===location.origin)){
+    qc15RelayUrl.value=endpoint.ws;qc15SetMode('relay');
+   }else if(location.protocol==='http:'){
+    qc15SetMode('lan');qc15Advanced.open=true;
+   }else{
+    qc15SetMode('relay');qc15Advanced.open=true;
+   }
+  }
+  if(qc15Mode==='relay'&&endpoint&&!qc15RelayUrl.value)qc15RelayUrl.value=endpoint.ws;
+ }
+ qc15Code.closest('label').hidden=!!qc15Room;
  qc15Nick.value=qcProfileName();
  $('menu').classList.add('hide');qc15Net.classList.remove('hide');qc15Status.textContent=qc15Room?.code||'';
  qc15HostButton.disabled=qc15Join.disabled=!!qc15Room;qc15Leave.hidden=qc15Copy.hidden=!qc15Room;qc15Translate();
  if(qc15Mode==='private')qc15PaintServerHistory();
+ if(!endpoint&&!qc15Room){
+  const startingMode=qc15Mode,startingValue=qc15RelayUrl.value;
+  void qc15ProbePagesRelay().then(address=>{
+   if(!address||qc15Room||qc15Net.classList.contains('hide')||qc15Mode!==startingMode||qc15RelayUrl.value!==startingValue)return;
+   if(preset||qc15Mode==='relay'&&!startingValue){qc15RelayUrl.value=address.ws;qc15SetMode('relay');if(preset)qc15Advanced.open=false}
+  });
+ }
 }
 function qc15HideNet(){qc15Net.classList.add('hide');$('menu').classList.remove('hide')}
 const qc15LanHelp=()=>qc15Text('LAN requires the local Qubecraft server. Open its address in this browser.','Для LAN открой в браузере адрес локального сервера Qubecraft.');
@@ -177,8 +216,7 @@ function qc15PaintServerHistory(){
  }
 }
 function qc15CommonRelay(){
- const endpoint=document.querySelector('meta[name=qc-official-relay]')?.content||globalThis.QC_OFFICIAL_RELAY;
- const address=typeof endpoint==='string'&&qc15Address(endpoint.trim(),false);
+ const address=qc15ConfiguredAddress();
  if(!address){qc15ServerInfo.textContent=qc15Text('No common relay is configured for this build. Enter a server address.','В этой сборке общий релей не настроен. Введи адрес сервера.');return;}
  qc15PrivateUrl.value=address.ws;qc15PrivateUrl.oninput();
 }
@@ -250,7 +288,7 @@ async function qc15CopyInvite(){
 }
 async function qc15ConnectUI(host){
  if(qc15Room||qcWorldLoading)return;
- const lan=qc15Mode==='lan',custom=qc15Mode==='private',code=qc15Code.value.trim().toUpperCase();
+ const lan=qc15Mode==='lan',custom=qc15Mode==='private',code=host?'':qc15Code.value.trim().toUpperCase();
  const value=(lan?qc15Direct.value||location.host:custom?qc15PrivateUrl.value:qc15RelayUrl.value||qc15ConfiguredAddress()?.ws||'').trim();
  if(!lan&&qc15BlockedSocket(value)){qc15Status.textContent=qc15MixedContentHelp();return;}
  const addr=qc15Address(value,lan);
@@ -286,7 +324,7 @@ function qc15Dial(r){
  try{ws=new WebSocket(r.url)}catch{return qc15Close(false,qc15NetError())}
  r.ws=ws;let verified=false;
  const timeout=setTimeout(()=>{if(!verified&&ws===r.ws){ws.close();if(!r.token&&r===qc15Room)qc15Close(false,qc15NetError())}},8000);
- ws.onopen=()=>qc15Send({type:'hello',version:QC15_PROTOCOL,generatorMax:15,...(r.host?{worldGenerator:generatorVersion}:{}),mode:r.host?'host':'join',resume:r.token,code:r.code,lan:r.lan,...(r.auth?{auth:r.auth}:{}),...(r.custom&&r.host?{disk:true}:{}),...qcAddonHandshake(r),
+ ws.onopen=()=>qc15Send({type:'hello',version:QC15_PROTOCOL,generatorMax:16,...(r.host?{worldGenerator:generatorVersion}:{}),mode:r.host?'host':'join',resume:r.token,code:r.code,lan:r.lan,...(r.auth?{auth:r.auth}:{}),...(r.custom&&r.host?{disk:true}:{}),...qcAddonHandshake(r),
   nick:r.nick,world:qc15WorldName(qc15SlotRow()),skin:typeof qc15SelectedSkinId==='function'?qc15SelectedSkinId():'explorer'},r);
  ws.onmessage=e=>{
   if(r!==qc15Room||ws!==r.ws||typeof e.data!=='string'||e.data.length>8*1024*1024)return;
@@ -319,7 +357,7 @@ async function qc15Close(send,message=''){
   panoramaMenu=true;$('to-main').classList.add('hide');$('play').classList.add('hide');$('worlds-btn').classList.remove('hide');
  }
  qc15HostButton.disabled=qc15Join.disabled=false;qc15Copy.hidden=qc15Leave.hidden=true;
- qc15TabButton.classList.add('hide');if(!r.host&&message)qc15ShowNet();qc15Status.textContent=message;
+ qc15TabButton.classList.add('hide');qc15Code.closest('label').hidden=false;if(!r.host&&message)qc15ShowNet();qc15Status.textContent=message;
 }
 function qc15RenderTab(){
  qc15Tab.replaceChildren();qc15Make('strong',qc15Tab,qc15Text('Players','Игроки'));
@@ -345,5 +383,6 @@ if(qc15Hash.has('room')){
  qc15Code.value=qc15Hash.get('room').slice(0,6);
  if(qc15Hash.get('lan')==='1')qc15SetMode('lan');else if(qc15Hash.get('server')==='1'){qc15SetMode('private');qc15PrivateUrl.value=qc15Hash.get('relay')||'';qc15PrivateUrl.oninput()}
  else {qc15SetMode('relay');qc15RelayUrl.value=qc15Hash.get('relay')||''}
+ qc15Advanced.open=qc15Mode!=='relay';
  qc15ShowNet();
 }

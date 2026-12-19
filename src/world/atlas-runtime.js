@@ -294,7 +294,9 @@ const I_MAGMA_CREAM=1150, QC_WART=1151,QC_WART_RIPE=1152,QC_BREWER=1153,
  QC_NIGHT_POTION=1163,QC_POWER_POTION=1164,QC_POISON_POTION=1165;
 const QC_FREEZE_POTION=6400,QC_REGEN_POTION=6408,QC_ABSORB_POTION=6409,QC_RESIST_POTION=6410;
 const QC_RABBIT_FOOT=6428,QC_LEAP_POTION=6429,QC_LEAP_SPLASH=6430,QC_LEAP_STRONG=6431,QC_LEAP_STRONG_SPLASH=6432;
+const QC_WEAKNESS_POTION=6433,QC_WEAKNESS_SPLASH=6434;
 const QC_SPLASH_POTIONS=new Map([
+ [QC_WEAKNESS_SPLASH,[QC_WEAKNESS_POTION,0x9690a7,'Splash Potion of Weakness','Взрывное зелье слабости','Вибухове зілля слабкості','Poción arrojadiza de debilidad']],
  [QC_LEAP_SPLASH,[QC_LEAP_POTION,0x8be971,'Splash Potion of Leaping','Взрывное зелье прыгучести','Вибухове зілля стрибучості','Poción arrojadiza de salto']],
  [6401,[QC_HEAL_POTION,0xff779c,'Splash Potion of Healing','Взрывное зелье лечения','Вибухове зілля зцілення','Poción arrojadiza de curación']],
  [6402,[QC_SWIFT_POTION,0x60f1ee,'Splash Potion of Swiftness','Взрывное зелье скорости','Вибухове зілля швидкості','Poción arrojadiza de rapidez']],
@@ -320,8 +322,8 @@ for(const [strong,[base,splash,color]] of QC_STRONG_POTIONS){
  QC_SPLASH_POTIONS.set(splash,[strong,color,...def.slice(2).map(t=>t+' II')]);
 }
 const QC_SPLASH_BY_BASE=new Map([...QC_SPLASH_POTIONS].map(([id,[base]])=>[base,id]));
-const QC_MOB_ELIXIRS=['qcJumpBoost','qcFireRes','qcSwift','qcStrength','qcNightVision','qcPotionPoison','qcFrozen','qcResistance','qcRegen','qcGoldenTime'];
-const QC_SELF_ELIXIRS=['qcJumpBoost','qcFireRes','qcSwift','qcStrength','qcNightVision','qcFrozen','qcResistance'];
+const QC_MOB_ELIXIRS=['qcJumpBoost','qcFireRes','qcSwift','qcStrength','qcNightVision','qcPotionPoison','qcFrozen','qcResistance','qcRegen','qcGoldenTime','qcWeakness'];
+const QC_SELF_ELIXIRS=['qcJumpBoost','qcFireRes','qcSwift','qcStrength','qcNightVision','qcFrozen','qcResistance','qcWeakness'];
 const QC_EFFECT_LIMIT=3600;
 const qcSplashShots=[];
 function qcElixirState(target,keys){

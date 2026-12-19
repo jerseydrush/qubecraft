@@ -5,7 +5,7 @@ import { WIRE_LIMIT } from './config.mjs';
 
 export const roomCodePattern=/^[A-HJ-NP-Z2-9]{6}$/;
 export const skins=new Set(['explorer','ranger','miner','diver']);
-export const guestActions=new Set(['use','hit','drop','offhand','select','craft','release','equip','sleep','wake','pick','jump','chest-open','chest-close','chest-deposit','chest-take','village-trade']);
+export const guestActions=new Set(['use','hit','drop','offhand','select','craft','release','equip','sleep','wake','pick','jump','chest-open','chest-close','chest-deposit','chest-take','village-trade','villager-cure']);
 
 
 export const nickname=value=>String(typeof value==='string'?value:'Player').trim().slice(0,24).replace(/[^\p{L}\p{N}_-]/gu,'')||'Player';

@@ -1,20 +1,31 @@
-# Qubecraft relay on Cloudflare Workers
+# Qubecraft relay on Cloudflare
 
-This is an optional WSS Internet relay for Qubecraft. It routes protocol 1.5 at /ws using a WebSocket Hibernation Durable Object with a SQLite migration, available on Workers Free. Your Cloudflare Pages site remains the game client. The host's browser simulates and saves the world. This relay preserves temporary room sessions, not world backups; use the standalone Node server for server-side world checkpoints, and the Node LAN mode for LAN discovery.
+The Pages site serves the game and its same-origin `/ws` endpoint. A [Pages Functions service binding](https://developers.cloudflare.com/pages/functions/bindings/#service-bindings) forwards the WebSocket directly to the existing relay Worker. The Worker runs protocol 1.5 and a WebSocket Hibernation Durable Object with SQLite; the host's browser still simulates and saves the world. To store room checkpoints on disk, use the standalone Node server.
 
-## Deploy yourself
+## Set up Cloudflare
 
-1. From the repository root run **npx wrangler login** (or use a Cloudflare API token with permission to deploy Workers and their Durable Objects).
-2. Adjust **cloudflare/wrangler.jsonc** if you use another Pages/custom domain. List the exact game origins in ALLOWED_ORIGINS, with no path or trailing slash. Use the Worker name you want before deploying.
-3. Run **npx wrangler deploy --config cloudflare/wrangler.jsonc**. Use the hostname printed by Wrangler. Use HTTPS **/health** to check the Worker and **/info** to check the Durable Object and room counts.
-4. Set the blank meta tag named **qc-official-relay** in index.html to the printed WSS address, e.g. **wss://your-worker-host/ws**, and publish the updated game client to Pages. Then **Multiplayer → Create room** uses that endpoint automatically, and **Copy invite** shares the room. You can also paste the address under **Server settings / LAN** before updating Pages. No VPN or port forwarding is needed. The repo does not include a live relay URL.
+1. Deploy the relay Worker from the repository root with `npx wrangler deploy --config cloudflare/wrangler.jsonc`, or use the existing deployed relay Worker. Neither its public URL nor its account subdomain belongs in the repository or game configuration.
+2. In **Workers & Pages → your Pages project → Settings → Bindings → Add → Service binding**, set **Variable name** to `QUBECRAFT_RELAY` and select the relay Worker under **Service**. Add a binding for Production, and for Preview only if wanted. A preview can bind to a separate test Worker to avoid sharing production rooms and quotas.
+3. Redeploy the **Pages** project after adding the binding. The repository root needs to remain the Pages project root so the `functions/` folder is picked up. If the Pages build output is not the repository root, copy `_routes.json` into the build output. The dashboard drag-and-drop upload does not build Pages Functions.
+4. On the Pages site, a HEAD request to `/ws` returns **204** with `X-Qubecraft-Relay: pages` when the binding exists; normal GET returns **426**. `/info` should return protocol **1.5**, and an actual WebSocket request to `wss://<your-pages-domain>/ws` should return **101**. In the game, test **Multiplayer → Create room**, then open the invite in another browser. No VPN or port forwarding is needed.
 
-Optional password: run **npx wrangler secret put AUTH_TOKEN --config cloudflare/wrangler.jsonc**, then use **Own server** in the client to enter the password. Do not put it in the URL or in tracked config. A host or guest reconnecting to the same temporarily retained room may have to supply the password again if they reopened the browser. Guests always join by code on this relay.
+A missing Pages binding returns **503**. Keep the Worker origin allowlist in `cloudflare/wrangler.jsonc` limited to the exact game origins, without paths or trailing slashes. This also governs cross-origin access; GitHub Pages does not execute these Functions, but players there can enter the public Pages site's `wss://<your-pages-domain>/ws` in **Server settings** if their origin is allowed. LAN and custom server modes are unchanged. HTTPS and Telegram clients require WSS.
 
-For local development, add http://localhost:3000 (or your actual local origin) to the allowed origins, then run **npx wrangler dev --config cloudflare/wrangler.jsonc** and open the locally served game through HTTP. Production HTTPS/Telegram clients must use WSS. Use unique Worker names for separate environments.
+Once the Pages endpoint works, the owner can optionally disable the Worker's public endpoint and preview URLs in the Worker project if no direct clients should use them. A service binding does not need the Worker to have a public endpoint. Old direct invitations would stop working, but new Pages invitations use the Pages hostname. Removing a previously published URL from the current build does not remove it from Git history or old deployments.
+
+Optional room key: use `npx wrangler secret put AUTH_TOKEN --config cloudflare/wrangler.jsonc`, then enter it via **Own server** in the client. Do not put it in links or in tracked configuration.
+
+## Local test
+
+In separate terminals, run:
+
+```sh
+npx wrangler dev --config cloudflare/wrangler.jsonc --ip 127.0.0.1 --port 8787
+npx wrangler pages dev . --ip 127.0.0.1 --port 8788 --service QUBECRAFT_RELAY=qubecraft-relay
+```
+
+If testing another game origin, add its exact origin to the relay Worker's local allowed origins. Open `http://127.0.0.1:8788/`. Run `node --test test/pages-relay.test.mjs` for request-forwarding checks. Set `QC_TEST_PAGES_ORIGIN=http://127.0.0.1:8788` when running the test to exercise real 101 upgrades and room communication through both local services.
 
 ## Operational limits
 
-Keep the Free plan limits in mind. An active game continuously sends movement and object messages, so the Durable Object can hibernate between sessions, not necessarily during play. The relay uses a single object to accept the existing /ws URL before the room code is sent, limits payloads to 8 MiB, caps rooms/players, and expires disconnected sessions after about two minutes. This is meant for a small group, not a public matchmaking service. Traffic can exhaust shared account quotas; no uptime or free-capacity guarantee is implied. See [current Durable Objects pricing and quotas](https://developers.cloudflare.com/durable-objects/platform/pricing/) and [the WebSocket Hibernation API](https://developers.cloudflare.com/durable-objects/best-practices/websockets/).
-
-**Local protocol suite:** node --test test/cloudflare-relay.test.mjs. It uses fake WebSockets and verifies state rehydration, authorization, relay packets and expiration. Wrangler dev can exercise the actual Durable Object runtime before publication.
+This setup is for small groups. It caps rooms, players and payload size, and expires disconnected relay sessions after about two minutes. Active network traffic can keep Durable Objects awake and consume account quotas; there is no free-capacity or uptime guarantee. See [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) and the [WebSocket Hibernation API](https://developers.cloudflare.com/durable-objects/best-practices/websockets/).

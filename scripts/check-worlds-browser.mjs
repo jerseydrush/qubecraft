@@ -51,6 +51,7 @@ try{
  await viewport(390,820);
  await cdp('Page.navigate',{url},sessionId);
  await poll(()=>run('typeof qcWorldMenuBind==="function" && typeof qc15NetTick==="function" && !!document.getElementById("qc15-tab")'));
+ if(process.env.QC_IGLOO_ONLY!=='1'){
  assert.equal(await run("qcInTelegram && document.querySelector('#worlds-btn').textContent"),'Worlds');
  assert(await run("document.querySelector('#play').classList.contains('hide')"));
  await run("document.querySelector('#worlds-btn').click()");
@@ -58,17 +59,20 @@ try{
  assert(await run("document.querySelector('#world-create').classList.contains('hide')"));
  assert(await run("(()=>{const r=$('worlds-create').getBoundingClientRect();return r.top>=31&&r.bottom<innerHeight&&r.left>=6})()"));
  console.log('PASS legacy card, separate screen and portrait safe area');
- await run("qc15SlotRow().open=true;qc15WorldList()");
+ await run("qc15SlotRow().open=false;document.querySelector('meta[name=qc-official-relay]').content=location.origin.replace('http','ws')+'/ws';qc15SetMode('private');qc15RelayUrl.value='wss://stale.example/ws';qc15WorldList()");
  assert(await run("!!document.querySelector('.qc-world-online')"));
  await run("document.querySelector('.qc-world-online').click()");
  await poll(()=>run("worldLoaded && !$('qc15-network').classList.contains('hide')"));
- assert(await run("!playing && !qc15Room"));
+ assert(await run("!playing && !qc15Room && qc15Mode==='relay' && !qc15Advanced.open && qc15RelayUrl.value===location.origin.replace('http','ws')+'/ws'"));
  await run("qc15HideNet();qcWorldShowList()");
 
  await run("document.querySelector('.qc-world-card .main').click()");
  await poll(()=>run("playing && worldLoaded && seed===573 && generatorVersion===3"));
- assert(await run("$('qc15-network').classList.contains('hide') && !qc15Room && qc15SlotRow().open"));
- console.log('PASS normal entry never opens multiplayer; card shortcut opens it explicitly');
+ assert(await run("$('qc15-network').classList.contains('hide') && !qc15Room && !qc15SlotRow().open"));
+ await run("pause();$('qc15-multiplayer-menu').click()");
+ assert(await run("!$('qc15-network').classList.contains('hide') && qc15Mode==='relay' && !qc15Advanced.open && !document.getElementById('world-network')"));
+ await run("qc15HideNet()");
+ console.log('PASS multiplayer available from every eligible card and pause, defaults to common relay; ordinary Play stays offline');
  assert(await run("qc15SlotRow().lastPlayed>0 && worldConfig.allowCheats===true"));
  await run("pause();document.querySelector('#to-main').click();document.querySelector('#worlds-btn').click()");
  await run("qcWorldCheckAction('rename',qc15SlotRow());$('world-action-name').value='Harbor';$('world-action-go').click()");
@@ -172,8 +176,30 @@ try{
  await run("start(false,{...villageFixtureSave,generatorVersion:14})");
  assert(await run("generatorVersion===14 && qcVillageSites.length===0"));
  await run("start(true,null,41853,'creative',{type:'biome',biome:'Plains',structures:false})");
- assert(await run("generatorVersion===15 && qcVillageSites.length===0"));
+ assert(await run("generatorVersion===qcGeneratorForSave(null) && qcVillageSites.length===0"));
  console.log('PASS v15 villages, paths and accessible homes/workstations; same seed/save reproducibility; unchanged v14 and structures-off behavior');
+
+ }
+ await run("start(true,null,68271,'creative',{type:'biome',biome:'Winter',structures:true})");
+ const igloo=await run(`(()=>{
+  const row=qcIglooVillagers[0];if(!row)return null;
+  const [px,y,pz]=row.p,x=px-2.5,z=pz-.5,ground=y+11,k=idx(x-3,y,z+1),loot=qcChestAt(k);
+  const fixture={
+   id:row.id,window:get(x+4,ground+2,z),snow:get(x,ground+5,z),torch:get(x+3,ground+2,z),
+   cage:get(x+1,y,z),ladder:get(x,ground-1,z-2),hatch:get(x,ground,z-2),kind:qcGeneratedLoot.get(k)?.kind,
+   golden:loot.filter(slot=>slot?.[0]===QC_GOLD_APPLE).reduce((total,slot)=>total+slot[1],0),
+   extra:loot.filter(Boolean).length-1,tileUsage:Object.keys(T).filter(id=>T[id]?.includes(QC_SNOW_BRICKS_TILE)).map(Number)
+  };
+  stepIceHeat(10);fixture.afterHeat=get(x+4,ground+2,z);return fixture;
+ })()`);
+ assert(igloo,'Winter test seed has no igloo');
+ assert.deepEqual([igloo.window,igloo.snow,igloo.torch,igloo.cage,igloo.ladder,igloo.hatch,igloo.kind,igloo.golden,igloo.afterHeat],[56,15360,1656,111,8972,1832,'igloo',1,56]);
+ assert(igloo.extra>=1);assert.deepEqual(igloo.tileUsage,[15360]);
+ await run("window.iglooFixture=JSON.parse(JSON.stringify(worldPayload()));start(false,iglooFixture)");
+ assert.equal(await run("qcIglooVillagers[0]?.id"),igloo.id);
+ await run("start(false,{...iglooFixture,generatorVersion:15})");
+ assert(await run("generatorVersion===15 && qcIglooVillagers.length===0 && ![...qcGeneratedLoot.values()].some(info=>info.kind==='igloo')"));
+ console.log('PASS v16 snowy igloo, climbable basement and cage, ordinary ice safe from its redstone light, seeded treasure, and unchanged v15');
  assert.deepEqual(log,[]);
 }finally{
  ws?.close();child.kill();await game.close();

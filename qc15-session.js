@@ -89,10 +89,14 @@ const qc15VillageId=value=>typeof qcVillageValidId==='function'&&qcVillageValidI
 function qc15ActorFrame(r){
  return mobs.filter(m=>!m.dead&&m.hp>0).slice(0,120).map(m=>{
   if(!qc15MobIds.has(m))qc15MobIds.set(m,++r.counter);
-  if(m.kind==='villager')return [qc15MobIds.get(m),0,m.x,m.y,m.z,m.yaw||0,null,0,false,null,
-   {id:m.qcVillageId,role:m.qcProfession,stock:m.qcTradeStocks}];
+  if(m.kind==='villager'||m.kind==='zombie-villager'){
+   const undead=m.kind==='zombie-villager';
+   return [qc15MobIds.get(m),undead?-1:0,m.x,m.y,m.z,m.yaw||0,null,0,false,null,
+    {id:m.qcVillageId,role:m.qcProfession,stock:m.qcTradeStocks||[],cured:m.qcCured===true,
+     ...(undead&&Number.isFinite(m.qcCureAt)?{cureAt:m.qcCureAt}:{})}];
+  }
   return [qc15MobIds.get(m),pickedEgg(m),m.x,m.y,m.z,m.yaw||0,m.coat??null,m.qcBaby||0,m.qcHasTrident===true,m.qcUndeadLoadout||null];
- }).filter(row=>EGGS.has(row[1])||row[1]===0&&qc15VillageId(row[10]?.id));
+ }).filter(row=>EGGS.has(row[1])||(row[1]===0||row[1]===-1)&&qc15VillageId(row[10]?.id));
 }
 function qc15ApplyActors(rows){
  if(!Array.isArray(rows))return;
@@ -102,23 +106,30 @@ function qc15ApplyActors(rows){
   const [key,egg,x,y,z,yaw,coat,baby,armed,qcUndeadLoadout,village]=row;
   if(!Number.isSafeInteger(key)||![x,y,z,yaw].every(Number.isFinite)||live.has(key))continue;
   let m=qc15ActorModels.get(key);
-  if(egg===0){
-   if(!qc15VillageId(village?.id)||typeof village.role!=='string'||village.role.length>32||!Array.isArray(village.stock)||village.stock.length>16||
-    typeof qcAddVillager!=='function'||typeof QCVillageTrade==='undefined'||!QCVillageTrade.roles.includes(village.role))continue;
-   const stock=QCVillageTrade.normalizeStocks(village.role,village.stock);
-   if(!Array.isArray(stock)||!stock.length)continue;
+  if(egg===0||egg===-1){
+   const undead=egg===-1,add=undead?(typeof qcAddZombieVillager==='function'?qcAddZombieVillager:null):qcAddVillager;
+   if(!add||!qc15VillageId(village?.id)||typeof qcVillageRole!=='function'||!qcVillageRole(village.role)||
+    !Array.isArray(village.stock)||village.stock.length>16||typeof QCVillageTrade==='undefined')continue;
+   const stock=QCVillageTrade.normalizeStocks(village.role,village.stock),cured=village.cured===true,
+    cureAt=undead&&Number.isFinite(village.cureAt)?Math.max(0,village.cureAt):0;
    live.add(key);
-   if(m&&(m.qc15Egg!==0||m.qcVillageId!==village.id||m.qcProfession!==village.role)){
+   if(m&&(m.qc15Egg!==egg||m.qcVillageId!==village.id||m.qcProfession!==village.role)){
     qc15RemoveActor(m);qc15ActorModels.delete(key);m=null;
    }
    if(!m){
-    m=qcAddVillager({x,y,z,yaw,qcVillageId:village.id,qcProfession:village.role,qcTradeStocks:stock});
-    if(m){m.qc15Egg=0;qc15ActorModels.set(key,m);villageChanged=true}
+    // Conversions may replace the actor object (new network key), while the resident ID remains stable.
+    for(const [otherKey,other] of qc15ActorModels)if(otherKey!==key&&other.qcVillageId===village.id){
+     qc15RemoveActor(other);qc15ActorModels.delete(otherKey);
+    }
+    m=add({x,y,z,yaw,qcVillageId:village.id,qcProfession:village.role,qcTradeStocks:stock,qcCured:cured,qcCureAt:cureAt});
+    if(m){m.qc15Egg=egg;qc15ActorModels.set(key,m);villageChanged=true}
    }
    if(m){
     if(!Array.isArray(m.qcTradeStocks)||m.qcTradeStocks.length!==stock.length||stock.some((value,i)=>m.qcTradeStocks[i]!==value)){
      m.qcTradeStocks=stock;villageChanged=true;
     }
+    if(m.qcCured!==cured){m.qcCured=cured;villageChanged=true}
+    if(undead)m.qcCureAt=cureAt;
     Object.assign(m,{x,y,z,yaw});m.mesh.position.set(x,y,z);m.mesh.rotation.y=yaw;
    }
    continue;
@@ -226,7 +237,11 @@ function qc15PoseRequest(r,id,p){
 function qc15Action(action,data={}){
  if(!qc15Guest())return false;
  const r=qc15Room;
- if(r.ready)qc15Send({type:'action',seq:++r.seq,action,data:action==='village-trade'?{id:data.id,trade:data.trade}:{slot:activeSlot,sneak:sneakDown(),...data}});
+ if(r.ready){
+  if(action==='villager-cure')qc15Send({type:'action',seq:++r.seq,action:'select',data:{slot:activeSlot}},r);
+  const intent=action==='village-trade'?{id:data.id,trade:data.trade}:action==='villager-cure'?{id:data.id}:{slot:activeSlot,sneak:sneakDown(),...data};
+  qc15Send({type:'action',seq:++r.seq,action,data:intent},r);
+ }
  return true;
 }
 function qc15GuardUse(source){
@@ -302,10 +317,29 @@ function qc15RemoteVillageTrade(r,id,account,intent){
  if(result?.ok){dirty=true;qc15Send({type:'actors',data:qc15ActorFrame(r)},r)}
  respond(result?.ok?{ok:true}:{ok:false,reason:result?.reason||'invalid'});
 }
+function qc15RemoteVillagerCure(r,id,account,intent){
+ if(!qc15VillageId(intent.id)||typeof qcTryCureZombieVillager!=='function'||account.hp<=0||account.bed||
+  r.dim!==qcDimension()||r.lastData!==data||r.guestMode==='spectator')return;
+ const now=Date.now();if(now-(account.lastVillagerCure||0)<150)return;
+ account.lastVillagerCure=now;
+ const target=mobs.find(m=>m.kind==='zombie-villager'&&m.qcVillageId===intent.id&&!m.dead&&m.hp>0);
+ const [x,y,z]=account.p||[];
+ if(!target||![x,y,z].every(Number.isFinite)||Math.hypot(x-target.x,y-target.y,z-target.z)>4.5)return;
+ if(qcBoltBlockHit(new THREE.Vector3(x,y+STAND_HEIGHT-.2,z),new THREE.Vector3(target.x,target.y+1.35,target.z)))return;
+ const used=qc15WithPlayer(account,()=>{
+  const off=qcHandItem(false)!==QC_GOLD_APPLE;
+  if(qcHandItem(off)!==QC_GOLD_APPLE||gameMode!=='creative'&&!(P.inv[QC_GOLD_APPLE]>0))return false;
+  if(!(target.qcCureAt>0)&&!qcEffectTime(target,'weakness'))return 'weakness';
+  return qcWithOffHand(off,()=>qcTryCureZombieVillager(target,QC_GOLD_APPLE));
+ });
+ if(used===true){dirty=true;qc15SendInventory(id,account);qc15Send({type:'actors',data:qc15ActorFrame(r)},r)}
+ else if(used==='weakness')qc15Send({type:'notice',to:id,data:{villagerCure:'weakness'}},r);
+}
 function qc15RemoteAction(r,{id,action,data}){
  const a=r.accounts.get(id);if(!a||!data||typeof data!=='object'||Array.isArray(data)||!qc15Roster.some(p=>p.id===id&&p.ready))return;
  a.netId=id;
  if(action==='village-trade'){qc15RemoteVillageTrade(r,id,a,data);return}
+ if(action==='villager-cure'){qc15RemoteVillagerCure(r,id,a,data);return}
  if(!Number.isInteger(data.slot)||data.slot<0||data.slot>8)return;
  a.activeSlot=data.slot;
  if(action==='wake'){a.bed=null;qc15Send({type:'sleep',id,value:false});return}
@@ -483,6 +517,7 @@ async function qc15Receive(r,m){
   if(m.type==='move'&&Array.isArray(d)&&d.length===5){[P.x,P.y,P.z,P.yaw,P.pitch]=d;P.vx=P.vy=P.vz=0;return}
   if(m.type==='notice'){
    if(d?.villageTrade&&typeof qcVillageTradeFeedback==='function')qcVillageTradeFeedback(d.villageTrade);
+   if(d?.villagerCure==='weakness')addChat(qc13Text('Weaken the zombie villager first.','Сначала ослабьте зомби-жителя.','Спочатку ослабте зомбі-селянина.','Debilita primero al aldeano zombi.'));
    if(d&&Object.hasOwn(d,'chest'))qc15ViewChest(d.chest);
    if(d?.bed){const [x,y,z,yaw]=d.bed;qc15Sleeping={x,y,z,yaw,t:1,network:true}}
    return;
@@ -743,7 +778,7 @@ function qc15MeleePlayer(id){
  if(last!==undefined&&now-last<440)return true;
  qc15PvPLast.set(attacker,now);
  const row=qcInvWear[id]?.[qcStackOffset(id,qcHeldStack(id))];
- const damage=qcMeleeDamage(id,row)+3*qcEffectLevel(P,'strength');
+ const damage=qcWeakAttack(qcMeleeDamage(id,row)+3*qcEffectLevel(P,'strength'),P);
  qc15PvPQueue.push({room,target,damage,x:P.x,z:P.z});if(qc15PvPQueue.length>16)qc15PvPQueue.shift();
  if(QC_TOOL_BY_ID.has(id)||id===QC_TRIDENT)qcWearItem(id,1);
  handSwing=.24;sfx('hit');return true;

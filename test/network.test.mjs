@@ -91,13 +91,13 @@ test('resumed session does not replay actions or accept guest state',async t=>{
  assert.deepEqual((await resumed.until(m=>m.type==='inventory')).data.inv,{31:1});
 });
 
-test('generator v15 and authoritative village intent use the unchanged 1.5 WebSocket envelope',async t=>{
+test('generator v16 and authoritative village intents use the unchanged 1.5 WebSocket envelope',async t=>{
  const f=await fixture(t),host=await f.open(),legacy=await f.open(),guest=await f.open();
- host.send({type:'hello',version:'1.5',mode:'host',nick:'Host',worldGenerator:15,generatorMax:15});
+ host.send({type:'hello',version:'1.5',mode:'host',nick:'Host',worldGenerator:16,generatorMax:16});
  const room=await host.until(m=>m.type==='welcome');
- legacy.send({type:'hello',version:'1.5',mode:'join',nick:'Old',code:room.code,generatorMax:14});
+ legacy.send({type:'hello',version:'1.5',mode:'join',nick:'Old',code:room.code,generatorMax:15});
  assert.equal((await legacy.until(m=>m.type==='error')).code,'generator');
- guest.send({type:'hello',version:'1.5',mode:'join',nick:'Guest',code:room.code,generatorMax:15});
+ guest.send({type:'hello',version:'1.5',mode:'join',nick:'Guest',code:room.code,generatorMax:16});
  const member=await guest.until(m=>m.type==='welcome');
  guest.send({type:'ready'});
  await host.until(m=>m.type==='roster'&&m.players.some(p=>p.id===member.id&&p.ready));
@@ -105,6 +105,10 @@ test('generator v15 and authoritative village intent use the unchanged 1.5 WebSo
  guest.send(intent);
  assert.deepEqual(await host.until(m=>m.type==='action'),{...intent,id:member.id});
  guest.send(intent);
+ const cure={type:'action',action:'villager-cure',seq:2,data:{id:'v-12-34'}};
+ guest.send(cure);
+ assert.deepEqual(await host.until(m=>m.type==='action'),{...cure,id:member.id});
+ guest.send(cure);
  guest.send({type:'actors',data:[[0,0,0,0,0,0,null,0,false,null,{id:'v-12-34',role:'farmer',stock:[99]}]]});
  guest.send({type:'notice',to:room.id,data:{villageTrade:{ok:true}}});
  host.send({type:'notice',to:member.id,data:{villageTrade:{ok:false,reason:'sold'}}});

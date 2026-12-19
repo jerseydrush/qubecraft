@@ -1,5 +1,6 @@
 'use strict';
 const QC_EFFECTS={
+ weakness:{prop:'qcWeakness',max:1,color:'#9690a7',names:['Weakness','Слабость','Слабкість','Debilidad'],aliases:['слабость','слабкість','debilidad']},
  healing:{prop:null,max:2,color:'#ff779c',names:['Healing','Лечение','Зцілення','Curación'],aliases:['instant_health','лечение']},
  speed:{prop:'qcSwift',max:4,color:'#60f1ee',names:['Speed','Скорость','Швидкість','Rapidez'],aliases:['swiftness','скорость']},
  jump_boost:{prop:'qcJumpBoost',max:4,color:'#8be971',names:['Jump Boost','Прыгучесть','Стрибучість','Salto mejorado'],aliases:['jump','jumpboost','leaping','прыгучесть','стрибучість','salto']},
@@ -13,6 +14,7 @@ const QC_EFFECTS={
  resistance:{prop:'qcResistance',max:4,color:'#a7acdc',names:['Resistance','Сопротивление','Опір','Resistencia'],aliases:['damage_resistance','сопротивление']}
 };
 const QC_BASIC_POTION_EFFECTS=new Map([
+ [QC_WEAKNESS_POTION,['weakness',75]],
  [QC_LEAP_POTION,['jump_boost',75]],
  [QC_HEAL_POTION,['healing',0]],[QC_PEARL_FLASK,['healing',0]],[QC_SWIFT_POTION,['speed',75]],[QC_POWER_POTION,['strength',65]],
  [QC_FIRE_POTION,['fire_resistance',90]],[QC_NIGHT_POTION,['night_vision',75]],[QC_POISON_POTION,['poison',22]],
@@ -26,6 +28,7 @@ function qcEffectLevel(t,key){
  if(key==='absorption'&&!t.qcEffectsMeta?.[key])return Math.max(1,Math.min(4,Math.ceil((t.qcAbsorb||0)/4)));
  return t.qcEffectsMeta?.[key]?.level||1;
 }
+function qcWeakAttack(damage,target){return Math.max(0,damage-4*qcEffectLevel(target,'weakness'))}
 function qcSetEffectMeta(t,key,level,hidden){
  (t.qcEffectsMeta??=Object.create(null))[key]={level,hidden:hidden===true};
 }

@@ -14,3 +14,9 @@ test('resident cannot traverse a cliff and searches a bounded number of cells',(
  assert(route.length<=7&&route.every(([x,y])=>y===2&&x<=3));
  assert(checks<=7*12);
 });
+
+test('regular egg chooses an unemployed adult except for the rare nitwit roll',()=>{
+ assert.equal(globalThis.QCVillageLogic.spawnRole(()=>.079),'nitwit');
+ assert.equal(globalThis.QCVillageLogic.spawnRole(()=>.08),'unemployed');
+ assert.equal(globalThis.QCVillageLogic.spawnRole(()=>.99),'unemployed');
+});

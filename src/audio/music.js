@@ -130,7 +130,7 @@ function qcBackdropTick(mode,dt=0){
 function qcTickAudio(dt,inMenu){
  qcStepFoleyIndex(inMenu);
  const active=qcWorldAudioLive(inMenu);
- if(active!==qcAudio.worldActive){qcAudio.worldActive=active;if(!active)qcStopWorldAudio(inMenu&&!panoramaMenu);else qcAudioGainTarget(qcAudio.worldFxGain,1,.09);}
+ if(active!==qcAudio.worldActive){qcAudio.worldActive=active;if(!active)qcStopWorldAudio(inMenu&&!panoramaMenu);else{qcAudioGainTarget(qcAudio.worldOutput,1,.055);qcAudioGainTarget(qcAudio.worldFxGain,1,.055);}}
  updateRainSound(active?wetView:0);
  qcFireFoley(dt,!active);qcMobFoley(dt,!active);
  if(!audio||!qcAudio.voices)return;

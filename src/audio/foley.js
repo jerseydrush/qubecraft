@@ -36,7 +36,7 @@ function qcBlockMaterial(id){
  if(QC_BLOCK_WOOD_SOUND.has(id)||QC_SIGN_FORMS.has(raw)||qcLeafTreeTrunks.has(id)||QC_COMPOST_WOODS.has(id)||QC_BAMBOO_GATE_FORMS.has(raw)||id===QC_BAMBOO_BLOCK||DOOR.has(raw)||GATE.has(raw)||OPEN_GATE.has(raw)||FENCE.has(raw)||qcCompostBlock(raw))return 'wood';
  return 'stone';
 }
-function qcBlockFoley(ctx,buf,material,placing,level,rand=Math.random){
+function qcBlockFoley(ctx,buf,material,placing,level,rand=Math.random,bus=ctx.destination){
  const p=QC_BLOCK_TONES[material]||QC_BLOCK_TONES.stone,t=ctx.currentTime;
  const pitch=.93+.14*rand(),density=placing?.69:1,vol=level*(placing?.68:1);
  const grain=(delay,strength,length,hz)=>{
@@ -44,7 +44,7 @@ function qcBlockFoley(ctx,buf,material,placing,level,rand=Math.random){
   src.buffer=buf;f.type=p.filter;f.frequency.value=hz;f.Q.value=p.q;
   g.gain.setValueAtTime(.0001,at);g.gain.linearRampToValueAtTime(Math.max(.00015,p.noise*vol*strength),at+.003);
   g.gain.exponentialRampToValueAtTime(.0001,at+length);
-  src.connect(f).connect(g).connect(ctx.destination);
+  src.connect(f).connect(g).connect(bus);
   src.onended=()=>{src.disconnect();f.disconnect();g.disconnect()};
   src.start(at,Math.max(0,buf.duration-length-.005)*rand());src.stop(at+length+.002);
  };
@@ -59,7 +59,7 @@ function qcBlockFoley(ctx,buf,material,placing,level,rand=Math.random){
   o.type=p.type;o.frequency.setValueAtTime(hz*pitch*(placing?.81:1),at);
   o.frequency.exponentialRampToValueAtTime(hz*pitch*(placing?.62:.85),at+dur);
   g.gain.setValueAtTime(Math.max(.00015,p.tone*vol/(1+i*.8)),at);g.gain.exponentialRampToValueAtTime(.0001,at+dur);
-  o.connect(g).connect(ctx.destination);o.onended=()=>{o.disconnect();g.disconnect()};o.start(at);o.stop(at+dur+.002);
+  o.connect(g).connect(bus);o.onended=()=>{o.disconnect();g.disconnect()};o.start(at);o.stop(at+dur+.002);
  }
 }
 function qcBlockSound(id,placing,pos){
@@ -71,7 +71,7 @@ function qcBlockSound(id,placing,pos){
   qcStartSound();if(!audio||audio.state!=='running')return;
   const material=qcBlockMaterial(id);
   if(qcPackFx([(placing?'place-':'break-')+material,placing?'plc':'brk'],cfg.vol))return;
-  qcBlockFoley(audio,qcNoiseBuffer(),material,placing,cfg.vol);
+  qcBlockFoley(audio,qcNoiseBuffer(),material,placing,cfg.vol,Math.random,qcAudio.worldFxGain);
  });
 }
 function breakSound(id,pos){qcBlockSound(id,false,pos)}
@@ -346,6 +346,7 @@ function qcFluidAmbience(dt){
  for(const [id,p] of nearby)qcFluidSound(id,p,false);
 }
 function qcSoundStep(impact=0,splash=false){
+ if(!qcWorldAudioLive())return;
  const x=Math.floor(P.x),z=Math.floor(P.z);
  const kind=splash||isWater(get(x,Math.floor(P.y+.12),z))?'water':qcFootMaterial(get(x,Math.floor(P.y-.04),z));
  const event=impact&&kind!=='water'?'land':'step-'+kind;
@@ -361,7 +362,7 @@ function qcSoundStep(impact=0,splash=false){
    env.gain.setValueAtTime(.0001,start);
    env.gain.linearRampToValueAtTime(gain*power*cfg.vol,start+.004);
    env.gain.exponentialRampToValueAtTime(.0001,start+length);
-   (filter?source.connect(filter):source).connect(env).connect(audio.destination);
+   (filter?source.connect(filter):source).connect(env).connect(qcAudio.worldFxGain);
    source.start(start);source.stop(start+length+.01);
   }
   const grains=kind==='gravel'?5:kind==='grass'||kind==='water'||kind==='snow'?3:1;
@@ -397,7 +398,7 @@ function qcWaterEnvironmentAudio(dt,live,t){
   const node=(kind,hz,q)=>{
    const src=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();
    src.buffer=qcNoiseBuffer();src.loop=true;filter.type=kind;filter.frequency.value=hz;filter.Q.value=q;gain.gain.value=0;
-   src.connect(filter).connect(gain).connect(audio.destination);src.start();return {filter,gain};
+   src.connect(filter).connect(gain).connect(qcAudio.worldOutput);src.start();return {filter,gain};
   };
   qcWaterAudio={bed:node('lowpass',340,.55),current:node('bandpass',550,1.65)};
  }

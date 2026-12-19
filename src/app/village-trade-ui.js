@@ -8,7 +8,9 @@ const qcVillageTradeRole=role=>({
  farmer:qc13Text('Farmer','Фермер','Фермер','Granjero'),
  smith:qc13Text('Smith','Кузнец','Коваль','Herrero'),
  librarian:qc13Text('Librarian','Библиотекарь','Бібліотекар','Bibliotecario'),
- cartographer:qc13Text('Cartographer','Картограф','Картограф','Cartógrafo')
+ cartographer:qc13Text('Cartographer','Картограф','Картограф','Cartógrafo'),
+ unemployed:qc13Text('Unemployed Villager','Безработный житель','Безробітний селянин','Aldeano desempleado'),
+ nitwit:qc13Text('Nitwit','Бездельник','Нероба','Aldeano simplón')
 })[role]||'';
 function qcVillageTradeText(key){
  const labels={
@@ -23,6 +25,8 @@ function qcVillageTradeText(key){
   range:['Move closer to the villager','Подойдите ближе к жителю','Підійдіть ближче до жителя','Acércate al aldeano'],
   blocked:['Cannot trade in this mode','В этом режиме обмен недоступен','У цьому режимі обмін недоступний','No se puede comerciar en este modo'],
   success:['Trade completed','Обмен завершён','Обмін завершено','Intercambio completado'],
+  empty:['This villager has no offers.','У этого жителя нет предложений.','У цього селянина немає пропозицій.','Este aldeano no ofrece intercambios.'],
+  cured:['Cured villager discount','Скидка за лечение жителя','Знижка за лікування селянина','Descuento por curar al aldeano'],
   invalid:['Trade not available','Обмен недоступен','Обмін недоступний','Intercambio no disponible']
  };
  return qc13Text(...(Object.hasOwn(labels,key)?labels[key]:labels.invalid));
@@ -36,7 +40,7 @@ function qcVillageTradeExecute(m,index){
  if(!qcVillageTradeNear(m))return {ok:false,reason:'range'};
  const offer=QCVillageTrade.offers(m.qcProfession)[index];
  if(!offer||!validItem(offer[0])||!validItem(offer[2])||qcCreativeOnly(offer[2]))return {ok:false,reason:'invalid'};
- const plan=QCVillageTrade.inspect(m.qcProfession,m.qcTradeStocks,index,qcVillageTradeInventory());
+ const plan=QCVillageTrade.inspect(m.qcProfession,m.qcTradeStocks,index,qcVillageTradeInventory(),m.qcCured);
  if(!plan.ok)return plan;
  // No yield, async work or late affordability check between these writes.
  // The plan counts slots released by the payment, so stock/credits cannot be lost to a full inventory.
@@ -60,14 +64,15 @@ function qcVillageTradeRefresh(){
  if(view.world!==data||!worldLoaded||P.hp<=0){qcCloseVillageTrade(false);return}
  const m=qcVillageTradeTarget(view.id);
  if(!m||m.qcProfession!==view.role||!qcVillageTradeNear(m)){
-  view.status.textContent=qcVillageTradeText(m?'range':'closed');
+  view.status.textContent=qcVillageTradeText(m&&m.qcProfession===view.role?'range':'closed');
   for(const row of view.rows)row.button.disabled=true;
   return;
  }
  const snapshot=qcVillageTradeInventory(),stock=QCVillageTrade.normalizeStocks(view.role,m.qcTradeStocks),coins=P.inv[QC_EMERALD]||0;
- view.balance.textContent=qcVillageTradeText('balance')+coins;
+ view.balance.textContent=qcVillageTradeText('balance')+coins+(m.qcCured===true&&view.rows.length?' · '+qcVillageTradeText('cured'):'');
  for(const [index,row] of view.rows.entries()){
-  const plan=QCVillageTrade.inspect(view.role,stock,index,snapshot);
+  row.cost.textContent=QCVillageTrade.price(row.offer,m.qcCured)+' × '+qcVillageTradeName(row.offer[0]);
+  const plan=QCVillageTrade.inspect(view.role,stock,index,snapshot,m.qcCured);
   const label=stock[index]?qcVillageTradeText('available')+stock[index]:qcVillageTradeText('sold');
   row.button.disabled=view.pending||!plan.ok;
   row.detail.textContent=!plan.ok&&plan.reason!=='sold'?label+' · '+qcVillageTradeText(plan.reason):label;
@@ -94,13 +99,14 @@ function qcOpenVillageTrade(picked){
  const balance=element('p','qc-village-balance'),list=element('div','qc-village-offers'),status=element('p','qc-village-status');
  status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const view={cover,status,balance,role:m.qcProfession,id:m.qcVillageId,world:data,pending:false,timer:0,rows:[]};
- for(const [index,[input,quantity,output,count]] of QCVillageTrade.offers(view.role).entries()){
+ for(const [index,offer] of QCVillageTrade.offers(view.role).entries()){
+  const [,,output,count]=offer;
   const button=element('button');button.type='button';button.dataset.trade=String(index);
   const cost=element('span'),arrow=element('span'),reward=element('span'),detail=element('small');
-  cost.textContent=quantity+' × '+qcVillageTradeName(input);
+
   arrow.textContent='→';arrow.setAttribute('aria-hidden','true');
   reward.textContent=count+' × '+qcVillageTradeName(output);
-  button.append(cost,arrow,reward,detail);list.append(button);view.rows.push({button,detail});
+  button.append(cost,arrow,reward,detail);list.append(button);view.rows.push({button,detail,cost,offer});
   button.onclick=()=>{
    const target=qcVillageTradeTarget(view.id);
    if(!target||!qcVillageTradeNear(target)){qcVillageTradeRefresh();return}
@@ -113,6 +119,7 @@ function qcOpenVillageTrade(picked){
    }else qcVillageTradeFeedback(qcVillageTradeExecute(target,index));
   };
  }
+ if(!view.rows.length)list.textContent=qcVillageTradeText('empty');
  header.append(title,done);pane.append(header,balance,list,status);cover.append(pane);
  view.onKey=event=>{
   // Phone rotation and disabled offer buttons can move focus outside the panel.

@@ -68,7 +68,7 @@ try {
   qc15RelayUrl.value=external||location.origin.replace('http','ws');
   void qc15ConnectUI(hosting);
  },mode,relay,nick,hosting,code);
- if(mode!=='private')await host(async()=>await start(true,null,47402,'survival',{type:'flat',biome:'Plains',difficulty:'peaceful',structures:false}));
+ if(mode!=='private')await host(async()=>await start(true,null,47402,'survival',{type:'flat',biome:'Plains',difficulty:'easy',structures:false}));
  const connected=handle=>poll(()=>handle('worldLoaded && qc15Room?.ready'),90000).catch(async error=>{
   console.log(await handle('({status:qc15Status.textContent,loaded:worldLoaded,mode:qc15Mode,ready:qc15Room?.ready})'));
   throw error;
@@ -130,6 +130,48 @@ try {
  await poll(()=>guest('P.inv['+deal.output+']==='+deal.count+' && '+actor+'?.qcTradeStocks[0]===0'));
  assert.equal(await guest('P.inv['+deal.input+']'),deal.cost);
  console.log('PASS '+mode+' sold-out/unknown/out-of-range targets rejected; replay and reconnect do not duplicate payout');
+
+ const undeadId='v-999-zombie-fixture',nitwitId='v-999-nitwit-fixture',unemployedId='v-999-unemployed-fixture';
+ const apple=await evaluate(host,(undeadId,nitwitId,unemployedId)=>{
+  const account=[...qc15Room.accounts.values()][0],[x,y,z]=account.p;
+  if(!qcAddZombieVillager({x:x+.9,y,z,yaw:0,qcVillageId:undeadId,qcProfession:'farmer',qcTradeStocks:[1,1,1,1]}))throw Error('Could not register zombie villager');
+  for(const [id,role,dx] of [[nitwitId,'nitwit',3],[unemployedId,'unemployed',4]]){
+   if(!qcAddVillager({x:x+dx,y,z,yaw:0,qcVillageId:id,qcProfession:role,qcTradeStocks:[]}))throw Error('Could not register '+role);
+  }
+  account.inv[QC_GOLD_APPLE]=2;account.invStacks.push([QC_GOLD_APPLE,[2]]);
+  account.activeSlot=0;account.hotbar[2]=QC_GOLD_APPLE;account.hotStacks[2]=[QC_GOLD_APPLE,0];
+  qc15SendInventory(account.netId,account);
+  return QC_GOLD_APPLE;
+ },undeadId,nitwitId,unemployedId);
+ const replica=id=>'mobs.find(m=>m.qcVillageId==='+JSON.stringify(id)+')';
+ await poll(()=>guest(replica(undeadId)+'?.kind==="zombie-villager" && '+replica(nitwitId)+'?.qcProfession==="nitwit" && '+
+  replica(unemployedId)+'?.qcProfession==="unemployed" && hotbar[2]==='+apple));
+ const requestCure=()=>evaluate(guest,id=>{
+  const actor=mobs.find(m=>m.qcVillageId===id);
+  const dx=actor.x-P.x,dy=actor.y+1.35-P.y-eyeOffset,dz=actor.z-P.z;
+  activeSlot=2;P.yaw=Math.atan2(-dx,-dz);P.pitch=Math.atan2(dy,Math.hypot(dx,dz));
+  qcUsePress('test',false);
+ },undeadId);
+ await guest("cfg.lang='en'");
+ await requestCure();
+ await poll(()=>guest("qcChatLog.includes('Weaken the zombie villager first.')"));
+ assert.equal(await host("qcChatLog.includes('Weaken the zombie villager first.')"),false);
+ await pause(175);
+ assert.equal(await host('[...qc15Room.accounts.values()][0].inv['+apple+']'),2);
+ assert.equal(await host('!!'+replica(undeadId)+'.qcCureAt'),false);
+ await evaluate(host,id=>qcApplyEffect(mobs.find(m=>m.qcVillageId===id),'weakness',1,30),undeadId);
+ await requestCure();
+ await poll(()=>guest('P.inv['+apple+']===1 && '+replica(undeadId)+'?.qcCureAt>0'));
+ assert.equal(await host('P.inv['+apple+']||0'),0);
+ const cureSeq=await guest('qc15Room.seq');
+ await evaluate(guest,(id,seq)=>qc15Send({type:'action',seq,action:'villager-cure',data:{id}}),undeadId,cureSeq);
+ await pause(175);await requestCure();await pause(175);
+ assert.equal(await host('[...qc15Room.accounts.values()][0].inv['+apple+']'),1);
+ await evaluate(host,id=>{mobs.find(m=>m.qcVillageId===id).qcCureAt=Date.now()-1},undeadId);
+ await poll(()=>guest(replica(undeadId)+'?.kind==="villager" && '+replica(undeadId)+'?.qcCured===true'));
+ assert.equal(await guest('mobs.filter(m=>m.qcVillageId==='+JSON.stringify(undeadId)+').length'),1);
+ console.log('PASS '+mode+' zombie, nitwit and unemployed replication; cure required Weakness, consumed one held apple and kept one stable cured actor');
+
  assert.deepEqual(log,[]);
 } finally {
  ws?.terminate();child.kill();game.server.closeAllConnections?.();await game.close();

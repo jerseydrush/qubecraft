@@ -1,5 +1,6 @@
 'use strict';
 const QC_BREW_LABELS=[
+ [QC_WEAKNESS_POTION,'◌','Potion of Weakness','Зелье слабости','Зілля слабкості','Poción de debilidad'],
  [QC_RABBIT_FOOT,'✿','Rabbit’s Foot','Кроличья лапка','Кроляча лапка','Pata de conejo'],
  [QC_LEAP_POTION,'◌','Potion of Leaping','Зелье прыгучести','Зілля стрибучості','Poción de salto'],
  [I_MAGMA_CREAM,'🟠','Magma Cream','Магмовый сгусток','Магмовий згусток','Crema de magma'],
@@ -30,7 +31,7 @@ for(const [id,[base]] of QC_STRONG_POTIONS){
 for(const [l,name] of Object.entries({en:'Gunpowder',ru:'Порох',uk:'Порох',es:'Pólvora'}))I18N[l].items[98]=name;
 for(const [l,name] of Object.entries({en:'Ice Shard',ru:'Ледышка',uk:'Крижинка',es:'Fragmento de hielo'}))I18N[l].items[85]=name;
 T[QC_WART]=[240,240,240];T[QC_WART_RIPE]=[135,135,135];T[QC_BREWER]=[140,140,140];
-const QC_BREW_RECIPES=QCBrewing.baseRecipes({QC_RABBIT_FOOT,QC_AWKWARD,QC_LEAP_POTION,QC_WART,QC_WATER_FLASK,QC_SUGAR,QC_SWIFT_POTION,I_MAGMA_CREAM,QC_FIRE_POTION,QC_RESIST_POTION,QC_HEAL_POTION,QC_NIGHT_POTION,QC_POWER_POTION,QC_POISON_POTION,QC_FREEZE_POTION,QC_DRAGON_FLASK});
+const QC_BREW_RECIPES=QCBrewing.baseRecipes({QC_RABBIT_FOOT,QC_AWKWARD,QC_LEAP_POTION,QC_WART,QC_WATER_FLASK,QC_SUGAR,QC_SWIFT_POTION,I_MAGMA_CREAM,QC_FIRE_POTION,QC_RESIST_POTION,QC_HEAL_POTION,QC_NIGHT_POTION,QC_POWER_POTION,QC_POISON_POTION,QC_FREEZE_POTION,QC_DRAGON_FLASK,QC_WEAKNESS_POTION});
 const QC_WART_IDS=[QC_WART,QC_WART_RIPE];
 const qcBrewLang=(en,ru,uk,es)=>qcPackLocalizedText?.[cfg.lang]?.get(en)||({en,ru,uk,es})[cfg.lang]||en;
 let qcBrewPos=null,qcBrewLive=null,qcWartTimer=0;
@@ -1048,7 +1049,7 @@ function qcMiningProfile(id){
  if(id===QC_ENCHANT_TABLE||id===QC_LAPIS_BLOCK)return ['pick',3.5,1];
  if(id===QC_BOOKSHELF)return ['axe',2,0];
  if(id===QC_POWDER_SNOW)return ['shovel',.65,0];
- if(id===55)return ['shovel',1,0];
+ if(id===55||id===QC_SNOW_BRICKS)return ['shovel',1,0];
  if(id===QC_MAGMA_BLOCK)return ['pick',2.5,1];
  const slab=SLAB_VARIANTS.get(id)||qcStairs.get(id)||qcWalls.get(id);
  if(slab)id=slab.block;
@@ -2631,7 +2632,8 @@ let N=96,H=48,MIN_Y=0,CHUNKS=N/C;
 const qcDimensionMinY=dim=>dim==='overworld'?QC_OVERWORLD_MIN_Y:0;
 const qcDataLength=()=>N*N*(H-MIN_Y);
 function qcGeneratorForSave(s){
- if(!s||s.generatorVersion===15)return 15;
+ if(!s||s.generatorVersion===16)return 16;
+ if(s.generatorVersion===15)return 15;
  if(s.generatorVersion===14)return 14;
  if(s.generatorVersion===13)return 13;
  if(s.generatorVersion===12)return 12;
@@ -4496,9 +4498,11 @@ function qcPowderDriftDepth(x,z){
  const drift=Math.sin(wx*.22)+Math.cos(wz*.23)+.09*Math.sin((wx+wz)*.49);
  return drift>=1.69?3:drift>=1.46?2:drift>=1.24?1:0;
 }
-function* generateTerrain(){
- qcAzaleaSurfaceHeights=null;qcVillageSites.length=0;
- qcHives.clear();qcGeneratedHives.clear(); qcAxolotlPools.length=0;
+function* generateTerrain(surfacePreview=false){
+ if(!surfacePreview){
+  qcAzaleaSurfaceHeights=null;qcVillageSites.length=0;qcIglooVillagers.length=0;
+  qcHives.clear();qcGeneratedHives.clear();qcAxolotlPools.length=0;
+ }
  if(qcDimension()!=='overworld'){yield* qcGenerateDimension();return}
  if(worldConfig.type==='flat'&&!qcStructuresEnabled()){
   const layer=N*N;
@@ -4534,8 +4538,11 @@ function* generateTerrain(){
   return Math.max(7,Math.min(H-10,Math.round(mix(baseHeight,ledges,mountain)+shape)));
  };
  const heights=new Uint8Array(N*N);
- for(let x=0;x<N;x++)for(let z=0;z<N;z++)heights[x+N*z]=height(x,z);
- qcAzaleaSurfaceHeights=heights;
+ for(let x=0;x<N;x++){
+  if(surfacePreview&&x%4===0)yield;
+  for(let z=0;z<N;z++)heights[x+N*z]=height(x,z);
+ }
+ if(!surfacePreview)qcAzaleaSurfaceHeights=heights;
  const surface=(x,z)=>heights[x+N*z],bamboo=[],fancyOakSites=[];
  const waterLevel=worldConfig.type==='flat'?12:17,snowy=[],vineStarts=[];
  for(let x=0;x<N;x++)for(let z=0;z<N;z++){
@@ -4674,6 +4681,7 @@ function* generateTerrain(){
    else if(n<.066)data[idx(x,h+1,z)]=n<.047?255:158;
   }
   qcSwampPlants(heights,waterLevel);
+  if(surfacePreview){yield;if(generatorVersion>=11)qcGenerateFoliage14(heights,waterLevel);return heights}
   yield* qcDressCaves(heights);yield;qcBuildGeodes(heights);
   // Small outcrops just below mountain summits, replacing only plain stone.
   for(let x=2;x<N-2;x++)for(let z=2;z<N-2;z++){
@@ -4797,6 +4805,101 @@ function qcGenerateVillages(){
   qcVillageSites.push({id:'village-'+x+'-'+z,center:[x,floor+1,z],houses});
   if(qcVillageSites.length>=2)break;
  }
+}
+/* Generator v16: one deterministic igloo on a safe snowy footprint. */
+const QC_SNOW_BRICKS=15360,QC_SNOW_BRICKS_TILE=155,qcIglooVillagers=[];
+T[QC_SNOW_BRICKS]=[QC_SNOW_BRICKS_TILE,QC_SNOW_BRICKS_TILE,QC_SNOW_BRICKS_TILE];
+qcNameItem(QC_SNOW_BRICKS,['Snow Bricks','Снежные кирпичи','Снігові цеглини','Ladrillos de nieve']);
+COL[QC_SNOW_BRICKS_TILE]='#e0ecf3';
+for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+ const localX=(x+((y>>2)&1)*4)%8,noise=(x*19+y*31+x*y*11)%13;
+ cx.fillStyle=y%4===3||localX===7?'#b2c9d8':y%4===0?'#f5fcff':noise<4?'#d6e6ef':'#e8f3f9';
+ cx.fillRect(QC_SNOW_BRICKS_TILE*16+x,y,1,1);
+}
+tex.needsUpdate=true;
+function qcIglooSite(x,z,heights){
+ const biome=getBiome(x,z);
+ if(biome!=='Winter'&&!(biome==='Mountains'&&get(x,heights[x+z*N],z)===55))return null;
+ if(qcVillageSites.some(site=>Math.abs(site.center[0]-x)<=17&&Math.abs(site.center[2]-z)<=19))return null;
+ const ground=heights[x+z*N],floor=ground-12;
+ if(ground<19||ground>H-9)return null;
+ let low=Infinity,high=-Infinity;
+ for(let dz=-5;dz<=7;dz++)for(let dx=-5;dx<=5;dx++){
+  const xx=x+dx,zz=z+dz,h=heights[xx+zz*N];
+  if(h<18||isWater(get(xx,h+1,zz))||isLava(get(xx,h+1,zz))||Math.abs(h-ground)>4)return null;
+  low=Math.min(low,h);high=Math.max(high,h);
+ }
+ if(high-low>6)return null;
+ for(const kind of ['end','sift']){
+  const p=qcGateLayouts[kind]?.site;
+  if(p&&Math.abs(p[0]-x)<15&&Math.abs(p[2]-z)<15&&p[1]+7>floor&&p[1]-3<=ground)return null;
+ }
+ for(const k of qcGeneratedLoot.keys()){
+  const [xx,yy,zz]=qcChestPos(k);
+  if(Math.abs(xx-x)<=5&&Math.abs(zz-z)<=5&&yy>=floor-1&&yy<=ground+6)return null;
+ }
+ // Floor, tunnel and cell cannot become submerged through an adjacent cave.
+ for(let y=floor;y<=ground;y++)for(let dz=-4;dz<=4;dz++)for(let dx=-5;dx<=5;dx++){
+  const block=get(x+dx,y,z+dz);
+  if(isWater(qcAquaticFluid(block))||isLava(block)||block===452||QC_PORTAL_BLOCKS.has(block))return null;
+ }
+ return {x,z,ground,floor,score:(high-low)*.5+qcCaveRandom(x,19101,z)*3};
+}
+function qcGenerateIgloos(){
+ qcIglooVillagers.length=0;
+ const heights=qcAzaleaSurfaceHeights;
+ if(generatorVersion<16||qcDimName!=='overworld'||!heights||!qcStructuresEnabled()||worldConfig.type==='flat')return;
+ const candidates=[];
+ for(let z=9;z<N-9;z+=5)for(let x=7;x<N-7;x+=5){
+  const site=qcIglooSite(x,z,heights);if(site)candidates.push(site);
+ }
+ candidates.sort((a,b)=>a.score-b.score||a.z-b.z||a.x-b.x);
+ if(!candidates.length)return;
+ const {x,z,ground,floor}=candidates[0],brick=QC_SNOW_BRICKS,stone=460;
+ const put=(dx,y,dz,block)=>{data[idx(x+dx,y,z+dz)]=block};
+ for(let dz=-5;dz<=7;dz++)for(let dx=-5;dx<=5;dx++){
+  const h=heights[x+dx+(z+dz)*N];
+  for(let y=Math.min(h,ground);y<=ground;y++)put(dx,y,dz,y===ground?55:3);
+  for(let y=ground+1;y<=Math.min(H-1,Math.max(ground+6,h+9));y++)put(dx,y,dz,0);
+ }
+ const dome=[4,4,4,3,2,1];
+ for(let dy=0;dy<dome.length;dy++)for(let dz=-4;dz<=4;dz++)for(let dx=-4;dx<=4;dx++){
+  const radius=dx*dx+dz*dz;
+  if(radius>dome[dy]*dome[dy]+1)continue;
+  if(dy===1&&radius<=10||dy===2&&radius<=10||dy===3&&radius<=4)continue;
+  put(dx,ground+dy,dz,brick);
+ }
+ for(const side of [-1,1]){
+  put(side*4,ground+2,0,56);
+  put(side*3,ground+1,0,brick);
+  put(side*3,ground+2,0,QC_REDSTONE_TORCH);
+ }
+ for(let dz=3;dz<=7;dz++){
+  for(let dx=-1;dx<=1;dx++)put(dx,ground,dz,brick);
+  for(const dx of [-1,1]){put(dx,ground+1,dz,brick);put(dx,ground+2,dz,brick)}
+  put(0,ground+1,dz,0);put(0,ground+2,dz,0);
+  for(let dx=-1;dx<=1;dx++)put(dx,ground+3,dz,brick);
+ }
+ // A concealed spruce hatch above a fully braced ladder shaft.
+ for(let y=floor+1;y<=ground;y++){
+  put(0,y,-2,y===ground?QC_HATCH_ITEMS[2]:8972);
+  put(0,y,-3,stone);
+  if(y>floor+3){put(-1,y,-2,stone);put(1,y,-2,stone);put(0,y,-1,stone)}
+ }
+ for(let dz=-3;dz<=3;dz++)for(let dx=-4;dx<=4;dx++)for(let y=floor;y<=floor+4;y++){
+  if(dx===0&&dz===-2&&y>floor)continue;
+  const outer=Math.abs(dx)===4||Math.abs(dz)===3||y===floor||y===floor+4;
+  put(dx,y,dz,outer?(qcCaveRandom(x+dx,y+19102,z+dz)<.20?462:stone):0);
+ }
+ // Fence on the accessible front; side and back walls keep the resident below ground.
+ for(let y=floor+1;y<=floor+3;y++){
+  for(let dx=1;dx<=3;dx++){put(dx,y,-1,stone);put(dx,y,2,stone)}
+  for(let dz=0;dz<=1;dz++)put(1,y,dz,111);
+ }
+ put(-3,floor+1,-1,stone);put(-3,floor+2,-1,QC_REDSTONE_TORCH);
+ put(-2,floor+1,2,stone);put(-2,floor+2,2,QC_BREWER);
+ qcGeneratedChest('igloo',x-3,floor+1,z+1);
+ qcIglooVillagers.push({id:'igloo-'+x+'-'+z,p:[x+2.5,floor+1,z+.5]});
 }
 function qcBalanceDiamondOre(){
  if(generatorVersion<10||qcDimName!=='overworld')return;
@@ -5104,7 +5207,8 @@ function qcNearbyNetherLight(x,y,z,softSource=false){
 const FACES=[[[-1,0,0],.85,'01001 00000 01111 00110'],[[1,0,0],.85,'11101 10100 11011 10010'],
  [[0,-1,0],.7,'10110 00100 10011 00001'],[[0,1,0],1,'01111 11101 01010 11000'],
  [[0,0,-1],.8,'10000 00010 11001 01011'],[[0,0,1],.9,'00100 10110 01101 11111']];
-const chunks=[],grassTint=new Map(),waterTint=new Map(),waterBlue=new THREE.Color('#397acb'),warmWaterGreen=new THREE.Color('#83c694'),swampBrown=new THREE.Color('#93734e');
+const chunks=[],waterBlue=new THREE.Color('#397acb'),warmWaterGreen=new THREE.Color('#83c694'),swampBrown=new THREE.Color('#93734e');
+let grassTint=new Map(),waterTint=new Map();
 // The fluid remains ordinary water: only water touching sulfur is mineralized.
 const qcSulfurRgb=[.35,.74,.112],qcSulfurStone=id=>id===215;
 function qcSulfurWater(x,y,z,id=get(x,y,z)){
@@ -5122,7 +5226,7 @@ const qcPearlBiomeTones=[
  [.68,.77,.95],[.39,.98,.83],[.86,.75,.77],
  [.50,.82,1],[1,.78,.57],[.45,.77,1]
 ];
-const qcPearlBiomeTints=new Map();
+let qcPearlBiomeTints=new Map();
 function qcPearlBiomeTone(x,z){
  const w=biomeWeights(x,z),tone=[0,0,0];
  for(let i=0;i<qcPearlBiomeTones.length;i++)for(let c=0;c<3;c++)tone[c]+=w[i]*qcPearlBiomeTones[i][c];
@@ -5435,7 +5539,7 @@ const qcSunflowerGeometry=(()=>{
 })();
 const qcMeshFaces=FACES.map(([n,l,pattern])=>[n,l,pattern.split(' ').map(p=>Array.from(p,Number))]);
 // Sparse metadata for horizontal blocks, including branches on native tall oaks.
-const qcNativeOakAxes=new Map(),qcBlockAxes=new Map();let qcBlockAxisData=null;
+const qcBlockAxes=new Map();let qcNativeOakAxes=new Map(),qcBlockAxisData=null;
 function qcSideAxis(p,hit){
  const a=p===hit.c?hit.prev:p,b=hit.c;
  if(!a||a[1]!==b[1])return 0;
@@ -6968,6 +7072,7 @@ function spawnEggMob(id,x,y,z,saved=null,naturalSpawn=false,variant=null,blockSp
  const egg=EGGS.get(id);
  if(!egg||!inside(Math.floor(x),Math.floor(y),Math.floor(z))||!naturalSpawn&&qcEggSpawnCount()>=QC_MANUAL_EGG_LIMIT)return false;
  if(naturalSpawn&&!blockSpawner&&!qcNaturalMobClear(x,y,z))return false;
+ if(id===QC_VILLAGER_EGG||id===QC_ZOMBIE_VILLAGER_EGG)return qcVillageEgg(id,x,y,z,saved);
  if(egg[0]==='turtle'){
   const idAt=get(Math.floor(x),Math.floor(y),Math.floor(z));
   if(!saved&&(qcSolid(idAt)||isLava(idAt)))return false;
@@ -7075,7 +7180,7 @@ function qcSpawnNaturalHostile(cave,rand=Math.random,count=1){
  for(const [x,y,z] of candidates){
   if(occupancy.some(m=>Math.hypot(m.x-x-.5,m.y-y,m.z-z-.5)<1.8))continue;
   const roll=rand(),kind=roll<.45?'zombie':roll<.86?'skeleton':'creeper';
-  const id=EGG_ID.get(qcNaturalHostileKey(x,y,z,kind,cave));
+  const id=kind==='zombie'&&rand()>=.94?QC_ZOMBIE_VILLAGER_EGG:EGG_ID.get(qcNaturalHostileKey(x,y,z,kind,cave));
   if(id&&spawnEggMob(id,x+.5,y,z+.5,null,true)){
    const m=mobs.at(-1);m.placedEgg=0;m.qcNaturalHostile=flag;occupancy.push(m);
    if(++spawned>=budget)break;
@@ -7881,6 +7986,7 @@ for(const [l,names] of Object.entries({en:['Ink Sac','Glow Ink Sac'],ru:['Чер
 const QC_SILVERFISH_EGG=9080,QC_ENDERMITE_EGG=9081;
 const QC_SULFUR_CUBE_EGG=9090;
 const QC_TYPES={
+ 'zombie-villager':{en:'Zombie Villager',ru:'Зомби-житель',uk:'Зомбі-селянин',es:'Aldeano zombi',hp:20,drop:16,xp:5,h:1.78,r:.32,s:1.58,hit:3,c:0x739653,hostile:true},
  villager:{en:'Villager',ru:'Житель',uk:'Селянин',es:'Aldeano',hp:20,drop:0,xp:0,h:1.78,r:.32,s:1.35,hit:0,c:0xb88562},
  turtle:{en:'Turtle',ru:'Черепаха',uk:'Черепаха',es:'Tortuga',c:0x689342,hp:16,drop:0,xp:2,h:.62,r:.48,s:1.25,hit:0},
  sulfur_cube:{en:'Sulfur Cube',ru:'Серный куб',uk:'Сірчаний куб',es:'Cubo de azufre',c:0xe0ce59,hp:14,drop:0,xp:2,h:.87,r:.42,s:1.2},
@@ -7910,9 +8016,16 @@ const QC_TYPES={
  blab:{en:'Blab',ru:'Блаб',uk:'Блаб',es:'Blab',c:0x30a8ef,hp:14,drop:0,xp:2,h:.84,r:.45,s:1.9,hit:0}
 };
 for(const [i,[type,v]] of Object.entries(QC_TYPES).entries()){
- if(type==='villager')continue; // Residents come from villages, not a reusable spawn-egg ID.
+ if(type==='villager'||type==='zombie-villager')continue; // Explicit stable spawn-egg IDs below.
  const id=type==='turtle'?QC_TURTLE_SPAWN_EGG:type==='sulfur_cube'?QC_SULFUR_CUBE_EGG:type==='silverfish'?QC_SILVERFISH_EGG:type==='endermite'?QC_ENDERMITE_EGG:type==='glow_squid'?QC_GLOW_SQUID_EGG:type==='squid'?QC_SQUID_EGG:type==='goat'?6202:type==='bee'?574:type==='slime'?575:type==='magma_cube'?QC_MAGMA_EGG:type==='bat'?QC_BAT_EGG:type==='ghast'?491:type==='hoglin'?492:type==='zoglin'?493:type==='singer'?494:type==='axolotl'?495:type==='rabbit'?339:type==='fox'?343:330+['enderman','blaze','piglin','zombified_piglin','warden','wither','dragon','blab'].indexOf(type);EGGS.set(id,[type,v.en,v.ru,v.uk,v.c,type==='silverfish'?0xd6dce1:type==='endermite'?0xb47ac9:type==='blab'?0xa9f3ff:0x302844,v.drop]);EGG_ID.set(type,id);ITEM_EMOJI[id]='🥚';
  for(const l of ['en','ru','uk','es'])if(I18N[l])I18N[l].items[id]=({en:v.en+' Spawn Egg',ru:'Яйцо призыва: '+v.ru,uk:'Яйце виклику: '+v.uk,es:'Huevo generador: '+v.es})[l];
+}
+for(const [id,key,en,ru,uk,es,body,spot] of [
+ [QC_VILLAGER_EGG,'villager','Villager','Житель','Селянин','Aldeano',0xb78657,0xe6ceb1],
+ [QC_ZOMBIE_VILLAGER_EGG,'zombie-villager','Zombie Villager','Зомби-житель','Зомбі-селянин','Aldeano zombi',0x739653,0x514337]
+]){
+ EGGS.set(id,[key,en,ru,uk,body,spot,0]);EGG_ID.set(key,id);ITEM_EMOJI[id]='🥚';
+ qcNameItem(id,[en+' Spawn Egg','Яйцо призыва: '+ru,'Яйце виклику: '+uk,'Huevo generador: '+es]);
 }
 const QC_DESERT_ZOMBIE_EGG=6200,QC_DESERT_SKELETON_EGG=6201,QC_GOAT_EGG=6202;
 for(const [id,key,en,ru,uk,es,body,spot,drop] of [
@@ -8890,7 +9003,7 @@ function qcStepXp(dt){
   o.mesh.rotation.y+=dt*3;
  }
 }
-function qcMobSave(){return {qcVillagers:qcVillageSave(),qcBastionGarrison:qcMobDim()==='nether'&&qcBastionMazeEnabled()?true:undefined,qcXp:qcMobXp,qcBossFlags:{...qcBossFlag},qcSpecialMobs:mobs.filter(m=>m.qcType&&!m.dead&&m.hp>0&&!qcBreedFood(m.kind)&&(m.qcBaby>0||m.tame||m.placedEgg||m.qcPortalSaved||m.qcBastionGuard||m.qcType==='wither'||m.qcType==='dragon'||m.qcType==='warden'||m.qcType==='axolotl'||m.qcType==='sulfur_cube'&&m.qcCargo)).map(m=>({type:m.qcType,p:[m.x,m.y,m.z],hp:m.hp,yaw:m.yaw,tame:m.tame,sitting:m.qcType==='blab'&&m.tame===true&&m.qcSitting===true||undefined,coat:m.coat,egg:m.placedEgg,portal:m.qcPortalSaved===true,bastionGuard:m.qcBastionGuard===true,qcQuiet:m.qcType==='warden'?m.qcQuiet:undefined,qcBaby:m.qcBaby,qcBabyUntil:m.qcBabyUntil,cargo:m.qcCargo||undefined,cargoCopy:m.qcCargoCopy||undefined,elixirs:qcElixirState(m,QC_MOB_ELIXIRS)})),qcPendingSkulls:qcSkulls.map(x=>x.p),qcCrystalsVersion:1,qcPendingCrystals:qcCrystals.map(x=>x.p),qcTurtleEggs:[...qcTurtleEggs]}}
+function qcMobSave(){return {qcVillagers:qcVillageSave(),qcBastionGarrison:qcMobDim()==='nether'&&qcBastionMazeEnabled()?true:undefined,qcXp:qcMobXp,qcBossFlags:{...qcBossFlag},qcSpecialMobs:mobs.filter(m=>m.qcType&&m.qcType!=='villager'&&m.qcType!=='zombie-villager'&&!m.dead&&m.hp>0&&!qcBreedFood(m.kind)&&(m.qcBaby>0||m.tame||m.placedEgg||m.qcPortalSaved||m.qcBastionGuard||m.qcType==='wither'||m.qcType==='dragon'||m.qcType==='warden'||m.qcType==='axolotl'||m.qcType==='sulfur_cube'&&m.qcCargo)).map(m=>({type:m.qcType,p:[m.x,m.y,m.z],hp:m.hp,yaw:m.yaw,tame:m.tame,sitting:m.qcType==='blab'&&m.tame===true&&m.qcSitting===true||undefined,coat:m.coat,egg:m.placedEgg,portal:m.qcPortalSaved===true,bastionGuard:m.qcBastionGuard===true,qcQuiet:m.qcType==='warden'?m.qcQuiet:undefined,qcBaby:m.qcBaby,qcBabyUntil:m.qcBabyUntil,cargo:m.qcCargo||undefined,cargoCopy:m.qcCargoCopy||undefined,elixirs:qcElixirState(m,QC_MOB_ELIXIRS)})),qcPendingSkulls:qcSkulls.map(x=>x.p),qcCrystalsVersion:1,qcPendingCrystals:qcCrystals.map(x=>x.p),qcTurtleEggs:[...qcTurtleEggs]}}
 function qcSpawnSiftAxolotls(count=1){
  if(qcDimName!=='sift')return 0;
  const wild=mobs.filter(m=>m.qcType==='axolotl'&&!m.placedEgg&&!m.dead&&m.hp>0);
@@ -9488,6 +9601,7 @@ function qcSpawnMountainGoats(){
 }
 function qcUpdateMob(m,dt){
  if(m.qcType==='villager'){qcUpdateVillager(m,dt);return}
+ if(m.qcType==='zombie-villager'&&qcStepZombieVillageCure(m,dt))return;
  qcApplyKnock(m,dt);
  const v=QC_TYPES[m.qcType],k=m.qcType,dx=P.x-m.x,dz=P.z-m.z,d=Math.hypot(dx,dz),dist=Math.hypot(dx,P.y-m.y,dz);
  m.phase+=dt;m.wander-=dt;m.pet=Math.max(0,m.pet-dt);m.anger=Math.max(0,m.anger-dt);m.trade=(m.trade||0)-dt;

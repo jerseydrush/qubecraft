@@ -76,6 +76,32 @@ try{
  await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27},sessionId);
  assert(await run(`!document.querySelector('#qc-village-trade')&&playing`));
  console.log('PASS landscape layout and Escape returns to gameplay');
+ assert(await run(`(()=>{
+  const cured=qcAddVillager({qcVillageId:'trade-cured',qcProfession:'farmer',p:[P.x+.8,P.y,P.z],qcTradeStocks:[1,0,0,0]});
+  const nitwit=qcAddVillager({qcVillageId:'trade-nitwit',qcProfession:'nitwit',p:[P.x,P.y,P.z+1]});
+  if(!cured||!nitwit)return false;
+  cured.qcCured=true;giveToHotbar(QC_WHEAT,13,undefined,false);
+  if(!qcOpenVillageTrade(cured)||!document.querySelector('[data-trade="0"]').textContent.includes('13 ×'))return false;
+  if(!qcVillageTradeExecute(cured,0).ok||P.inv[QC_WHEAT]||P.inv[QC_EMERALD]!==2||cured.qcTradeStocks[0]!==0)return false;
+  qcCloseVillageTrade();
+  if(!qcOpenVillageTrade(nitwit)||document.querySelectorAll('[data-trade]').length!==0)return false;
+  qcCloseVillageTrade();
+  return true;
+ })()`));
+ console.log('PASS permanent cure discount, unchanged payout, and no offers for a nitwit');
+ assert(await run(`(()=>{
+  if(QC_BREW_RECIPES.get(158)?.join(',')!==[QC_WATER_FLASK,QC_WEAKNESS_POTION].join(','))return false;
+  const splash=QC_SPLASH_BY_BASE.get(QC_WEAKNESS_POTION),m=qcVillageTradeTarget('trade-check');
+  if(splash!==QC_WEAKNESS_SPLASH||qcPotionInfo(splash)?.key!=='weakness'||!m)return false;
+  qcSplashImpact(new THREE.Vector3(m.x,m.y+.6,m.z),splash,m);
+  if(qcEffectTime(m,'weakness')<=0||qcWeakAttack(8,m)!==4)return false;
+  const saved=qcElixirState(m,QC_MOB_ELIXIRS),clone={};
+  qcLoadElixirState(clone,saved,QC_MOB_ELIXIRS);
+  if(qcEffectTime(clone,'weakness')<=0||qcEffectLevel(clone,'weakness')!==1)return false;
+  qcStepMobElixirs(m,100);
+  return qcEffectTime(m,'weakness')===0&&qcWeakAttack(8,m)===8;
+ })()`));
+ console.log('PASS survival weakness recipe, real splash impact, mitigation, effect expiry and save format');
  assert.deepEqual(log,[]);
 }finally{
  ws?.close();child.kill();await game.close();

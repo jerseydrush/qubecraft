@@ -7,7 +7,8 @@
   farmer:[[wheat,16,emerald,1,12],[potato,18,emerald,1,12],[emerald,1,bread,5,12],[emerald,1,apple,3,8]],
   smith:[[coal,18,emerald,1,10],[iron,5,emerald,1,8],[emerald,3,shield,1,6],[emerald,5,ironPick,1,4]],
   librarian:[[paper,24,emerald,1,12],[book,4,emerald,1,8],[emerald,3,bookshelf,1,8],[emerald,1,lantern,1,8]],
-  cartographer:[[paper,28,emerald,1,10],[glassPane,16,emerald,1,8],[emerald,3,compass,1,5],[emerald,1,glass,4,8]]
+  cartographer:[[paper,28,emerald,1,10],[glassPane,16,emerald,1,8],[emerald,3,compass,1,5],[emerald,1,glass,4,8]],
+  unemployed:[],nitwit:[]
  }).map(([role,offers])=>[role,Object.freeze(offers.map(Object.freeze))])));
  const roles=Object.freeze(Object.keys(catalog));
  const offers=role=>Object.hasOwn(catalog,role)?catalog[role]:[];
@@ -17,12 +18,13 @@
    return value===undefined?entry[4]:Number.isInteger(value)?Math.max(0,Math.min(entry[4],value)):0;
   });
  }
- function inspect(role,raw,index,inventory){
+ const price=(offer,cured=false)=>cured===true?Math.max(1,Math.round(offer[1]*.8)):offer[1];
+ function inspect(role,raw,index,inventory,cured=false){
   if(!Number.isInteger(index))return {ok:false,reason:'invalid'};
   const offer=offers(role)[index];if(!offer)return {ok:false,reason:'invalid'};
   const stock=normalizeStocks(role,raw);
   if(!stock[index])return {ok:false,reason:'sold'};
-  const [input,quantity,output,yieldCount]=offer,source=inventory.stacks(input),take=[];
+  const [input,,output,yieldCount]=offer,quantity=price(offer,cured),source=inventory.stacks(input),take=[];
   let missing=quantity,freedSlots=0;
   for(let slot=source.length-1;slot>=0&&missing;slot--){
    const count=Math.min(missing,source[slot]);if(!count)continue;
@@ -36,5 +38,5 @@
   stock[index]--;
   return {ok:true,input,output,yieldCount,take,stock};
  }
- scope.QCVillageTrade=Object.freeze({roles,offers,normalizeStocks,inspect});
+ scope.QCVillageTrade=Object.freeze({roles,offers,price,normalizeStocks,inspect});
 })(globalThis);

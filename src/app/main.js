@@ -2,28 +2,58 @@
 qcSetupControls();view();applyLang();qcStartLanternIndex();qcProfileInit();
 const preview=new THREE.Scene();preview.background=new THREE.Color('#8fc7f0');preview.fog=new THREE.Fog('#8fc7f0',13,34);
 const previewCamera=new THREE.PerspectiveCamera(59,1,.1,105),previewMeshes=[],previewClouds=[];
-let previewY=37,qcPreviewMaterials=[];
+let previewY=37,previewTargetY=20,qcPreviewMaterials=[],qcPreviewJob=null;
 function qcDisposePanorama(){
  const geometries=new Set(),materials=new Set(qcPreviewMaterials);
  preview.traverse(obj=>{if(obj.geometry)geometries.add(obj.geometry);if(obj.material)for(const m of Array.isArray(obj.material)?obj.material:[obj.material])materials.add(m)});
  for(const geo of geometries)geo.dispose();for(const mat of materials)mat.dispose();
  preview.clear();previewMeshes.length=previewClouds.length=qcPreviewMaterials.length=0;
 }
-function buildPanorama(){
- if(preview.children.length)qcDisposePanorama();previewY=37;
- const saved={data,seed,edits,generatorVersion,worldConfig},brightMats=mats.map(m=>m.clone());qcPreviewMaterials=brightMats;
- try{
-  seed=68539;edits={};worldConfig={type:'normal',biome:'Plains'};generatorVersion=3;
-  generate();grassTint.clear();waterTint.clear();qcPearlBiomeTints.clear();
-  for(let x=32;x<65;x++)for(let z=32;z<65;z++)for(let y=H-2;y>=previewY-3;y--)if(get(x,y,z)){previewY=Math.max(previewY,y+4);break}
-  for(let cx=1;cx<=4;cx++)for(let cz=1;cz<=4;cz++)build(cx,cz,preview,previewMeshes,brightMats);
- }finally{({data,seed,edits,generatorVersion,worldConfig}=saved);grassTint.clear();waterTint.clear();qcPearlBiomeTints.clear()}
+// Preview renders the current overworld surface, without underground decoration or save metadata.
+function* qcPanoramaSteps(){
+ const heights=yield* generateTerrain(true);
+ previewTargetY=Math.max(17,heights[48+48*N])+1;
+ for(let x=34;x<=62;x++)for(let z=34;z<=62;z++)for(let y=H-1;y>=previewY-4;y--){
+  if(get(x,y,z)){previewY=Math.max(previewY,y+4);break}
+ }
+ const order=[];
+ for(let x=1;x<=4;x++)for(let z=1;z<=4;z++)order.push([x,z]);
+ order.sort(([ax,az],[bx,bz])=>Math.max(Math.abs(ax-2.5),Math.abs(az-2.5))-Math.max(Math.abs(bx-2.5),Math.abs(bz-2.5)));
+ for(const [x,z] of order){
+  const geometry=yield* qcBuildMeshRows(x,z,null,true,true,null,false);
+  qcInstallChunkMesh(x,z,preview,previewMeshes,qcPreviewMaterials,geometry);yield;
+ }
  const cloudMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.78});
- for(const [x,y,z,w] of [[30,43,27,13],[57,43,25,11],[71,44,46,14],[22,41,55,12],[48,44,72,14]]){
-  const c=new THREE.Mesh(new THREE.BoxGeometry(w,.95,5),cloudMat);c.position.set(x,y,z);preview.add(c);previewClouds.push([c,x]);
+ for(const [x,offset,z,w] of [[30,7,27,13],[57,7,25,11],[71,8,46,14],[22,5,55,12],[48,8,72,14]]){
+  const cloud=new THREE.Mesh(new THREE.BoxGeometry(w,.95,5),cloudMat);
+  cloud.position.set(x,previewY+offset,z);preview.add(cloud);previewClouds.push([cloud,x]);
  }
 }
-buildPanorama();
+let qcPreviewData;
+const qcPreviewAxes=new Map(),qcPreviewGrass=new Map(),qcPreviewWater=new Map(),qcPreviewPearl=new Map();
+const qcPreviewTerrainConfig={type:'normal',biome:'Plains'};
+const qcPreviewVersion=qcGeneratorForSave();
+function qcStepPanorama(){
+ if(!qcPreviewJob||document.hidden)return;
+ const saved={data,seed,edits,generatorVersion,worldConfig,N,H,MIN_Y,CHUNKS,qcDimName,qcFlatTerrain,
+  qcWarmOceansEnabled,qcFancyOakEnabled,qcDeepPowderEnabled,qcNativeOakAxes,grassTint,waterTint,qcPearlBiomeTints,qcMeshLighting};
+ try{
+  data=qcPreviewData;seed=68539;edits={};generatorVersion=qcPreviewVersion;worldConfig=qcPreviewTerrainConfig;
+  N=128;H=64;MIN_Y=0;CHUNKS=N/C;qcDimName='overworld';qcFlatTerrain=false;
+  qcWarmOceansEnabled=qcFancyOakEnabled=qcDeepPowderEnabled=true;qcNativeOakAxes=qcPreviewAxes;
+  grassTint=qcPreviewGrass;waterTint=qcPreviewWater;qcPearlBiomeTints=qcPreviewPearl;
+  qcMeshLighting=qcPreviewLight;
+  const stop=performance.now()+4;
+  do{if(qcPreviewJob.next().done){qcPreviewJob=null;break}}while(performance.now()<stop);
+  qcPreviewData=qcPreviewJob?data:undefined;
+ }catch(error){qcPreviewJob=null;qcPreviewData=undefined;console.warn('Panorama unavailable',error)}
+ finally{({data,seed,edits,generatorVersion,worldConfig,N,H,MIN_Y,CHUNKS,qcDimName,qcFlatTerrain,
+  qcWarmOceansEnabled,qcFancyOakEnabled,qcDeepPowderEnabled,qcNativeOakAxes,grassTint,waterTint,qcPearlBiomeTints,qcMeshLighting}=saved)}
+ if(!qcPreviewJob){qcPreviewAxes.clear();qcPreviewGrass.clear();qcPreviewWater.clear();qcPreviewPearl.clear();for(const cache of Object.values(qcPreviewLight))cache.clear()}
+}
+const qcPreviewLight={sky:new Map(),faces:new Map(),ambient:new Map(),soft:new Map(),torches:new Map()};
+qcPreviewMaterials=mats.map(material=>material.clone());
+qcPreviewJob=qcPanoramaSteps();
 addEventListener('pagehide',event=>{if(!event.persisted)qcDisposePanorama()});
 const savedPreview=load('qc_world');
 if(savedPreview){try{validateWorld(savedPreview);hasStarted=true;applyLang()}catch{}}
@@ -32,7 +62,7 @@ function renderPanorama(t){
  if(previewCamera.aspect!==camera.aspect||previewCamera.fov!==fov){previewCamera.aspect=camera.aspect;previewCamera.fov=fov;previewCamera.updateProjectionMatrix()}
  const ms=reducedMotion.matches?0:t,a=.9+ms*.000085;
  previewCamera.position.set(48+Math.cos(a)*13,previewY+Math.sin(a)*.9,48+Math.sin(a)*13);
- previewCamera.lookAt(48,20,48);
+ previewCamera.lookAt(48,Math.min(previewY-5,previewTargetY),48);
  for(const [cloud,x] of previewClouds)cloud.position.x=18+wrap(x-18+ms*.0008,0,66);
  renderer.render(preview,previewCamera);
 }
@@ -129,7 +159,7 @@ renderer.setAnimationLoop(t=>{
  const inMenu=['menu','worlds','world-create','settings','qc15-network','qc-profile-screen','qc-language-screen'].some(id=>$(id)&&!$(id).classList.contains('hide'));
  if(canvas.classList.contains('qc-menu-view')!==inMenu)canvas.classList.toggle('qc-menu-view',inMenu);
  qcTickCaptions(inMenu);qcTickAudio(dt,inMenu);
- if(!worldLoaded||inMenu&&panoramaMenu){qcHeatVisual(true);renderPanorama(t);return}
+ if(!worldLoaded||inMenu&&panoramaMenu){qcHeatVisual(true);qcStepPanorama();renderPanorama(t);return}
  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('item-toast').classList.remove('show')}
   qc15NetTick(dt);
   if(playing&&qc15Guest()){if(qc15Room.ready){physics(dt);updateMining(dt);qcStepPlayerArrows(dt)}}

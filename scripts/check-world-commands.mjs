@@ -129,6 +129,19 @@ try{
  const guest=await createPage(true);
  await guest.run("qcProfileSave('Guest_Commands');qc15ShowNet();qc15SetMode('private');qc15PrivateUrl.value=location.origin.replace('http','ws');qc15Code.value="+JSON.stringify(code)+";void qc15ConnectUI(false)");
  await until(()=>guest.run("qc15Room?.ready && worldLoaded && playing"));
+ async function quickMode(target){
+  for(const [type,key,keycode] of [['keyDown','F3',114],['keyDown','F4',115],['keyUp','F4',115],['keyUp','F3',114]])
+   await call('Input.dispatchKeyEvent',{type,key,code:key,windowsVirtualKeyCode:keycode},target);
+ }
+ await run("window.qcModeBefore=qcCurrentMode();worldConfig.allowCheats=false");
+ await quickMode(sessionId);
+ assert(await run("qcCurrentMode()===window.qcModeBefore && qcSwitcher.classList.contains('hide') && qcChatLog.at(-1).includes('cheats are disabled')"));
+ await run("worldConfig.allowCheats=true");
+ await guest.run("window.qcModeBefore=qcCurrentMode()");
+ await quickMode(guest.sessionId);
+ assert(await guest.run("qcCurrentMode()===window.qcModeBefore && qcSwitcher.classList.contains('hide') && qcChatLog.at(-1).includes('only the host')"));
+ console.log('PASS F3+F4 explains disabled cheats to host and host-only permissions to guest');
+
  assert(await guest.run(()=>{
   const before=P.inv[2];runCmd('/give dirt 2');runCmd('/say denied-body');
   const [give,say]=qcCommandAudit.slice(-2);

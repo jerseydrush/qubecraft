@@ -63,23 +63,23 @@ function qcPackAudioSource(buffer,volume,loop,end,bus=audio.destination){
  node.start();
  return v;
 }
-function qcPackFx(key,level){
+function qcPackFx(key,level,ui=false){
  const keys=typeof key==='string'?[key]:key;
  let buf;
  for(const k of keys){buf=qcPackAudioBuffers.get(k);if(buf)break}
  if(!buf)return false;
- const world=!keys.includes('click');
+ const world=!ui;
  if(!cfg.snd||!(level>0)||world&&!qcWorldAudioLive()||qcPackAudioShots.size>=18)return true;
  if(!audio||audio.state!=='running')qcStartSound();
  if(audio?.state==='running')safe(()=>{
   const v=qcPackAudioSource(buf,Math.min(1,level)*.44,false,x=>qcPackAudioShots.delete(x),world?qcAudio.worldFxGain:audio.destination);
-  qcPackAudioShots.add(v);
+  v.world=world;qcPackAudioShots.add(v);
  });
  return true;
 }
 function qcPackLoop(lane,key,level,loop,identity=null){
  const old=qcPackAudioTracks.get(lane),buf=qcPackAudioBuffers.get(key);
- const on=buf&&cfg.snd&&level>0&&audio?.state==='running';
+ const on=buf&&cfg.snd&&level>0&&audio?.state==='running'&&(lane!=='record'||qcWorldAudioLive());
  if(old&&(!on||old.key!==key||old.buffer!==buf||old.identity!==identity)){
   qcPackDisposeAudio(old,lane==='menu'?.64:true);qcPackAudioTracks.delete(lane);
  }
