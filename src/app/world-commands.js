@@ -27,9 +27,16 @@ function qcCommandAuditLines(){
 }
 function qcCommandAccess(entry){
  if(!QCCommandSyntax.accepts(entry,true))return 'unknown';
+ if(entry.head==='op'||entry.head==='unop'){
+  if(typeof qc15Room==='undefined'||!qc15Room?.host)return 'host';
+  if(entry.head==='unop')return 'submitted';
+ }
+ if(entry.head==='say'&&typeof qc15Room!=='undefined'&&qc15Room&&!qc15Room.host){
+  if(!qc15CanOperate())return 'host';
+  return worldConfig.allowCheats===false?'cheats':'submitted';
+ }
  if(!QCCommandSyntax.accepts(entry,worldLoaded?worldConfig.allowCheats:true))return 'cheats';
- if(typeof qc15Room!=='undefined'&&qc15Room&&!qc15Room.host&&
-   (entry.head==='say'||!QCCommandSyntax.isPublic(entry)&&!entry.head.includes(':')))return 'host';
+ if(typeof qc15Room!=='undefined'&&qc15Room&&!qc15Room.host&&!QCCommandSyntax.isPublic(entry)&&!entry.head.includes(':')&&!qc15CanOperate())return 'host';
  if(!worldLoaded&&!['help','list','say','me'].includes(entry.head))return 'world';
  return 'submitted';
 }
@@ -122,6 +129,15 @@ function qcCommandRespawn(entry){
 }
 function qcModernCommand(entry){
  const {head,tokens,body}=entry;
+ if(head==='op'||head==='unop'){
+  if(tokens.length!==1){addChat('/'+head+' <nickname>');return true;}
+  const grant=head==='op',result=qc15SetOperator(tokens[0],grant);
+  if(result===true||result==='ok'||result?.ok)qcCommandSay((grant?'Operator granted: ':'Operator removed: ')+tokens[0],(grant?'Права оператора выданы: ':'Права оператора отозваны: ')+tokens[0]);
+  else if(result==='host'||result?.reason==='host')qcCommandSay('Only the room host can manage operators.','Только хост может управлять операторами.');
+  else if(result==='disabled'||result?.reason==='disabled')qcCommandSay('Enable cheats in the Multiplayer menu first.','Сначала включи читы в меню мультиплеера.');
+  else qcCommandSay('No unique online guest with that nickname.','Гость с таким ником не найден или ник неоднозначен.');
+  return true;
+ }
  if(typeof qcAddonCommand==='function'&&head.includes(':'))return qcAddonCommand(entry.raw);
  if(head==='fill'||head==='setblock'){qcCommandBlock(entry);return true}
  if(head==='spawnpoint'||head==='setworldspawn'){qcCommandRespawn(entry);return true}
@@ -145,8 +161,8 @@ function qcModernCommand(entry){
   addChat(got?'+'+got+' × '+qcClearName(id):qc13Text('Inventory full','Инвентарь заполнен','Інвентар заповнений','Inventario lleno'));return true;
  }
  if(head==='help'){
-  addChat(qc13Text('Commands: /tp (/teleport), /setworldspawn, /spawnpoint, /gamerule, /time set|add|query, /weather, /give, /clear, /summon, /kill, /effect give|clear, /gamemode, /setblock, /fill, /difficulty, /list, /seed, /say, /me.',
-  'Команды: /tp (/teleport), /setworldspawn, /spawnpoint, /gamerule, /time set|add|query, /weather, /give, /clear, /summon, /kill, /effect give|clear, /gamemode, /setblock, /fill, /difficulty, /list, /seed, /say, /me.'));
+  addChat(qc13Text('Commands: /tp (/teleport), /setworldspawn, /spawnpoint, /gamerule, /time set|add|query, /weather, /give, /clear, /summon, /kill, /effect give|clear, /gamemode, /setblock, /fill, /difficulty, /list, /seed, /say, /me. Room host: /op and /unop.',
+  'Команды: /tp (/teleport), /setworldspawn, /spawnpoint, /gamerule, /time set|add|query, /weather, /give, /clear, /summon, /kill, /effect give|clear, /gamemode, /setblock, /fill, /difficulty, /list, /seed, /say, /me. Для хоста: /op и /unop.'));
   return true;
  }
  return false;
@@ -155,11 +171,12 @@ function qcExtraCommandChoices(raw){
  const words=raw.trimStart().split(/ +/),alias=words[0]?.toLowerCase();
  const slot=words.at(-1)||'',head=QCCommandSyntax.aliases[alias?.slice(1)]||alias?.slice(1);
  if(words.length===1){
-  const extra=['/teleport','/setworldspawn','/spawnpoint','/setblock','/fill','/list','/say','/me'];
+  const extra=['/teleport','/setworldspawn','/spawnpoint','/setblock','/fill','/list','/say','/me','/op','/unop'];
   if(typeof qcAddonAliases==='function')extra.push(...qcAddonAliases());
   return extra.filter(cmd=>cmd.toLowerCase().startsWith(raw.toLowerCase()));
  }
  const start=words.slice(0,-1).join(' ')+' ',match=choices=>choices.filter(item=>item.startsWith(slot.toLowerCase())).map(item=>start+item);
+ if((head==='op'||head==='unop')&&words.length===2&&qc15Room?.host)return qc15Roster.filter(p=>p.id!==qc15Room.id&&p.ready&&p.nick.toLowerCase().startsWith(slot.toLowerCase())).map(p=>start+p.nick);
  if(head==='time'){
   if(words.length===2)return match(['set','add','query']);
   if(words.length===3&&words[1]==='query')return match(['day','daytime','gametime','night','noon','midnight']);

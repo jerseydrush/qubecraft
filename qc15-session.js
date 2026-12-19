@@ -1,8 +1,10 @@
 /* The host game is the simulation authority. The relay never applies guest inventory/voxel state. */
 'use strict';
+const qc15ValidAccountMode=mode=>['survival','creative','adventure','spectator'].includes(mode);
+const qc15AccountMode=(account,room=qc15Room)=>qc15ValidAccountMode(account?.mode)?account.mode:(room?.guestMode||'survival');
 function qc15Personal(){
  return {p:[P.x,P.y,P.z,P.yaw,P.pitch],inv:P.inv,ar:P.armor||{},hp:P.hp,hg:P.hg,sp:P.spawn,
-  hotbar,activeSlot,invWear:qcInvWear,armorWear:qcArmorWear,invStacks:qcStackSave(),hotStacks:qcHotStackRefs,
+  mode:qcCurrentMode(),hotbar,activeSlot,invWear:qcInvWear,armorWear:qcArmorWear,invStacks:qcStackSave(),hotStacks:qcHotStackRefs,
   qcOffHand,qcElixirs:qcElixirState(P,QC_SELF_ELIXIRS)};
 }
 function qc15NewAccount(){
@@ -24,9 +26,9 @@ function qc15WithPlayer(a,operation){
  invW=qcInvWear,arW=qcArmorWear,off=qcOffHand,eye=eyeOffset,height=bodyHeight,offUse=qcOffUse,
  swing=handSwing,shoot=qcBowDraw,held=qcHeldBlock,shield=qcShieldUse,sleep=qc15Sleeping,
  savedMode=gameMode,savedAdventure=qcAdventure,savedTrident=qcTridentDraw,savedDash=qcTridentDash,savedFishing=qcBobber,savedLine=qcBobLine.visible;
- qc15HostPoseForPvP={p:[P.x,P.y,P.z],hp:P.hp,bed:!!qc15Sleeping};qc15Acting=a;
+ qc15HostPoseForPvP={p:[P.x,P.y,P.z],hp:P.hp,bed:!!qc15Sleeping,mode:savedMode};qc15Acting=a;
  try{
-  const memberMode=qc15Room?.guestMode||savedMode;qcAdventure=memberMode==='adventure';gameMode=qcAdventure?'survival':memberMode;qc15EquipAccount(a,true);bodyHeight=STAND_HEIGHT;eyeOffset=STAND_HEIGHT-.2;
+  const memberMode=qc15AccountMode(a);qcAdventure=memberMode==='adventure';gameMode=qcAdventure?'survival':memberMode;qc15EquipAccount(a,true);bodyHeight=STAND_HEIGHT;eyeOffset=STAND_HEIGHT-.2;
   P.vx=P.vy=P.vz=0;qcBowDraw=null;qcTridentDraw=null;qcTridentDash=null;qcOffUse=false;qcShieldUse=null;qc15Sleeping=null;qcBobber=a.fishing||null;qcShieldUse=a.shield||null;
   return operation();
  } finally {
@@ -38,7 +40,7 @@ function qc15WithPlayer(a,operation){
 }
 function qc15SendInventory(id,a){
  const {p,inv,ar,hp,hg,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}=a;
- qc15Send({type:'inventory',to:id,data:{p,inv,ar,hp,hg,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}});
+ qc15Send({type:'inventory',to:id,data:{p,inv,ar,hp,hg,sp,mode:qc15AccountMode(a),hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}});
 }
 function qc15Patch(x,y,z){
  const r=qc15Room;
@@ -216,7 +218,7 @@ function qc15Snapshot(r,id){
  const world=worldPayload();
  // World geometry and objects are shared, never send the host's inventory or saves from other dimensions.
  const {p,inv,ar,hp,hg,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}=a;
- const snapshot={...world,p,inv,ar,hp,hg,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs,mode:r.guestMode,hardcore:false,hardcoreDead:false,
+ const snapshot={...world,p,inv,ar,hp,hg,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs,mode:qc15AccountMode(a,r),qc15Permission:qc15GuestPermission(r,id),hardcore:false,hardcoreDead:false,
   qcDeathCause:null,qcPoison:[0,0],qcBurn:[0,0,false],dimensions:{},qc15Players:undefined,
   qcEnderChest:undefined,enderChest:undefined};
  qc15Send({type:'snapshot',to:id,data:snapshot},r);
@@ -224,11 +226,11 @@ function qc15Snapshot(r,id){
 function qc15PoseRequest(r,id,p){
  const a=r.accounts.get(id);if(!a||!Array.isArray(p)||p.length!==5||!p.every(Number.isFinite))return;
  const now=performance.now(),dt=Math.min(.55,Math.max(.05,(now-(a.lastMove||now-100))/1000));a.lastMove=now;
- const [x,y,z,yaw,pitch]=p,maxSpeed=r.guestMode==='creative'?22:12;
+ const mode=qc15AccountMode(a,r),[x,y,z,yaw,pitch]=p,maxSpeed=mode==='spectator'?38:mode==='creative'?22:12;
  let q=[Math.max(.31,Math.min(N-.31,x)),Math.max(MIN_Y+.05,Math.min(H+64,y)),Math.max(.31,Math.min(N-.31,z)),yaw%6.28318531,Math.max(-1.55,Math.min(1.55,pitch))];
  const d=Math.hypot(q[0]-a.p[0],q[1]-a.p[1],q[2]-a.p[2]);
  if(a.bed)q=[...a.p.slice(0,3),...q.slice(3)];
- else if(d>maxSpeed*dt+.55||collides(...q.slice(0,3),CROUCH_HEIGHT)){
+ else if(d>maxSpeed*dt+.55||mode!=='spectator'&&collides(...q.slice(0,3),CROUCH_HEIGHT)){
   q=[...a.p.slice(0,3),...q.slice(3)];qc15Send({type:'move',to:id,data:q});
  }
  a.p=q;qc15MoveAvatar(id,a.bed?.pose||q,!!a.bed);
@@ -301,7 +303,7 @@ function qc15RemoteVillageTrade(r,id,account,intent){
  const respond=(result)=>qc15Send({type:'notice',to:id,data:{villageTrade:result}},r);
  if(!qc15VillageId(intent.id)||!Number.isSafeInteger(intent.trade)||intent.trade<0||intent.trade>=16||
   typeof qcVillageTradeExecute!=='function')return respond({ok:false,reason:'invalid'});
- if(account.hp<=0||account.bed||r.dim!==qcDimension()||r.lastData!==data||r.guestMode==='spectator')return respond({ok:false,reason:'blocked'});
+ if(account.hp<=0||account.bed||r.dim!==qcDimension()||r.lastData!==data||qc15AccountMode(account,r)==='spectator')return respond({ok:false,reason:'blocked'});
  const now=performance.now();
  if(now-(account.lastVillageTrade??-Infinity)<150)return respond({ok:false,reason:'busy'});
  account.lastVillageTrade=now;
@@ -319,7 +321,7 @@ function qc15RemoteVillageTrade(r,id,account,intent){
 }
 function qc15RemoteVillagerCure(r,id,account,intent){
  if(!qc15VillageId(intent.id)||typeof qcTryCureZombieVillager!=='function'||account.hp<=0||account.bed||
-  r.dim!==qcDimension()||r.lastData!==data||r.guestMode==='spectator')return;
+  r.dim!==qcDimension()||r.lastData!==data||qc15AccountMode(account,r)==='spectator')return;
  const now=Date.now();if(now-(account.lastVillagerCure||0)<150)return;
  account.lastVillagerCure=now;
  const target=mobs.find(m=>m.kind==='zombie-villager'&&m.qcVillageId===intent.id&&!m.dead&&m.hp>0);
@@ -335,9 +337,88 @@ function qc15RemoteVillagerCure(r,id,account,intent){
  if(used===true){dirty=true;qc15SendInventory(id,account);qc15Send({type:'actors',data:qc15ActorFrame(r)},r)}
  else if(used==='weakness')qc15Send({type:'notice',to:id,data:{villagerCure:'weakness'}},r);
 }
+function qc15GuestPermission(r,id){
+ return {operator:r.operators?.has(id)===true,allowCheats:worldConfig.allowCheats!==false};
+}
+function qc15CanOperate(){
+ const r=qc15Room;if(!r?.ready)return false;
+ return r.host?worldConfig.allowCheats!==false:r.permission?.operator===true&&r.permission.allowCheats===true;
+}
+function qc15ResetOperatorMode(r,id,account){
+ if(!account?.operatorMode)return;
+ const old=qc15AccountMode(account,r);account.mode=r.guestMode||'survival';delete account.operatorMode;
+ account.draw=null;account.shield=null;account.mine=null;
+ if(old==='spectator'||collides(...account.p.slice(0,3),STAND_HEIGHT)){
+  const safe=qcSpectatorExitPoint(...account.p.slice(0,3))||findDrySpawn();
+  account.p=[...safe,...account.p.slice(3,5)];
+ }
+ qc15SendInventory(id,account);qc15Send({type:'move',to:id,data:account.p},r);
+}
+function qc15NotifyPermissions(){
+ const r=qc15Room;if(!r?.host)return;
+ if(worldConfig.allowCheats===false)for(const [id,account] of r.accounts)qc15ResetOperatorMode(r,id,account);
+ for(const peer of qc15Roster)if(peer.id!==r.id)
+  qc15Send({type:'notice',to:peer.id,data:{operatorPermission:qc15GuestPermission(r,peer.id)}},r);
+}
+function qc15SetOperator(nick,allow){
+ const r=qc15Room;
+ if(!r?.host||!r.ready)return 'host';
+ if(allow&&worldConfig.allowCheats===false)return 'disabled';
+ const matches=qc15Roster.filter(p=>p.ready&&p.nick.toLowerCase()===String(nick).toLowerCase());
+ if(matches.length!==1)return 'offline';
+ const [peer]=matches;
+ if(peer.id===r.id)return 'host';
+ const operators=r.operators??=new Set();
+ if(allow)operators.add(peer.id);else {operators.delete(peer.id);qc15ResetOperatorMode(r,peer.id,r.accounts.get(peer.id))}
+ qc15Send({type:'notice',to:peer.id,data:{operatorPermission:qc15GuestPermission(r,peer.id)}},r);
+ return 'ok';
+}
+function qc15ApplyGuestPermission(r,permission){
+ r.permission={operator:permission?.operator===true,allowCheats:permission?.allowCheats===true};
+ if(r.ready&&worldLoaded)worldConfig.allowCheats=r.permission.allowCheats;
+ window.dispatchEvent(new CustomEvent('qc15-permission-change',{detail:{...r.permission}}));
+}
+function qc15OperatorCommand(line){
+ const r=qc15Room;if(!r||r.host)return false;
+ const entry=typeof line==='string'?QCCommandSyntax.parse(line):line;
+ if(!entry||entry.head.includes(':')||['op','unop'].includes(entry.head)||QCCommandSyntax.isPublic(entry)&&entry.head!=='say')return false;
+ if(!r.ready)return true;
+ if(!qc15CanOperate()){
+  addChat(r.permission?.allowCheats===false?qc15Text('Cheats are disabled by the host.','Хост выключил читы.'):
+   qc15Text('Only the host or an operator can run that command.','Эта команда доступна хосту и операторам.'));
+  return true;
+ }
+ qc15Action('operator-command',{line:entry.raw});
+ return true;
+}
+function qc15RemoteOperatorCommand(r,id,account,intent){
+ const reply=(result)=>qc15Send({type:'notice',to:id,data:{operatorResult:result}},r);
+ if(!r.host||!r.ready||qcWorldLoading||r.lastData!==data||r.dim!==qcDimension())return;
+ if(worldConfig.allowCheats===false)return reply({reason:'disabled'});
+ if(r.operators?.has(id)!==true)return reply({reason:'denied'});
+ const entry=QCCommandSyntax.parse(intent.line);
+ if(!entry||!QCCommandSyntax.accepts(entry,true)||entry.head.includes(':')||['op','unop','cheats'].includes(entry.head)||
+  QCCommandSyntax.isPublic(entry)&&entry.head!=='say'||typeof qc15ExecuteOperatorCommand!=='function')return reply({reason:'denied'});
+ const now=performance.now();if(now-(account.lastOperatorCommand??-Infinity)<200)return reply({reason:'busy'});
+ account.lastOperatorCommand=now;
+ const oldMode=qc15AccountMode(account,r);let result;
+ try{result=qc15ExecuteOperatorCommand(entry,account)}catch(error){console.warn('Qubecraft operator command failed',error);return reply({reason:'failed'})}
+ const mode=qc15AccountMode(account,r);
+ if(entry.head==='gamemode'&&mode!==oldMode){
+  account.operatorMode=mode!==r.guestMode;
+  account.draw=null;account.shield=null;account.mine=null;
+  if(mode==='spectator'&&account.fishing){disposeMesh(account.fishing.mesh);account.fishing=null}
+ }
+ qc15SendInventory(id,account);
+ qc15Send({type:'move',to:id,data:account.p},r);
+ const lines=(Array.isArray(result)?result:result?.lines);
+ if(Array.isArray(lines)&&lines.length)reply({lines:lines.filter(s=>typeof s==='string').slice(0,8).map(s=>s.slice(0,512))});
+}
 function qc15RemoteAction(r,{id,action,data}){
  const a=r.accounts.get(id);if(!a||!data||typeof data!=='object'||Array.isArray(data)||!qc15Roster.some(p=>p.id===id&&p.ready))return;
  a.netId=id;
+ if(action==='operator-command'){qc15RemoteOperatorCommand(r,id,a,data);return}
+ if(qc15AccountMode(a,r)==='spectator')return;
  if(action==='village-trade'){qc15RemoteVillageTrade(r,id,a,data);return}
  if(action==='villager-cure'){qc15RemoteVillagerCure(r,id,a,data);return}
  if(!Number.isInteger(data.slot)||data.slot<0||data.slot>8)return;
@@ -468,6 +549,8 @@ async function qc15Receive(r,m){
    await qc15Close(true,qc13Text('The server does not support this world’s required addon list.','Сервер не поддерживает список обязательных модов этого мира.'));return;
   }
   const reconnected=!!r.token&&!r.resumeFresh;
+  if(r.host&&(r.operatorRoomId!==m.id||r.operatorRoomCode!==m.code)){r.operators=new Set();r.operatorRoomId=m.id;r.operatorRoomCode=m.code}
+  if(!r.host)r.permission=null;
   const liveState=reconnected&&r.canSave&&!r.restoringDisk&&m.serverRestarted===false;
   Object.assign(r,{token:m.token,id:m.id,code:m.code,seq:m.seq,attempt:0,until:0,ready:false,resumeFresh:false,persistent:m.persistent===true,canSave:false,awaitingDisk:r.host&&m.persistent===true&&m.restoring===true&&!liveState,openAfterWelcome:!reconnected});
   qc15ResumeStore(r);qc15RememberServer(r);
@@ -495,14 +578,16 @@ async function qc15Receive(r,m){
   if(m.type==='pose-request'){qc15PoseRequest(r,m.id,m.p);return}
   if(m.type==='action'){qc15RemoteAction(r,m);return}
  }else{
+  if(m.type==='notice'&&d?.operatorPermission){qc15ApplyGuestPermission(r,d.operatorPermission);return}
   if(m.type==='snapshot'){
    if(qc15ApplyingSnapshot){r.pendingSnapshot=d;return}
    r.ready=false;qc15ApplyingSnapshot=true;r.patchQueue=[];
+   r.permission=d?.qc15Permission??null;
    try{
     qc15ClearRemote();if(!await qcEnterWorld([false,d],d.dimension))throw new Error('Network world could not be loaded');
     for(const m of mobs.slice())qc15RemoveActor(m);
     for(const row of r.patchQueue)qc15ApplyPatch(row);
-    qc15Net.classList.add('hide');r.ready=true;qc15Send({type:'ready'},r);qc15SetBanner();hasStarted=true;
+    qc15Net.classList.add('hide');r.ready=true;if(r.permission)qc15ApplyGuestPermission(r,r.permission);qc15Send({type:'ready'},r);qc15SetBanner();hasStarted=true;
     show(!document.hidden);return;
    }finally{
     qc15ApplyingSnapshot=false;
@@ -513,9 +598,18 @@ async function qc15Receive(r,m){
    if(qc15ApplyingSnapshot){r.patchQueue.push(d);return}if(r.ready)qc15ApplyPatch(d);return;
   }
   if(!r.ready)return;
-  if(m.type==='inventory'){const before=JSON.stringify(qc15Personal()),wasAlive=P.hp>0;qc15EquipAccount(d,false);if(wasAlive&&P.hp<=0)show(true);else if(!wasAlive&&P.hp>0){$('dead').classList.add('hide');show(true)}if(JSON.stringify(qc15Personal())!==before){renderBar();updateStatsUI();if(qcInventoryOpen())openInv(!$('craft-grid').classList.contains('hide'));if(qcChestOpen)qcRenderChest();if(typeof qcVillageTradeRefresh==='function')qcVillageTradeRefresh()}return}
+  if(m.type==='inventory'){const before=JSON.stringify(qc15Personal()),wasAlive=P.hp>0;qc15EquipAccount(d,false);if(qc15ValidAccountMode(d?.mode)&&d.mode!==qcCurrentMode()){qcAdventure=d.mode==='adventure';gameMode=qcAdventure?'survival':d.mode;P.fly=d.mode==='spectator';resetControls();}if(wasAlive&&P.hp<=0)show(true);else if(!wasAlive&&P.hp>0){$('dead').classList.add('hide');show(true)}if(JSON.stringify(qc15Personal())!==before){renderBar();updateStatsUI();if(qcInventoryOpen())openInv(!$('craft-grid').classList.contains('hide'));if(qcChestOpen)qcRenderChest();if(typeof qcVillageTradeRefresh==='function')qcVillageTradeRefresh()}return}
   if(m.type==='move'&&Array.isArray(d)&&d.length===5){[P.x,P.y,P.z,P.yaw,P.pitch]=d;P.vx=P.vy=P.vz=0;return}
   if(m.type==='notice'){
+   if(d?.operatorResult){
+    const result=d.operatorResult;
+    if(Array.isArray(result.lines)){for(const line of result.lines.slice(0,8))if(typeof line==='string')addChat(line.slice(0,512));}
+    else if(result.reason==='disabled')addChat(qc15Text('Cheats are disabled by the host.','Хост выключил читы.'));
+    else if(result.reason==='denied')addChat(qc15Text('Only the host or an operator can run that command.','Эта команда доступна хосту и операторам.'));
+    else if(result.reason==='busy')addChat(qc15Text('Wait before sending another command.','Подождите перед следующей командой.'));
+    else addChat(qc15Text('This command could not be completed.','Не удалось выполнить команду.'));
+    return;
+   }
    if(d?.villageTrade&&typeof qcVillageTradeFeedback==='function')qcVillageTradeFeedback(d.villageTrade);
    if(d?.villagerCure==='weakness')addChat(qc13Text('Weaken the zombie villager first.','Сначала ослабьте зомби-жителя.','Спочатку ослабте зомбі-селянина.','Debilita primero al aldeano zombi.'));
    if(d&&Object.hasOwn(d,'chest'))qc15ViewChest(d.chest);
@@ -559,6 +653,7 @@ function qc15NetTick(dt){
  for(const member of qc15Roster){
   if(member.id===r.id||!member.ready)continue;
   const a=r.accounts.get(member.id);if(!a||a.hp<=0||a.bed)continue;
+  if(qc15AccountMode(a,r)==='spectator')continue;
   a.netId=member.id;qc15ChestState(a,member.id);qc15TickGuest(member.id,a,.17);if(a.hp<=0)continue;qc15GuestBolts(r,a);
   if(drops.some(d=>d.delay<=0&&Math.hypot(a.p[0]-d.x,a.p[1]+.6-d.y,a.p[2]-d.z)<QC_DROP_PICKUP_RADIUS)){
    qc15WithPlayer(a,()=>{for(let i=drops.length-1;i>=0;i--)qcCollectDrop(i)});
@@ -601,8 +696,8 @@ function qc15NetworkSuggestions(raw){
 
 function qc15ArchivePlayers(r){
  return Object.fromEntries([...r.accounts].map(([id,a])=>{
-  const {p,inv,ar,hp,hg,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}=a;
-  return [id,{p,inv,ar,hp,hg,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs,ender:a.ender}];
+  const {p,inv,ar,hp,hg,sp,mode,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}=a;
+  return [id,{p,inv,ar,hp,hg,sp,mode:a.operatorMode?r.guestMode:mode,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs,ender:a.ender}];
  }));
 }
 function qc15TridentOwner(q){
@@ -620,7 +715,7 @@ function qc15TickGuest(id,a,dt){
  const [x,y,z]=a.p,mx=Math.floor(x),my=Math.floor(y),mz=Math.floor(z);
  const support=collides(x,y-.115,z,CROUCH_HEIGHT),liquid=qcAquaticFluid(get(mx,my,mz))||isLava(get(mx,my,mz));
  if(liquid||support){
-  if(a.fallTop-y>3.5&&!liquid&&qc15Room.guestMode!=='creative')a.hit=[Math.floor(a.fallTop-y-3),true,null,'fall',null];
+  if(a.fallTop-y>3.5&&!liquid&&qc15AccountMode(a)!=='creative')a.hit=[Math.floor(a.fallTop-y-3),true,null,'fall',null];
   a.fallTop=y;
  }else a.fallTop=Math.max(y,a.fallTop??y);
  a.hazard=(a.hazard||0)+dt;
@@ -628,13 +723,13 @@ function qc15TickGuest(id,a,dt){
   a.hazard=0;
   if(isLava(get(mx,my,mz)))a.hit=[4,true,null,'lava',null];
   else if(qcBurialBlock(get(mx,Math.floor(y+1.46),mz)))a.hit=[1,true,null,'suffocation',null];
-  else if(qc15Difficulty().spawn&&qc15Room.guestMode!=='creative'){
+  else if(qc15Difficulty().spawn&&qc15AccountMode(a)!=='creative'){
    const near=mobs.find(m=>m.hostile&&!m.dead&&m.hp>0&&Math.hypot(x-m.x,y-m.y,z-m.z)<1.5&&Math.hypot(m.x-P.x,m.y-P.y,m.z-P.z)>2.2);
    if(near)a.hit=[2,false,near,null,near];
   }
  }
  a.food=(a.food||0)+dt;
- if(a.food>10){a.food=0;if(qc15Room.guestMode!=='creative'){
+ if(a.food>10){a.food=0;if(qc15AccountMode(a)!=='creative'){
   const hunger=qc15Difficulty().hunger;
   if(hunger>0)a.hg=Math.max(0,a.hg-hunger);
   if(a.hg<=0&&hunger>0&&!a.hit)a.hit=[1,true,null,'starvation',null];
@@ -768,10 +863,10 @@ function qc15MeleePlayer(id){
   if(sideX*sideX+sideZ*sideZ>.43**2||Math.abs(sideY)>.95)return;
   best=depth;target=pid;
  }
- if(attacker!==room.id&&qc15HostPoseForPvP)consider(room.id,qc15HostPoseForPvP.p,qc15HostPoseForPvP.hp,qc15HostPoseForPvP.bed);
+ if(attacker!==room.id&&qc15HostPoseForPvP&&qc15HostPoseForPvP.mode!=='spectator')consider(room.id,qc15HostPoseForPvP.p,qc15HostPoseForPvP.hp,qc15HostPoseForPvP.bed);
  for(const member of qc15Roster){
   if(!member.ready||member.id===room.id)continue;
-  const a=room.accounts.get(member.id);if(a)consider(member.id,a.p,a.hp,a.bed);
+  const a=room.accounts.get(member.id);if(a&&qc15AccountMode(a,room)!=='spectator')consider(member.id,a.p,a.hp,a.bed);
  }
  if(!target)return false;
  const now=performance.now(),last=qc15PvPLast.get(attacker);
@@ -789,7 +884,7 @@ function qc15FlushPvP(room){
   if(owner!==room||!gamerules.pvp)continue;
   if(target===room.id){damagePlayer(damage,false,{x,z,power:2.1},'attack');continue}
   const a=room.accounts.get(target);
-  if(a?.hp>0&&!a.bed){
+  if(a?.hp>0&&!a.bed&&qc15AccountMode(a,room)!=='spectator'){
    qc15WithPlayer(a,()=>damagePlayer(damage,false,{x,z,power:2.1},'attack'));
    qc15SendInventory(target,a);
   }
@@ -810,8 +905,8 @@ function qc15ProjectilePlayerHit(projectile,from,to,damage){
   const ty=from.y+dy*at,sx=offsetX-dx*at,sz=offsetZ-dz*at;
   if(at<best&&sx*sx+sz*sz<.43**2&&ty>=y-.08&&ty<=y+1.75){best=at;chosen=pid}
  }
- body(room.id,P.x,P.y,P.z,P.hp,qc15Sleeping);
- for(const row of qc15Roster){if(row.id===room.id||!row.ready)continue;const a=room.accounts.get(row.id);if(a)body(row.id,a.p[0],a.p[1],a.p[2],a.hp,a.bed);}
+ if(gameMode!=='spectator')body(room.id,P.x,P.y,P.z,P.hp,qc15Sleeping);
+ for(const row of qc15Roster){if(row.id===room.id||!row.ready)continue;const a=room.accounts.get(row.id);if(a&&qc15AccountMode(a,room)!=='spectator')body(row.id,a.p[0],a.p[1],a.p[2],a.hp,a.bed);}
  if(!chosen)return false;
  qc15PvPQueue.push({room,target:chosen,damage,x:from.x,z:from.z});if(qc15PvPQueue.length>16)qc15PvPQueue.shift();
  return true;

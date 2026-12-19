@@ -90,6 +90,33 @@ const qc15ServerInfo=qc15Make('p',qc15PrivateBlock);qc15ServerInfo.className='no
 qc15PrivateUrl.oninput=()=>{qc15InfoAttempt++;qc15ServerInfo.textContent=qc15BlockedSocket(qc15PrivateUrl.value)?qc15MixedContentHelp():''};
 qc15Button(qc15DirectBlock,'Find LAN worlds','Найти миры в LAN',qc15Discover);
 const qc15Results=qc15Make('div',qc15DirectBlock);qc15Results.className='qc15-results';
+const qc15CheatsLabel=qc15Make('label',qc15Panel);
+qc15CheatsLabel.className='qc15-row qc15-cheats-toggle';
+const qc15CheatsCheck=qc15Make('input',qc15CheatsLabel);qc15CheatsCheck.type='checkbox';qc15CheatsCheck.id='qc15-room-cheats';
+qc15Label(qc15Make('span',qc15CheatsLabel),'Allow cheats (host setting)','Разрешить читы (настройка хоста)','Дозволити чити (налаштування хоста)','Permitir trucos (ajuste del anfitrión)');
+let qc15NextHostCheats=null;
+function qc15SyncCheatsControl(){
+ qc15CheatsLabel.hidden=!!qc15Room&&!qc15Room.host;
+ qc15CheatsCheck.disabled=qcWorldLoading||worldLoaded&&qcHardcore;
+ const slotWorld=worldLoaded?null:qc15LoadSlot();
+ const base=worldLoaded?worldConfig.allowCheats!==false:!!slotWorld&&slotWorld.worldConfig?.allowCheats!==false;
+ qc15CheatsCheck.checked=!qc15CheatsCheck.disabled&&(qc15NextHostCheats??base);
+}
+qc15CheatsCheck.onchange=()=>{
+ if(qc15Guest()||qcWorldLoading||worldLoaded&&qcHardcore){qc15SyncCheatsControl();return;}
+ const enabled=qc15CheatsCheck.checked;
+ if(!worldLoaded){qc15NextHostCheats=enabled;return;}
+ const previous=worldConfig.allowCheats;
+ worldConfig.allowCheats=enabled;dirty=true;
+ if(!save()){
+  worldConfig.allowCheats=previous;qc15Status.textContent=tr().saveFail;qc15SyncCheatsControl();return;
+ }
+ qc15Status.textContent=qc15Text(enabled?'Cheats enabled. Use /op nickname to give a guest command permissions.':'Cheats disabled for everyone.',
+  enabled?'Читы включены. /op ник выдаёт гостю права на команды.':'Читы отключены для всех.',
+  enabled?'Чити ввімкнено. /op нік надає гостю права на команди.':'Чити вимкнено для всіх.',
+  enabled?'Trucos activados. /op nombre concede permisos.':'Trucos desactivados para todos.');
+ if(qc15Room?.host&&typeof qc15NotifyPermissions==='function')qc15NotifyPermissions();
+};
 const qc15Controls=qc15Make('div',qc15Panel);qc15Controls.className='qc15-row';
 const qc15HostButton=qc15Button(qc15Controls,'Create room','Создать комнату',()=>qc15ConnectUI(true));
 const qc15Join=qc15Button(qc15Controls,'Join','Войти',()=>qc15ConnectUI(false));
@@ -156,7 +183,7 @@ function qc15ShowNet({preset=false}={}){
   }
   if(qc15Mode==='relay'&&endpoint&&!qc15RelayUrl.value)qc15RelayUrl.value=endpoint.ws;
  }
- qc15Code.closest('label').hidden=!!qc15Room;
+ qc15Code.closest('label').hidden=!!qc15Room;qc15SyncCheatsControl();
  qc15Nick.value=qcProfileName();
  $('menu').classList.add('hide');qc15Net.classList.remove('hide');qc15Status.textContent=qc15Room?.code||'';
  qc15HostButton.disabled=qc15Join.disabled=!!qc15Room;qc15Leave.hidden=qc15Copy.hidden=!qc15Room;qc15Translate();
@@ -304,7 +331,14 @@ async function qc15ConnectUI(host){
  if(host&&!await qc15OpenHostWorld(custom,addr)){
   qc15Status.textContent=qc15Text('Open a local world first.','Сначала открой локальный мир.');return;
  }
- if(worldLoaded&&!save()){qc15Status.textContent=tr().saveFail;return}
+ const pendingHostCheats=qc15NextHostCheats;
+ const priorCheats=worldLoaded?worldConfig.allowCheats:undefined;
+ if(host&&worldLoaded&&!qcHardcore&&pendingHostCheats!==null)worldConfig.allowCheats=pendingHostCheats;
+ if(worldLoaded&&!save()){
+  if(host&&pendingHostCheats!==null)worldConfig.allowCheats=priorCheats;
+  qc15Status.textContent=tr().saveFail;return;
+ }
+ qc15NextHostCheats=null;
  const nick=qcProfileClean(qc15Nick.value)||qcProfileName();qcProfileSave(nick);
  if(!lan&&!custom)store('qc15_relay',addr.ws);
  if(host){const row=qc15SlotRow();if(row){row.open=true;qc15PersistSlots()}}

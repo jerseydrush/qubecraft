@@ -7440,7 +7440,9 @@ async function qcCopyChatLog(){
  }
  label.textContent=qcChatLogText(copied?'copied':'selected');
 }
+let qc15OperatorReplies=null;
 function addChat(msg){
+ if(qc15OperatorReplies){if(qc15OperatorReplies.length<4)qc15OperatorReplies.push(String(msg).slice(0,384));return;}
  if(typeof qc15Remote==='function'&&qc15Remote())return;
  msg=String(msg).slice(0,4096);
  const wasEmpty=!qcChatLog.length;
@@ -7977,7 +7979,7 @@ function qcChatChoices(){
 }
 function qcApplyChatChoice(text){
  const input=$('chat-in');
- const tail=/^\/(?:clear|summon|tp|give|gamerule|enchant|effect|weather|time|gamemode|difficulty|locate|dimension|teleport|setblock|fill|say|me|spawnpoint|setworldspawn|kill)$|^\/time (?:set|query|add)$|^\/tp mob(?: id| name| nearest)?$|^\/enchant (?!list$)\S+$|^\/gamerule \w+$/i;
+ const tail=/^\/(?:clear|summon|tp|give|gamerule|enchant|effect|weather|time|gamemode|difficulty|locate|dimension|teleport|setblock|fill|say|me|spawnpoint|setworldspawn|kill|op|unop)$|^\/time (?:set|query|add)$|^\/tp mob(?: id| name| nearest)?$|^\/enchant (?!list$)\S+$|^\/gamerule \w+$/i;
  const summonSubject=/^\/summon (.+)$/iu.exec(text)?.[1];
  const needsSpace=/^\/effect (?:clear(?: #?m[1-9]\d*)?|#?m[1-9]\d*)$/u.test(text);
  input.value=text+(tail.test(text)||needsSpace||summonSubject&&qcSummonVariants(qcSummonLookup(summonSubject)).length?' ':'');
@@ -8043,7 +8045,12 @@ function runCmd(raw){
  const entry=qcParseGameCommand(txt);if(!entry)return;
  const command=entry.head===entry.source?entry.raw:'/'+entry.head+(entry.body?' '+entry.body:'');
  qcCommandAuditEntry(entry,'submitted');
+ if(qc15Guest()&&typeof qc15OperatorCommand==='function'&&qc15OperatorCommand(command))return;
  if(typeof qc15NetworkCommand==='function'&&qc15NetworkCommand(command))return;
+ return qcDispatchGameCommand(entry);
+}
+function qcDispatchGameCommand(entry){
+ const txt=entry.raw;
  if(qcModernCommand(entry))return;
  const p=[entry.head,...entry.tokens.map(v=>v.toLowerCase())];
  if(p[0]==='difficulty'){qc15DifficultyCommand(p.slice(1));return}
@@ -8089,6 +8096,58 @@ function runCmd(raw){
   if(validItem(gid)&&Number.isFinite(gn)&&(!qcCreativeOnly(gid)||gameMode==='creative')){const n=giveToHotbar(gid,gn,undefined,false);addChat(n?'Gave '+n+'x #'+gid:qc13Text('Inventory full','Инвентарь заполнен','Інвентар заповнено','Inventario lleno'))}
   else addChat('Usage: /give <id> [count]');
  }else addChat('Unknown command (try /help)');
+}
+function qc15OperatorNamedTeleport(entry,account){
+ const {tokens}=entry,r=qc15Room;
+ if(!r?.host||tokens.length<1||tokens.length>2)return false;
+ const peer=token=>{
+  if(['@s','player'].includes(token.toLowerCase()))return account;
+  const matches=qc15Roster.filter(p=>p.ready&&p.nick.toLowerCase()===token.toLowerCase());
+  return matches.length===1?(matches[0].id===r.id?P:r.accounts.get(matches[0].id)):null;
+ };
+ const from=tokens.length===1?account:peer(tokens[0]),to=peer(tokens.at(-1));
+ if(!to&&tokens.length===1)return false;
+ if(!from||!to)return false;
+ const pose=to===P?[P.x,P.y,P.z,P.yaw,P.pitch]:to.p;
+ if(!pose)return false;
+ const [x,y,z,yaw,pitch]=pose,point=qcSpectatorExitPoint(x+.75,y,z)||[x,y,z];
+ if(from===P){[P.x,P.y,P.z]=point;P.vx=P.vy=P.vz=0;}
+ else{
+  from.p=[...point,yaw,pitch];qc15Send({type:'move',to:from.netId,data:from.p});
+ }
+ dirty=true;save();addChat(qc13Text('Player teleported.','Игрок перемещён.','Гравця переміщено.','Jugador teletransportado.'));
+ return true;
+}
+function qc15ExecuteOperatorCommand(entry,account){
+ if(!entry||!account||!qc15Room?.host||worldConfig.allowCheats===false||
+    ['op','unop'].includes(entry.head)||!QCCommandSyntax.known.has(entry.head))return [];
+ const output=[];qc15OperatorReplies=output;
+ try{
+  if(entry.head==='tp'&&qc15OperatorNamedTeleport(entry,account))return output;
+  if(entry.head==='dimension'){
+   if((account.mode||qc15Room.guestMode)!=='creative'){
+    qcCommandSay('Use creative mode to change dimension.','Для смены измерения нужен творческий режим.');return output;
+   }
+   const dim=entry.tokens[0]?.toLowerCase();
+   if(entry.tokens.length===1&&QC_DIMENSIONS.includes(dim))void qcTravel(dim);
+   else addChat('Usage: /dimension <dimension>');
+   return output;
+  }
+  qc15WithPlayer(account,()=>{
+   if(entry.head==='gamemode'){
+    const mode=QCCommandSyntax.modes[entry.tokens[0]?.toLowerCase()];
+    if(entry.tokens.length===1&&mode&&qcSetMode13(mode,true))account.mode=mode;
+    else addChat('Usage: /gamemode survival|creative|adventure|spectator');
+    return;
+   }
+   qcDispatchGameCommand(entry);
+  });
+  dirty=true;
+  return output;
+ }finally{
+  qc15OperatorReplies=null;
+  renderBar();updateStatsUI();
+ }
 }
 let qcChatHadLock=false,qcChatInputEpoch=0;
 const qcChatOpen=()=>!$('chat-box').classList.contains('hide');
@@ -8205,7 +8264,7 @@ function qcQuickModeDenied(){
   addChat(qc13Text('No permission: cheats are disabled in this world.','Нет прав: в этом мире отключены читы.','Немає прав: у цьому світі вимкнено чити.','Sin permiso: los trucos de este mundo están desactivados.'));
   return true;
  }
- if(qc15Guest()){
+ if(qc15Guest()&&!qc15CanOperate()){
   addChat(qc13Text('No permission: only the host can change game mode.','Нет прав: менять режим игры может только хост.','Немає прав: лише хост може змінювати режим гри.','Sin permiso: solo el anfitrión puede cambiar el modo.'));
   return true;
  }
@@ -9101,7 +9160,9 @@ addEventListener('keyup',e=>{
  if(e.code!=='F3'||!qcF3Down)return;
  e.preventDefault();
  if(!qcF3Used&&qcIsKey('debug','F3')){showF3=!showF3;$('f3').classList.toggle('hide',!showF3)}
- if(playing&&$('chat-box').classList.contains('hide')&&qcQuickMode&&!qcQuickModeDenied())qcSetMode13(qcQuickMode);
+ if(playing&&$('chat-box').classList.contains('hide')&&qcQuickMode&&!qcQuickModeDenied()){
+  if(qc15Guest())runCmd('/gamemode '+qcQuickMode);else qcSetMode13(qcQuickMode);
+ }
  qcCancelDebugCombo();
 },true);
 addEventListener('wheel',e=>{if(qcLiveInput()){const n=qcVisibleSlots();activeSlot=(activeSlot+(e.deltaY>0?1:n-1))%n;renderBar();showItemName(hotbar[activeSlot])}},{passive:true});

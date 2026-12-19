@@ -116,3 +116,17 @@ test('generator v16 and authoritative village intents use the unchanged 1.5 WebS
  await f.wait();
  assert(!host.seen.some(m=>['action','actors','notice'].includes(m.type)));
 });
+
+test('operator transport bounds intents and does not forward forged permission notices',async t=>{
+ const f=await fixture(t),host=await f.hello('host','OpHost'),guest=await f.hello('join','OpGuest',host.w.code);
+ guest.send({type:'ready'});
+ await host.until(m=>m.type==='roster'&&m.players.some(p=>p.id===guest.w.id&&p.ready));
+ guest.send({type:'notice',to:host.w.id,data:{operatorPermission:{operator:true,allowCheats:true}}});
+ const send=(line)=>guest.send({type:'action',action:'operator-command',seq:1,data:{line,operator:true,id:host.w.id}});
+ send('/give '+ '1'.repeat(600));send('/say bad\nline');send('/give 31 2');
+ assert.deepEqual(await host.until(m=>m.type==='action'),{type:'action',id:guest.w.id,seq:1,action:'operator-command',data:{line:'/give 31 2'}});
+ send('/give 31 2');
+ await f.wait();assert(!host.seen.some(m=>['action','notice'].includes(m.type)));
+ host.send({type:'notice',to:guest.w.id,data:{operatorPermission:{operator:true,allowCheats:true}}});
+ assert.deepEqual((await guest.until(m=>m.type==='notice')).data.operatorPermission,{operator:true,allowCheats:true});
+});

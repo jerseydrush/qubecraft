@@ -5,9 +5,16 @@ import { WIRE_LIMIT } from './config.mjs';
 
 export const roomCodePattern=/^[A-HJ-NP-Z2-9]{6}$/;
 export const skins=new Set(['explorer','ranger','miner','diver']);
-export const guestActions=new Set(['use','hit','drop','offhand','select','craft','release','equip','sleep','wake','pick','jump','chest-open','chest-close','chest-deposit','chest-take','village-trade','villager-cure']);
+export const guestActions=new Set(['use','hit','drop','offhand','select','craft','release','equip','sleep','wake','pick','jump','chest-open','chest-close','chest-deposit','chest-take','village-trade','villager-cure','operator-command']);
 
 
+// Transport bounds only; authority and command semantics always belong to the room host.
+export function guestActionPayload(action,data){
+ if(action!=='operator-command')return data;
+ const line=data?.line;
+ if(typeof line!=='string'||line.length>512||!/^\/[a-z]/i.test(line)||/[\u0000-\u001f\u007f]/u.test(line))return null;
+ return {line};
+}
 export const nickname=value=>String(typeof value==='string'?value:'Player').trim().slice(0,24).replace(/[^\p{L}\p{N}_-]/gu,'')||'Player';
 export const cleanChat=value=>typeof value==='string'?value.replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,240):'';
 export const pose=value=>Array.isArray(value)&&value.length===5&&value.every(Number.isFinite);

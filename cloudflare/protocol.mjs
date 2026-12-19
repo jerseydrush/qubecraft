@@ -1,5 +1,5 @@
 import { VERSION,WIRE_LIMIT,GRACE_MS } from '../server/config.mjs';
-import { authorized,cleanChat,guestActions,messageBudget,nickname,pose,roomCodePattern,skins } from '../server/validation.mjs';
+import { authorized,cleanChat,guestActionPayload,guestActions,messageBudget,nickname,pose,roomCodePattern,skins } from '../server/validation.mjs';
 import addonSchema from '../src/app/addon-schema.mjs';
 import { accepts as commandAllowed } from '../src/app/command-syntax.mjs';
 
@@ -219,8 +219,9 @@ export class RelayProtocol {
    return;
   }
   if(!isHost){
-   if(m.type==='action'&&player.ready&&guestActions.has(m.action)&&Number.isSafeInteger(m.seq)&&m.seq>player.seq&&m.seq<=player.seq+1024&&
-      send(room.host.socket,{type:'action',id:player.id,seq:m.seq,action:m.action,data:m.data})){
+   const payload=m.type==='action'?guestActionPayload(m.action,m.data):null;
+   if(m.type==='action'&&(m.action!=='operator-command'||payload)&&player.ready&&guestActions.has(m.action)&&Number.isSafeInteger(m.seq)&&m.seq>player.seq&&m.seq<=player.seq+1024&&
+      send(room.host.socket,{type:'action',id:player.id,seq:m.seq,action:m.action,data:payload})){
     player.seq=m.seq;this.update(room,player);
     if(now-(room.persistedAt||0)>=30_000)this.persist(room);
    }

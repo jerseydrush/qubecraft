@@ -15,6 +15,12 @@ Once the Pages endpoint works, the owner can optionally disable the Worker's pub
 
 Optional room key: use `npx wrangler secret put AUTH_TOKEN --config cloudflare/wrangler.jsonc`, then enter it via **Own server** in the client. Do not put it in links or in tracked configuration.
 
+## Cheats and operators in a room
+
+The host can enable **Allow cheats** in the Multiplayer menu (or in the local world's settings). Use `/op <nickname>` to grant a connected guest permission to use game commands, and `/unop <nickname>` to revoke it. Only the host can manage these permissions. Operators act through the host, not directly on the relay. Turning off cheats blocks everyone in the room from using cheat commands. Revoking permission or turning off cheats also resets the guest's temporary command-granted gamemode to the room default. Rights are room-scoped and preserved across authenticated reconnections, not new rooms.
+
+Deploy the updated relay and Pages client together: a previously deployed relay does not forward the new operator-command action.
+
 ## Local test
 
 In separate terminals, run:

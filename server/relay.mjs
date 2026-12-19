@@ -3,7 +3,7 @@ import { WebSocketServer,WebSocket } from 'ws';
 import { VERSION,WIRE_LIMIT,GRACE_MS } from './config.mjs';
 import addonSchema from '../src/app/addon-schema.mjs';
 import {accepts as commandAllowed} from '../src/app/command-syntax.mjs';
-import { allowConnection,authorized,cleanChat,decode,guestActions,messageBudget,nickname,originAllowed,plainObject,pose,roomCodePattern,skins,validCheckpoint } from './validation.mjs';
+import { allowConnection,authorized,cleanChat,decode,guestActionPayload,guestActions,messageBudget,nickname,originAllowed,plainObject,pose,roomCodePattern,skins,validCheckpoint } from './validation.mjs';
 
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const secret=()=>randomBytes(24).toString('base64url');
@@ -199,7 +199,8 @@ export function createRelay(server,options,store,now=Date.now){
    }
    if(!isHost){
     if(m.type==='action'&&player.ready&&!room.restoring&&guestActions.has(m.action)&&Number.isSafeInteger(m.seq)&&m.seq>player.seq&&m.seq<=player.seq+1024){
-     if(packet(room.host.socket,{type:'action',id:player.id,seq:m.seq,action:m.action,data:m.data})){player.seq=m.seq;persist(room);}
+     const payload=guestActionPayload(m.action,m.data);if(m.action==='operator-command'&&!payload)return;
+     if(packet(room.host.socket,{type:'action',id:player.id,seq:m.seq,action:m.action,data:payload})){player.seq=m.seq;persist(room);}
     }
     return;
    }

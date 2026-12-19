@@ -111,3 +111,17 @@ test('v16 village trade and cure route as host-only inventory and actor flow wit
  f.send(h.socket,{type:'notice',to:g.welcome.id,data:{villageTrade:{ok:false,reason:'range'}}});
  assert.deepEqual(g.socket.take('notice').data,{villageTrade:{ok:false,reason:'range'}});
 });
+
+test('Worker bounds operator intents, derives sender and rejects guest permission notices',()=>{
+ const f=instantiate(),host=f.join({mode:'host',nick:'OpHost'}),guest=f.join({mode:'join',code:host.welcome.code,nick:'OpGuest'});
+ f.send(guest.socket,{type:'ready'});
+ f.send(guest.socket,{type:'notice',to:host.welcome.id,data:{operatorPermission:{operator:true,allowCheats:true}}});
+ const send=line=>f.send(guest.socket,{type:'action',seq:1,action:'operator-command',data:{line,operator:true,id:host.welcome.id}});
+ send('/give '+ '1'.repeat(600));send('/say bad\nline');
+ assert.equal(host.socket.take('action'),null);
+ send('/give 31 2');
+ assert.deepEqual(host.socket.take('action'),{type:'action',id:guest.welcome.id,seq:1,action:'operator-command',data:{line:'/give 31 2'}});
+ f.reload();send('/give 31 2');
+ assert.equal(host.socket.take('action'),null);
+ assert.equal(host.socket.take('notice'),null);
+});
