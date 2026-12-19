@@ -1,20 +1,62 @@
 'use strict';
 const qcVillageBellFrame=[[1,0,5,4,14,11],[12,0,5,15,14,11],[2,13,5,14,16,11]];
 const qcVillageBellBody=[[6,5.5,6,10,13.5,10],[5,3,5,11,6,11],[4,2.25,4,12,3.5,12],[7.25,1.1,7.25,8.75,3,8.75]];
-const qcVillageBellShape=[...qcVillageBellFrame,...qcVillageBellBody];
+const qcVillageBellBracket=[[2,8,0,5,15,2],[11,8,0,14,15,2],[2,12,2,5,15,10],[11,12,2,14,15,10],[4,12.5,6,12,15,10]];
+const qcVillageBellHanger=[[4,14,5,12,16,11],[6.5,12.5,6.5,9.5,14,9.5]];
+const qcVillageBellSupportOffsets=[[0,-1,0],[-1,0,0],[1,0,0],[0,0,-1],[0,0,1],[0,1,0],[0,-1,0],[0,1,0]];
+const qcVillageBellRotations=[0,3,1,0,2,0,1,1];
+function qcVillageBellTurn(parts,turn){
+ return parts.map(part=>{
+  let [x,y,z,X,Y,Z]=part;
+  for(let i=0;i<turn;i++)[x,z,X,Z]=[16-Z,x,16-z,X];
+  return [x,y,z,X,Y,Z];
+ });
+}
+const qcVillageBellMounts=qcVillageBellSupportOffsets.map((_,mount)=>{
+ const turn=qcVillageBellRotations[mount];
+ const frame=qcVillageBellTurn(mount===0||mount===6?qcVillageBellFrame:mount===5||mount===7?qcVillageBellHanger:qcVillageBellBracket,turn);
+ const body=qcVillageBellTurn(qcVillageBellBody,turn);
+ return {frame,body,shape:[...frame,...body],swing:turn%2};
+});
+const qcWallLanternBoxes=qcVillageBellRotations.slice(0,5).map(turn=>qcVillageBellTurn([
+ [4,2,4,12,11,12],[6,11,6,10,13,10],[7,12,0,9,14,9],[6,8,0,10,14,2]
+],turn));
+function qcVillageBellModel(x,y,z){return qcVillageBellMounts[qcTorchMount(x,y,z)]||qcVillageBellMounts[0]}
+function qcVillageBellSupportBlock(id){return !!id&&!soft(id)&&!SHAPED.has(id)&&!isLeaf(id)}
+function qcVillageBellPlacement(pos,hit){
+ const [dx,dy,dz]=pos.map((coord,i)=>coord-hit.c[i]);
+ if(Math.abs(dx)+Math.abs(dy)+Math.abs(dz)!==1||!qcVillageBellSupportBlock(get(...hit.c)))return -1;
+ const perpendicular=Math.abs(Math.sin(P.yaw))>Math.abs(Math.cos(P.yaw));
+ return dy>0?(perpendicular?6:0):dy<0?(perpendicular?7:5):dx>0?1:dx<0?2:dz>0?3:4;
+}
+function qcVillageBellSupportChanged(x,y,z,was,id){
+ if(!qcVillageBellSupportBlock(was)||qcVillageBellSupportBlock(id)||qc15Guest())return;
+ for(let face=0;face<6;face++){
+  const [dx,dy,dz]=qcVillageBellSupportOffsets[face];
+  const a=x-dx,b=y-dy,c=z-dz;
+  if(get(a,b,c)!==QC_VILLAGE_BELL)continue;
+  const offset=qcVillageBellSupportOffsets[qcTorchMount(a,b,c)];
+  if(!offset||offset[0]!==dx||offset[1]!==dy||offset[2]!==dz)continue;
+  setBlock(a,b,c,0,true);
+  if(gameMode==='survival')spawnDrop(a+.5,b+.3,c+.5,QC_VILLAGE_BELL);
+ }
+}
 T[QC_VILLAGE_BELL]=T[4].slice();
 SHAPED.add(QC_VILLAGE_BELL);QC_PICK_BLOCKS.add(QC_VILLAGE_BELL);
 qcNameItem(QC_VILLAGE_BELL,['Village Bell','\u0414\u0435\u0440\u0435\u0432\u0435\u043d\u0441\u043a\u0438\u0439 \u043a\u043e\u043b\u043e\u043a\u043e\u043b','\u0421\u0456\u043b\u044c\u0441\u044c\u043a\u0438\u0439 \u0434\u0437\u0432\u0456\u043d','Campana de aldea']);
 const qcVillageBellPose={value:new THREE.Vector4(-100,0,0,0)};
+const qcVillageBellSwing={value:0};
 const qcVillageBellMat=new THREE.MeshBasicMaterial({map:tex,vertexColors:true});
 qcVillageBellMat.onBeforeCompile=shader=>{
  shader.uniforms.qcVillageBellPose=qcVillageBellPose;
- shader.vertexShader='uniform vec4 qcVillageBellPose;\n'+shader.vertexShader.replace('#include <begin_vertex>',[
+ shader.uniforms.qcVillageBellSwing=qcVillageBellSwing;
+ shader.vertexShader='uniform vec4 qcVillageBellPose; uniform float qcVillageBellSwing;\n'+shader.vertexShader.replace('#include <begin_vertex>',[
   '#include <begin_vertex>',
   'vec3 delta = position - qcVillageBellPose.xyz;',
   'if (abs(delta.x) < 0.51 && abs(delta.y) < 0.99 && abs(delta.z) < 0.51) {',
   ' float sn = sin(qcVillageBellPose.w), cs = cos(qcVillageBellPose.w);',
-  ' transformed.yz = qcVillageBellPose.yz + vec2(delta.y * cs - delta.z * sn, delta.y * sn + delta.z * cs);',
+  ' if (qcVillageBellSwing > 0.5) transformed.yx = qcVillageBellPose.yx + vec2(delta.y * cs - delta.x * sn, delta.y * sn + delta.x * cs);',
+  ' else transformed.yz = qcVillageBellPose.yz + vec2(delta.y * cs - delta.z * sn, delta.y * sn + delta.z * cs);',
   '}'
  ].join('\n'));
 };
@@ -33,7 +75,7 @@ function qcVillageBellTick(t){
 }
 function qcVillageEmitBell(batch,quad,x,y,z){
  const light=getLight(x,y,z);
- for(const [i,part] of qcVillageBellBody.entries())for(const [,shade,vertices] of qcMeshFaces){
+ for(const [i,part] of qcVillageBellModel(x,y,z).body.entries())for(const [,shade,vertices] of qcMeshFaces){
   const pts=vertices.map(([a,b,c,u,v])=>[x+part[a?3:0]/16,y+part[b?4:1]/16,z+part[c?5:2]/16,u,v]);
   quad(batch,pts,T[454][1],light*shade*(i===3?.55:i===2?.85:1),false);
  }
@@ -42,6 +84,7 @@ function qcVillageBellVisual(pos,now=performance.now()){
  if(!Array.isArray(pos)||pos.length!==3||!pos.every(Number.isInteger)||!inside(...pos)||get(...pos)!==QC_VILLAGE_BELL)return false;
  const [x,y,z]=pos;qcVillageBellAnimation={at:now,world:data};
  qcVillageBellPose.value.set(x+.5,y+.845,z+.5,0);
+ qcVillageBellSwing.value=qcVillageBellModel(x,y,z).swing;
  const volume=Math.max(0,1-Math.hypot(P.x-x-.5,P.y-y,P.z-z-.5)/32)*cfg.vol;
  if(qcWorldAudioLive()&&volume>0){
   qcCaption('village-bell',{x:x+.5,y:y+.75,z:z+.5});

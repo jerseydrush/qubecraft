@@ -298,6 +298,30 @@ try {
   return [hard>0&&hard<.45,soft>0&&soft<.45,held>0&&held<.4,qcNearbyNetherLight(...next)===0,shade(QC_RS_LAMP+1)>shade(QC_RS_LAMP)*1.3];
  }),[true,true,true,true,true]);
  console.log('PASS redstone block has weak removable soft/hard light and held emission, separate lamp art');
+ assert.deepEqual(await host(()=>{
+  const tick=(n=5)=>{for(let i=0;i<n;i++)qcRedstoneTick(.05)};
+  const z=73,y=32,legacy=[52,y,z],modern=[56,y,z],hatch=[60,y,z],above=p=>[p[0],p[1]+1,p[2]],side=p=>[p[0]+1,p[1],p[2]];
+  const lever=side(above(legacy)),button=side(above(modern)),plate=side(hatch);
+  for(const p of [legacy,modern,hatch,lever,button,plate])setBlock(p[0],p[1]-1,p[2],3);
+  setBlock(...legacy,58);setBlock(...above(legacy),58);
+  setBlock(...modern,QC_END_DOOR+1);setBlock(...above(modern),QC_END_DOOR+5);
+  setBlock(...hatch,QC_END_HATCH+2);
+  setBlock(...lever,QC_RS_LEVER);setBlock(...button,QC_RS_BUTTON);setBlock(...plate,QC_RS_STONE_PLATE);
+  tick();
+  qcRSSpectatorUse({c:legacy});tick();
+  const manualOpen=get(...legacy)===72&&get(...above(legacy))===72;
+  qcRSSpectatorUse({c:legacy});tick();
+  const manualClosed=get(...legacy)===58;
+  qcRSUse(lever,QC_RS_LEVER);qcRSUse(button,QC_RS_BUTTON);
+  P.x=plate[0]+.5;P.y=y+.05;P.z=z+.5;P.fly=false;tick();
+  const opened=[get(...legacy)===72&&get(...above(legacy))===72,get(...modern)===QC_END_DOOR+9&&get(...above(modern))===QC_END_DOOR+13,get(...hatch)===QC_END_HATCH+10];
+  qcRSUse(lever,get(...lever));P.x=48.5;tick(30);
+  const closed=[get(...legacy)===58&&get(...above(legacy))===58,get(...modern)===QC_END_DOOR+1&&get(...above(modern))===QC_END_DOOR+5,get(...hatch)===QC_END_HATCH+2];
+  const source=side(hatch);setBlock(...hatch,0);setBlock(...source,QC_REDSTONE_BLOCK);tick();
+  setBlock(...hatch,QC_END_HATCH+2);tick();
+  return [manualOpen,manualClosed,...opened,...closed,get(...hatch)===QC_END_HATCH+10];
+ }),[true,true,true,true,true,true,true,true,true]);
+ console.log('PASS wood doors and trapdoors follow redstone edges but retain manual operation without power');
   assert.deepEqual(log,[]);
 }finally{
  ws?.close();child.kill();await game.close();

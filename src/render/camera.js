@@ -96,6 +96,21 @@ function qc14ArmorPalette(id){
  if(QC_GOLD_ARMOR.includes(id))return['#ffc449','#b97d21'];
  return ['#a67a56','#745240'];
 }
+let qcAvatarTrophy=null,qcAvatarTrophyId=0;
+function qcWearAvatarTrophy(id,light){
+ if(id!==qcAvatarTrophyId){
+  if(qcAvatarTrophy){qcAvatarHead.remove(qcAvatarTrophy);qcAvatarTrophy.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});qcAvatarTrophy=null;}
+  qcAvatarTrophyId=id;
+  if(id){
+   qcAvatarTrophy=qcHeldVoxel(id,false,true);
+   qcAvatarTrophy.rotation.set(0,Math.PI,0);
+   qcAvatarTrophy.position.y=4*qcSkinUnit;
+   qcAvatarTrophy.traverse(o=>{if(o.isMesh)o.material=o.material.clone()});
+   qcAvatarHead.add(qcAvatarTrophy);
+  }
+ }
+ if(qcAvatarTrophy)qcAvatarTrophy.traverse(o=>{if(o.isMesh)o.material.color.setScalar(light)});
+}
 function qc14RenderWornArmor(avatarLight){
  const slots=[0,0,0,0];for(const id of Object.keys(P.armor||{})){
   const gear=QC_GEAR_ARMOR.get(+id);
@@ -103,8 +118,10 @@ function qc14RenderWornArmor(avatarLight){
  }
  qcPumpkinHelmet.visible=slots[0]===QC_CARVED_PUMPKIN;
  const light=Math.round(avatarLight*64)/64;
+ const trophy=typeof qcTrophyHead==='function'&&qcTrophyHead(slots[0]);
+ qcWearAvatarTrophy(trophy?slots[0]:0,light);
  for(let slot=0;slot<slots.length;slot++){
-  const id=slots[slot],a=qc14WornArmor[slot],show=id!==0&&id!==QC_CARVED_PUMPKIN;
+  const id=slots[slot],a=qc14WornArmor[slot],show=id!==0&&id!==QC_CARVED_PUMPKIN&&!(trophy&&slot===0);
   for(const part of a.parts)part.visible=show;
   if(!show)continue;
   if(!a.glint){
@@ -363,6 +380,7 @@ function qcRenderPlayerView(inMenu,t,dt){
  else if(seat)qcPoseBoatRider(seat);
  else qcPosePlayer(prone,motion,dt);
  qcRenderOffHand(t,true);
+ qcRenderHeldSurveyMaps(true);
  if(qcOffModel)qcHeldLight.value=light;
  if(qcViewMode!==0)handSwing=Math.max(0,handSwing-dt);
 }
@@ -503,6 +521,7 @@ function materialForHand(key,draw){
  return handMaterials.get(key);
 }
 function qcHeldParts(id){
+ if(typeof qcTrophyHead==='function'&&qcTrophyHead(id))return qcTrophyModels.get(id);
  const control=qcRSControlParts(id);
  if(control)return control.map(([x,y,z,X,Y,Z,tile])=>[x,y,z,X,Y,Z,[tile,tile,tile]]);
  if(id===QC15_LECTERN)return [[1,0,1,15,2,15,T[id]],[6,2,6,10,12,10,T[id]],[1,12,2,15,14,14,T[id]]];
@@ -539,12 +558,12 @@ function qcHeldParts(id){
   [x,y,z,X,Y,Z,Number.isInteger(tile)?[tile,tile,tile]:Array.isArray(tile)?tile:T[id]]);
 
 }
-function qcHeldVoxel(id,drop=false){
+function qcHeldVoxel(id,drop=false,worn=false){
  const parts=drop&&QC_CARPETS.has(id)?[[0,0,0,16,1,16,T[id]]]:qcHeldParts(id),g=new THREE.Group(),pos=[],uv=[],rgb=[],indices=[],packUV=[];
  const glass=QC_GLASS.get(id),tint=qcCopperTint(id),fruit=qcFruitFacings.get(id);
  const lo=[0,1,2].map(i=>Math.min(...parts.map(b=>b[i]))),hi=[0,1,2].map(i=>Math.max(...parts.map(b=>b[i+3])));
- const scale=(id===48||QC_BEDS.has(id)?.34:qcIsTorch(id)?.32:.27)/Math.max(...hi.map((v,i)=>v-lo[i]));
- const middle=hi.map((v,i)=>(v+lo[i])*.5);
+ const scale=worn?9.3*qcSkinUnit/8:(id===48||QC_BEDS.has(id)?.34:qcIsTorch(id)?.32:.27)/Math.max(...hi.map((v,i)=>v-lo[i]));
+ const middle=worn?[8,4,8]:hi.map((v,i)=>(v+lo[i])*.5);
  for(const b of parts){
   if(b[7]!==undefined||!b[6]){
    const color=b[7]??0xffffff,mesh=new THREE.Mesh(new THREE.BoxGeometry(...[0,1,2].map(i=>(b[i+3]-b[i])*scale)),new THREE.MeshBasicMaterial({color}));
@@ -553,7 +572,7 @@ function qcHeldVoxel(id,drop=false){
   for(const [norm,shade,points] of FACES){
    // The combined tile uses the same border and semi-transparent interior as the world glass.
    const fruitFront=fruit&&!norm[1]&&qcStairDirs[fruit.dir];
-   const vanillaTile=glass?glass.icon:fruitFront&&fruitFront[0]===norm[0]&&fruitFront[1]===norm[2]?fruit.face:b[6][norm[1]>0?0:norm[1]<0?2:1];
+   const vanillaTile=glass?glass.icon:fruitFront&&fruitFront[0]===norm[0]&&fruitFront[1]===norm[2]?fruit.face:typeof qcTrophyHead==='function'&&qcTrophyHead(id)?qcTrophyFace(b,norm):b[6][norm[1]>0?0:norm[1]<0?2:1];
    const tile=qcPackOverrideFace(id,norm)??vanillaTile;
    const base=pos.length/3,mult=.76+.24*shade;
    packUV.push([base,norm,vanillaTile,points]);
@@ -663,10 +682,10 @@ function syncHeld(){
  const wear=qcInvWear[id]?.[qcStackOffset(id,qcHeldStack(id))];
  qcHeldGlint.value=+qcIsGlintItem(id,wear);
  qcHeldEmission.value=qcHeldEmissivePower(id);
- const dye=qcArmorDye(id,wear),banner=typeof qcShieldBanner==='function'?qcShieldBanner(id,wear):0,key=banner?id+':banner:'+banner:dye?id+':'+dye:id;
+ const dye=qcArmorDye(id,wear),banner=typeof qcShieldBanner==='function'?qcShieldBanner(id,wear):0,key=id===QC16_MAP&&wear?.qcMap?'filled-map':banner?id+':banner:'+banner:dye?id+':'+dye:id;
  if(key===handId)return;handId=key;
  if(handItem)heldPivot.remove(handItem);handItem=null;
- if(!validItem(id))return;
+ if(!validItem(id)||id===QC16_MAP&&wear?.qcMap)return;
  if(!qcHeldModels.has(key))qcHeldModels.set(key,qcMakeHeld(id,dye,banner));
  handItem=qcHeldModels.get(key);
  handItem.traverse(o=>{if(o.material)for(const mat of [].concat(o.material))qcInstallGearGlint(mat,qcHeldGlint,qcHeldLight,qcHeldEmission)});
@@ -679,11 +698,11 @@ function qcRenderOffHand(t,avatar=false){
  const parent=avatar?qcAvatarLeftArm:handScene;
  if(qcOffPivot.parent!==parent)parent.add(qcOffPivot);
  const [id,i]=qcOffHand||[0,0],wear=qcInvWear[id]?.[qcStackOffset(id,i)];
- const dye=qcArmorDye(id,wear),banner=typeof qcShieldBanner==='function'?qcShieldBanner(id,wear):0,key=banner?id+':banner:'+banner:dye?id+':'+dye:id;
+ const dye=qcArmorDye(id,wear),banner=typeof qcShieldBanner==='function'?qcShieldBanner(id,wear):0,key=id===QC16_MAP&&wear?.qcMap?'filled-map':banner?id+':banner:'+banner:dye?id+':'+dye:id;
  qcOffGlint.value=+qcIsGlintItem(id,wear);qcOffEmission.value=qcHeldEmissivePower(id);
  if(qcOffModelKey!==key){
   if(qcOffModel)qcOffPivot.remove(qcOffModel);qcOffModelKey=key;qcOffModel=null;
-  if(validItem(id)){
+  if(validItem(id)&&!(id===QC16_MAP&&wear?.qcMap)){
    if(!qcOffModels.has(key)){
     const model=qcMakeHeld(id,dye,banner);
     model.traverse(o=>{if(o.material){
@@ -713,7 +732,43 @@ function qcRenderOffHand(t,avatar=false){
  }
  if(qcOffModel?.userData.needle)qcOffModel.userData.needle.rotation.z=-qcCompassAngle(t);
 }
+const qcHeldSurveyMaps=[null,null];
+function qcDisposeHeldSurveyMap(slot){
+ const record=qcHeldSurveyMaps[slot];if(!record)return;
+ record.mesh.removeFromParent();record.mesh.material.map.dispose();record.mesh.material.dispose();
+ qcHeldSurveyMaps[slot]=null;
+}
+function qcRenderHeldSurveyMaps(avatar=false){
+ const id=hotbar[activeSlot]||0;
+ if(id===QC16_MAP)qcSyncHotStacks();
+ const offId=qcOffHand?.[0]||0;
+ const left=offId===QC16_MAP?qcInvWear[offId]?.[qcStackOffset(offId,qcOffHand[1])]:null;
+ const right=id===QC16_MAP?qcInvWear[id]?.[qcStackOffset(id,qcHotStackRefs[activeSlot]?.[1]??0)]:null;
+ for(let slot=0;slot<2;slot++){
+  const wear=slot?right:left,cells=wear?.qcMap?.cells;
+  if(qcHeldSurveyMaps[slot]?.cells!==cells){
+   qcDisposeHeldSurveyMap(slot);
+   const texture=cells?qc16MapTexture(wear):null;
+   if(texture){
+    const mesh=new THREE.Mesh(handCard,new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide,toneMapped:false}));
+    qcHeldSurveyMaps[slot]={mesh,cells};
+   }
+  }
+  const record=qcHeldSurveyMaps[slot];if(!record)continue;
+  const mesh=record.mesh,side=slot?1:-1,parent=avatar?(slot?qcAvatarRightArm:qcAvatarLeftArm):handScene;
+  if(mesh.parent!==parent)parent.add(mesh);
+  if(avatar){
+   mesh.position.set(0,-11.25*qcSkinUnit,-.16);mesh.rotation.set(-.72,side*.26,side*.13);mesh.scale.setScalar(1);
+  }else{
+   const dual=!!left?.qcMap&&!!right?.qcMap,halfWidth=.75*Math.tan(THREE.MathUtils.degToRad(handCam.fov*.5))*handCam.aspect;
+   const scale=dual?Math.min(1.38,halfWidth*2.7):Math.min(1.65,halfWidth*3.8);
+   mesh.position.set(dual?side*halfWidth*.5:side*Math.min(.24,halfWidth*.37),-.15,-.75);
+   mesh.rotation.set(-.11,side*-.07,side*-.04);mesh.scale.setScalar(scale);
+  }
+ }
+}
 function qcClearWorldItemModels(){
+ qcDisposeHeldSurveyMap(0);qcDisposeHeldSurveyMap(1);
  // Held models own geometry, except the shared item card, and may reuse atlas materials.
  handItem?.removeFromParent();qcOffModel?.removeFromParent();
  handItem=qcOffModel=null;handId=-1;qcOffModelKey=null;
@@ -733,7 +788,7 @@ function qcClearWorldItemModels(){
 function renderHand(t,dt){
  qcUpdateCompass(t);
  if(qcViewMode!==0||!playing||gameMode==='spectator'||!$('chat-box').classList.contains('hide'))return;
- syncHeld();qcRenderOffHand(t);if(handItem||qcOffModel)qcUpdateHeldLighting(dt);
+ syncHeld();qcRenderOffHand(t);qcRenderHeldSurveyMaps();if(handItem||qcOffModel)qcUpdateHeldLighting(dt);
  if(handItem?.userData.needle)handItem.userData.needle.rotation.z=-qcCompassAngle(t);
  const thrust=qcTridentDrawUpdate(),draw=qcBowDraw?qcBowUpdate():0;
  for(const [off,model] of [[false,handItem],[true,qcOffModel]]){

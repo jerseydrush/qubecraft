@@ -83,6 +83,19 @@ try {
   P.x=48;P.z=16;ensure(qc16StationInteract(0,QC16_EMPTY_MAP),'use second map');
   const mapA=qcInvWear[QC16_MAP][0],mapB=qcInvWear[QC16_MAP][1];
   ensure(mapA.qcMap.x===0&&mapB.qcMap.x===32&&mapA.qcMap.cells.length===256&&!P.inv[QC16_EMPTY_MAP],'mapped two neighboring terrain areas');
+  const mapSlot=activeSlot;
+  hotbar.fill(0);qcHotStackRefs.fill(null);qcOffHand=null;
+  ensure(qcSetHotStack(mapSlot,QC16_MAP,0),'bind first map');qcOffHand=[QC16_MAP,1];
+  playing=true;qcViewMode=0;document.getElementById('chat-box').classList.add('hide');
+  renderHand(performance.now(),.016);
+  const firstMapArt=qcHeldSurveyMaps[1]?.mesh.material.map,secondMapArt=qcHeldSurveyMaps[0]?.mesh.material.map;
+  ensure(firstMapArt?.image.width===36&&secondMapArt?.image.width===36&&firstMapArt!==secondMapArt,'both held maps render their own real pixels, without use');
+  const expected=qc16MapCanvas(mapA);
+  ensure(firstMapArt.image.toDataURL()===expected.toDataURL(),'visible map matches surveyed terrain');
+  renderHand(performance.now(),.016);ensure(qcHeldSurveyMaps[1].mesh.material.map===firstMapArt,'unchanged map reuses texture');
+  qcRenderHeldSurveyMaps(true);ensure(qcHeldSurveyMaps[0].mesh.parent===qcAvatarLeftArm&&qcHeldSurveyMaps[1].mesh.parent===qcAvatarRightArm,'F5 uses arm mounts');
+  let disposed=0;for(const tex of [firstMapArt,secondMapArt])tex.addEventListener('dispose',()=>disposed++);
+  qcOffHand=[0,0];hotbar[mapSlot]=0;qcRenderHeldSurveyMaps();ensure(disposed===2,'deselecting both maps disposes per-hand textures');
   ensure(qc16StationCommit(QC16_CARTO,{index:0,other:1}),'combine maps');
   const combined=qcInvWear[QC16_MAP][0];
   ensure(qcWearForSave(qcInvWear,P.inv)[QC16_MAP]?.[0]?.qcMap?.w===64,'save retains map inventory metadata');
@@ -123,6 +136,26 @@ try {
   ensure(qc16StationCommit(QC_GRINDSTONE,{first:pick,index:0,other:1})&&P.inv[pick]===1&&qcWearValue(pick,qcInvWear[pick]?.[0])===max,'repair capped at maximum');
   const book=QC_ENCHANT_BOOKS.keys().next().value;giveToHotbar(book,1);
   ensure(qc16StationCommit(QC_GRINDSTONE,{first:book,index:0,other:null})&&P.inv[QC_PLAIN_BOOK]===1&&!P.inv[book],'enchanted book becomes a regular book');
+  const supportFace=[1,0,0,2,2,1],supportEdge=[0,0,16,0,16,16];
+  for(let mount=0;mount<6;mount++){
+   const offset=qcGrindstoneSupportOffsets[mount],pos=[40+mount*5,25,40],anchor=pos.map((v,i)=>v+offset[i]);
+   for(let depth=-4;depth<=1;depth++)setBlock(...pos.map((v,i)=>v+offset[i]*depth),0,true);
+   setBlock(...anchor,3,true);giveToHotbar(QC_GRINDSTONE,1);ensure(qcSetHotStack(activeSlot,QC_GRINDSTONE,0),'hold grindstone '+mount);
+   Object.assign(P,{x:pos[0]+.5-offset[0]*2.7,y:pos[1]+.5-offset[1]*2.7-eyeOffset,z:pos[2]+.5-offset[2]*2.7,
+    yaw:Math.atan2(-offset[0],-offset[2]),pitch:Math.asin(offset[1])});
+   ensure(ray()?.c.join(',')===anchor.join(','),'ray reaches mount face '+mount);
+   act(true,false);ensure(get(...pos)===QC_GRINDSTONE&&qcTorchMount(...pos)===mount,'place on face '+mount);
+   const face=supportFace[mount]+(supportEdge[mount]===16?3:0);
+   ensure(boxes(...pos,QC_GRINDSTONE).some(part=>part[face]===supportEdge[mount]),'visible bracket touches support face '+mount);
+   const snapshot=worldPayload();qcRestoreBlockAxes(snapshot);
+   ensure(qcTorchMount(...pos)===mount,'saved mount restored '+mount);
+   const mountRay=ray();ensure(mountRay?.c.join(',')===pos.join(','),'ray reaches mounted model '+mount);
+   ensure(act(true,false)&&document.querySelector('#qc16-station[role=dialog]')?.getAttribute('aria-label')==='Grindstone','mounted workstation opens '+mount);
+   document.querySelector('#qc16-station button:last-child').click();
+   const before=drops.filter(d=>d.id===QC_GRINDSTONE).length;
+   setBlock(...anchor,0,true);setBlock(...anchor,3,true);setBlock(...anchor,0,true);
+   ensure(!get(...pos)&&drops.filter(d=>d.id===QC_GRINDSTONE).length===before+1,'support removal drops exactly once '+mount);
+  }
   gameMode='creative';ownedOnly=false;openInv(false,false);
   const ironSearch=[['en','iron chestplate','Iron Chestplate'],['ru','\u0436\u0435\u043b\u0435\u0437\u043d\u044b\u0439 \u043d\u0430\u0433\u0440\u0443\u0434\u043d\u0438\u043a','\u0416\u0435\u043b\u0435\u0437\u043d\u044b\u0439 \u043d\u0430\u0433\u0440\u0443\u0434\u043d\u0438\u043a'],['uk','\u0437\u0430\u043b\u0456\u0437\u043d\u0438\u0439 \u043d\u0430\u0433\u0440\u0443\u0434\u043d\u0438\u043a','\u0417\u0430\u043b\u0456\u0437\u043d\u0438\u0439 \u043d\u0430\u0433\u0440\u0443\u0434\u043d\u0438\u043a'],['es','peto de hierro','Peto de hierro']];
   for(const [locale,query,label] of ironSearch){cfg.lang=locale;const field=document.querySelector('#inv-search');field.value=query;field.dispatchEvent(new Event('input'));ensure(document.querySelector('#inv-grid [data-qc-inv-item="66"]')?.getAttribute('aria-label')?.startsWith(label),'creative iron search: '+locale);}

@@ -11,11 +11,31 @@ function qcQueueParticle(x,y,z,col,n,kind,scale,surface){
  job[0]=x;job[1]=y;job[2]=z;job[3]=col;job[4]=Math.max(1,Math.round(n*qcVisualScale));job[5]=kind;job[6]=scale;job[7]=surface;
  qcParticleQueue.push(job);
 }
+let qcMusicNoteTexture;
+function qcMakeMusicParticle(x,y,z,col){
+ if(!qcMusicNoteTexture){
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=12;
+  const ctx=canvas.getContext('2d');
+  ['...........','......##...','......###..','......#.##.','......#....','......#....','...####....','..#####....','..####.....','...##......'].forEach((row,dy)=>{
+   for(let dx=0;dx<row.length;dx++)if(row[dx]==='#'){
+    ctx.fillStyle='#525366';ctx.fillRect(dx+1,dy+1,1,1);
+    ctx.fillStyle='#fff';ctx.fillRect(dx,dy,1,1);
+   }
+  });
+  qcMusicNoteTexture=new THREE.CanvasTexture(canvas);qcMusicNoteTexture.magFilter=qcMusicNoteTexture.minFilter=THREE.NearestFilter;
+  qcMusicNoteTexture.generateMipmaps=false;
+ }
+ const material=new THREE.SpriteMaterial({map:qcMusicNoteTexture,color:col,transparent:true,depthWrite:false,toneMapped:false});
+ material.userData.remaining=1;
+ const m=new THREE.Sprite(material);m.position.set(x,y,z);m.scale.setScalar(.37);scene.add(m);
+ particles.push({m,vx:(Math.random()-.5)*.32,vy:.65,vz:(Math.random()-.5)*.32,life:1.2,qcMusicNote:true});
+}
 function qcFlushParticleQueue(){
  const budget=qcVisualScale<.8?40:72,cap=qcVisualScale<.8?160:280;
  let left=Math.min(budget,cap-particles.length),done=0;
  for(;done<qcParticleQueue.length&&left>0;done++){
   const job=qcParticleQueue[done],n=Math.min(job[4],left);
+  if(job[5]===5){qcMakeMusicParticle(job[0],job[1],job[2],job[3]);left--;if(qcParticlePool.length<48)qcParticlePool.push(job);continue}
   qcMakeParticles(job[0],job[1],job[2],job[3],n);
   if(job[5]){
    const p=particles.at(-1);p.m.position.set(job[0],job[1],job[2]);
@@ -53,6 +73,7 @@ function updateParticles(dt){
  for(let i=particles.length-1;i>=0;i--){
   const p=particles[i];p.life-=dt;
   if(p.life<=0){qcRemoveParticle(p);particles.splice(i,1);continue}
+  if(p.qcMusicNote){p.m.position.x+=p.vx*dt;p.m.position.y+=p.vy*dt;p.m.position.z+=p.vz*dt;p.m.material.opacity=Math.min(1,p.life*3.6);continue}
   if(p.qcLamp){p.m.position.x+=p.vx*dt;p.m.position.y+=p.vy*dt;p.m.position.z+=p.vz*dt;p.m.scale.multiplyScalar(Math.exp(-1.6*dt));continue}
   if(p.qcCampfireSmoke){p.m.position.x+=p.vx*dt;p.m.position.y+=p.vy*dt;p.m.position.z+=p.vz*dt;p.m.scale.setScalar(Math.min(1.65,p.life*1.85));continue;}
   if(p.qcLavaDrip){

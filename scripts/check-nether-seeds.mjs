@@ -57,17 +57,17 @@ try{
    seed=value;generatorVersion=version;data=new Uint16Array(qcDataLength());edits={};
    for(const _ of qcGenerateNether()){}
    const raw=hash(2166136261),floor=hash(2166136261),biomes=hash(2166136261),low=hash(2166136261),lava=hash(2166136261),roof=hash(2166136261),counts={};
-   let tunnelAir=0,lavaCount=0;
+   let tunnelAir=0,lavaCount=0,quartzCount=0;
    for(let x=0;x<N;x++)for(let z=0;z<N;z++){
     const bm=qcDimensionBiome(x,z);counts[bm]=(counts[bm]||0)+1;for(const c of bm)biomes.push(c.charCodeAt(0));
     floor.push(qcNetherY(x,z));
     let roofY=H-3;while(roofY>H-20&&qcSolid(get(x,roofY,z)))roofY--;roof.push(roofY);
     for(let y=0;y<H;y++){
-     const id=get(x,y,z);raw.push(id);lava.push(+isLava(id));if(isLava(id))lavaCount++;
+     const id=get(x,y,z);raw.push(id);lava.push(+isLava(id));if(isLava(id))lavaCount++;if(id===QC_RS_QUARTZ_ORE)quartzCount++;
      if(y>=7&&y<=9){low.push(+!id);if(!id)tunnelAir++;}
     }
    }
-   return {seed:value,version,raw:raw.done(),floor:floor.done(),biomes:biomes.done(),low:low.done(),lava:lava.done(),roof:roof.done(),counts,tunnelAir,lavaCount};
+   return {seed:value,version,raw:raw.done(),floor:floor.done(),biomes:biomes.done(),low:low.done(),lava:lava.done(),roof:roof.done(),counts,tunnelAir,lavaCount,quartzCount};
   };
   const seeds=[42,777,947531];
   return {old:seeds.map(s=>sample(s,17)),fresh:seeds.map(s=>sample(s,18)),again:sample(seeds[0],18)};
@@ -79,6 +79,36 @@ try{
   assert.deepEqual(metrics.fresh[0],metrics.again);
   assert(metrics.fresh.every(row=>Object.keys(row.counts).length===5&&row.tunnelAir>1000&&row.lavaCount>1000));
  }
+
+ const quartz=await run(`(()=>{
+  const ore=QC_RS_QUARTZ_ORE,shard=QC_RS_QUARTZ,bases=[QC_QUARTZ_BLOCK,QC_POLISHED_QUARTZ],options=qcCutOptions();
+  const i18n=I18N.ru.items;
+  const art=document.createElement("canvas");art.width=art.height=32;const c=art.getContext("2d");
+  qcPaintItem(c,shard);let pixels=0;
+  const bytes=c.getImageData(0,0,32,32).data;for(let n=3;n<bytes.length;n+=4)pixels+=+(bytes[n]>0);
+  const pick=Array.from(QC_TOOL_BY_ID.keys()).find(id=>qcToolType(id,"pick")&&qcCanHarvest(ore,id));
+  const byproduct=[];qcBlastDropBlock(ore,3,4,3,id=>byproduct.push(id));
+  return {ore,shard,pixels,harvest:!!pick,hand:qcCanHarvest(ore,0),byproduct,
+   registry:bases.map(base=>({name:i18n[base],
+    slab:[SLAB_VARIANTS.get(base+1).block,SLAB_VARIANTS.get(base+2).block],
+    stairs:Array.from({length:8},(_,n)=>qcStairs.get(base+3+n).stairs),
+    wall:qcWalls.get(base+11).block,cut:options.get(base),
+    art:T[base].every(tile=>tile>=1533&&tile<=1535&&cx.getImageData(qcAtlasTileX(tile),qcAtlasPixelY(tile),1,1).data[3]===255),
+    craft:RECIPES.some(r=>r.out===base&&r.req[0][0]===(base===bases[0]?shard:bases[0])&&r.req[0][1]===(base===bases[0]?4:1))
+   }))};
+ })()`);
+ assert.equal(quartz.ore,12282);assert.equal(quartz.shard,12249);
+ assert(quartz.pixels>100&&quartz.pixels<600&&quartz.harvest&&!quartz.hand);
+ assert(quartz.byproduct.includes(12249));
+ assert(metrics.fresh.every(row=>row.quartzCount>0));
+ assert(metrics.old.every(row=>row.quartzCount===0));
+ for(const [i,base] of [13250,13262].entries()){
+  const row=quartz.registry[i];assert(row.art&&row.craft&&row.name.length>0);
+  assert.deepEqual(row.slab,[base,base]);assert(row.stairs.every(id=>id===base+3));
+  assert.equal(row.wall,base);assert.deepEqual(row.cut,[[base+1,2],[base+3,1],[base+11,1]]);
+ }
+ console.log("PASS quartz ore in three Nether seeds, pick-only harvesting, item art, both craft and stonecutter families");
+
  const frame=await run(`(()=>{
   qcDimName="sift";seed=42;qcSiftTerrainLayout=QC_SIFT_SEEDED_LAYOUT;gameMode="creative";
   const sample=version=>{

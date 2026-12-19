@@ -272,11 +272,12 @@ function qcVillagePlayerBedTaken(bed){
   for(const a of qc15Room.accounts.values())if(qcVillageSameCell(a.bed?.p,bed.foot))return true;
  return false;
 }
+const qcVillageDoorAt=id=>DOOR.has(id)||QC_PANEL_FORMS.get(id)?.door===true;
 function qcVillageBedNeighbors(bed){
  const result=[];
  for(const [x,y,z] of [bed.foot,bed.head])for(const [dx,dz] of QC_VILLAGE_STEPS){
   const cell=[x+dx,y,z+dz],id=get(...cell);
-  if(id!==48&&id!==116&&!qcVillageDoor(id)&&!OPEN_DOOR.has(id)&&qcVillageFeet(...cell)&&!result.some(p=>qcVillageSameCell(p,cell)))result.push(cell);
+  if(id!==48&&id!==116&&!qcVillageDoorAt(id)&&qcVillageFeet(...cell)&&!result.some(p=>qcVillageSameCell(p,cell)))result.push(cell);
  }
  return result;
 }
@@ -312,7 +313,7 @@ function qcVillageWake(m){
  const berth=m.qcVillageBerth;
  if(m.qcVillageSleeping){
   const approach=berth?.approach,home=m.home.map(Math.floor);
-  const safeCell=p=>p&&qcVillageFeet(...p)&&!qcVillageDoor(get(...p))&&!OPEN_DOOR.has(get(...p));
+  const safeCell=p=>p&&qcVillageFeet(...p)&&!qcVillageDoorAt(get(...p));
   const beside=safeCell(approach)?approach:(berth?qcVillageBedNeighbors(berth)[0]:null)||(safeCell(home)?home:null);
   if(beside){m.x=beside[0]+.5;m.y=beside[1];m.z=beside[2]+.5}
   m.yaw=m.qcVillageAwakeYaw||0;m.qcVillageSleeping=false;

@@ -37,6 +37,7 @@ function qc16StationInit(){
   [5,4,6,11,5.4,10,stone],[5,5.4,4.2,11,7.4,11.8,stone],[5,7.4,3.3,11,12.4,12.7,stone],
   [5,12.4,4.2,11,14.2,11.8,stone],[5,14.2,6,11,15.6,10,stone]
  ]);
+ qcGrindstoneInitMounts(wood);
  tex.needsUpdate=true;
  for(const [id,names] of QC16_STATION_LABELS){
   if(!qc16Stations.has(id))ITEM_EMOJI[id]=id===QC16_TEMPLATE?'◆':'▧';
@@ -50,6 +51,36 @@ function qc16PaintStationItem(c,id){
  if(id===QC16_TEMPLATE){p(12,8,7,12,'#30283e');p(10,11,11,6,'#30283e');p(13,12,5,4,'#c3a6d5');}
  if(id===QC16_MAP){p(9,10,12,9,'#8ca754');p(10,12,9,3,'#5892ae');p(12,10,2,8,'#beaa73');}
  return true;
+}
+const qcGrindstoneSupportOffsets=[[0,-1,0],[-1,0,0],[1,0,0],[0,0,-1],[0,0,1],[0,1,0]];
+const qcGrindstoneModels=[];
+function qcGrindstoneInitMounts(wood){
+ const floor=qcForgeParts.get(QC_GRINDSTONE);qcGrindstoneModels[0]=floor;
+ // Wall brackets bolt the two axle supports to the supporting face.
+ const wall=[[1.5,7,0,4.5,13,2,wood],[11.5,7,0,14.5,13,2,wood],
+  [1.5,8.2,2,4.5,11.2,10,wood],[11.5,8.2,2,14.5,11.2,10,wood],...floor.slice(2)];
+ for(let mount=1;mount<=4;mount++){
+  const turn=[0,3,1,0,2][mount];
+  qcGrindstoneModels[mount]=wall.map(([x,y,z,X,Y,Z,tile])=>{
+   for(let i=0;i<turn;i++)[x,z,X,Z]=[16-Z,x,16-z,X];
+   return [x,y,z,X,Y,Z,tile];
+  });
+ }
+ qcGrindstoneModels[5]=floor.map(([x,y,z,X,Y,Z,tile])=>[x,16-Y,z,X,16-y,Z,tile]);
+}
+function qcGrindstoneSupport(id){return !!id&&!soft(id)&&!SHAPED.has(id)&&!isLeaf(id)}
+function qcGrindstonePlacement(pos,hit){
+ if(!qcGrindstoneSupport(get(...hit.c)))return -1;
+ return qcGrindstoneSupportOffsets.findIndex(offset=>offset.every((value,i)=>value===hit.c[i]-pos[i]));
+}
+function qcGrindstoneSupportChanged(x,y,z,was,id){
+ if(!qcGrindstoneSupport(was)||qcGrindstoneSupport(id)||qc15Guest())return;
+ for(let mount=0;mount<qcGrindstoneSupportOffsets.length;mount++){
+  const [dx,dy,dz]=qcGrindstoneSupportOffsets[mount],a=x-dx,b=y-dy,c=z-dz;
+  if(get(a,b,c)!==QC_GRINDSTONE||qcTorchMount(a,b,c)!==mount)continue;
+  setBlock(a,b,c,0,true);
+  if(gameMode==='survival')spawnDrop(a+.5,b+.3,c+.5,QC_GRINDSTONE);
+ }
 }
 function qc16StationRecipes(){
  return [[QC_GRINDSTONE,[[57,2],[9013,1],[4,2]]],[QC16_SMITH,[[4,4],[31,2]]],[QC16_FLETCH,[[4,4],[98,2]]],[QC16_CARTO,[[4,4],[QC_PAPER,2]]],

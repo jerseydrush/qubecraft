@@ -663,9 +663,13 @@ function qcLanternAnchor(x,y,z,up){
  if(!SHAPED.has(id))return true;
  return boxes(x,by,z,id).some(b=>b[0]<=8&&b[3]>=8&&b[2]<=8&&b[5]>=8&&(up?b[1]===0:b[4]===16));
 }
+function qcLanternWallAnchor(x,y,z,mount){
+ if(mount<1||mount>4)return false;
+ return qcVillageBellSupportBlock(get(...qcTorchBase(x,y,z,mount)));
+}
 function qcCheckLantern(x,y,z){
- const id=get(x,y,z);
- if(!QC_LANTERNS.has(id)||qcLanternAnchor(x,y,z,id===223||id===225))return;
+ const id=get(x,y,z),mount=qcTorchMount(x,y,z);
+ if(!QC_LANTERNS.has(id)||qc15Guest()||(mount?qcLanternWallAnchor(x,y,z,mount):qcLanternAnchor(x,y,z,id===223||id===225)))return;
  setBlock(x,y,z,0);
  if(gameMode==='survival')spawnDrop(x+.5,y+.25,z+.5,canonical(id));
 }
@@ -1234,7 +1238,7 @@ for(const [i,[wool,dye,shade,en,ru,uk,es]] of QC_GLASS_PALETTE.entries()){
 for(const id of QC_PANE_IDS)SHAPED.add(id);
 for(const id of QC_GLASS.keys())QC_PICK_BLOCKS.add(id);
 {
- const tile=1524;
+ const tile=1532;
  T[QC_IRON_BARS]=[tile,tile,tile];
  for(const [lang,name] of Object.entries({en:'Iron Bars',ru:'Железная решётка',uk:'Залізні ґрати',es:'Barrotes de hierro'}))
   I18N[lang].items[QC_IRON_BARS]=name;
@@ -2659,7 +2663,8 @@ function qcLegacyDoorMateY(x,y,z,id){
  return village&&(mate===village.base||mate===DOOR_OPEN.get(village.base))?mateY:null;
 }
 function boxes(x,y,z,id){
- if(id===QC_VILLAGE_BELL)return qcVillageBellShape;
+ if(id===QC_VILLAGE_BELL)return qcVillageBellModel(x,y,z).shape;
+ if(id===QC_GRINDSTONE)return qcGrindstoneModels[qcTorchMount(x,y,z)]||qcGrindstoneModels[0];
  const track=typeof qcTransportBoxes==="function"?qcTransportBoxes(x,y,z,id):null;if(track)return track;
  const redstone=qcRSBoxes(x,y,z,id);if(redstone)return redstone;
  const decor=typeof qcDecorShape==='function'?qcDecorShape(id):null;if(decor)return decor;
@@ -2690,6 +2695,7 @@ function boxes(x,y,z,id){
  if(id===489)return qcChestHeldParts(id);
  if(qcJoinedChestId(id))return qcChestModelParts(id,x,y,z);
  if(QC_PANE_IDS.has(id))return qcPaneParts(x,y,z);
+ if(QC_LANTERNS.has(id)){const mount=qcTorchMount(x,y,z);if(mount>=1&&mount<=4)return qcWallLanternBoxes[mount]}
  if(id===222||id===224)return [[4,0,4,12,9,12],[6,9,6,10,11,10]];
  if(id===223||id===225)return [[4,4,4,12,13,12],[7,13,7,9,16,9]];
  if(id===231||id===239)return[[0,0,6,16,16,10]];
@@ -4880,7 +4886,13 @@ const qcTerrainNativeTop=new Set([1,2,3,5,55,64,106,229,235,QC_POWDER_SNOW]);
 function qcLandscapedPad(x,z,level,heights,extentX,extentZ,isCore,coreTop,foundation){
  const apron=QC_TERRAIN_APRON;
  const width=2*(extentX+apron)+1,depth=2*(extentZ+apron)+1;
- const core=new Uint8Array(width*depth),left=extentX+apron,back=extentZ+apron;
+ const core=new Uint8Array(width*depth),left=extentX+apron,back=extentZ+apron,cutTrunks=[];
+ const replace=(px,py,pz,value)=>{
+  if(!inside(px,py,pz))return;
+  const k=idx(px,py,pz),prior=data[k];
+  if(prior!==value&&qcLeafTreeTrunks.has(prior))cutTrunks.push([px,py,pz,prior]);
+  data[k]=value;
+ };
  for(let dz=-extentZ;dz<=extentZ;dz++)for(let dx=-extentX;dx<=extentX;dx++)
   if(isCore(dx,dz))core[dx+left+(dz+back)*width]=1;
  const inCore=(a,b)=>a>=0&&a<width&&b>=0&&b<depth&&core[a+b*width];
@@ -4904,18 +4916,41 @@ function qcLandscapedPad(x,z,level,heights,extentX,extentZ,isCore,coreTop,founda
   const surface=center?coreTop(dx,dz,natural):natural;
   // Keep stone foundations under buildings, natural soil on the exposed aprons.
   const under=center?foundation:surface===5?QC_SANDSTONE:surface===3||surface===64?3:2;
-  for(let y=Math.min(top-1,ground);y<top;y++)data[idx(px,y,pz)]=under;
-  data[idx(px,top,pz)]=surface;
+  for(let y=Math.min(top-1,ground);y<top;y++)replace(px,y,pz,under);
+  replace(px,top,pz,surface);
   if(center){
-   for(let y=top+1;y<H&&y<=Math.max(top+8,ground+9);y++)data[idx(px,y,pz)]=0;
+   for(let y=top+1;y<H&&y<=Math.max(top+8,ground+9);y++)replace(px,y,pz,0);
   }else{
-   for(let y=top+1;y<=ground;y++)data[idx(px,y,pz)]=0;
+   for(let y=top+1;y<=ground;y++)replace(px,y,pz,0);
    for(let y=Math.max(top,ground)+1;y<H&&y<=ground+9;y++){
     const id=get(px,y,pz);
-    if(PLANT.has(id)||isLeaf(id)||qcLeafTreeTrunks.has(id)||isSnowLayer(id))data[idx(px,y,pz)]=0;
+    if(PLANT.has(id)||isLeaf(id)||qcLeafTreeTrunks.has(id)||isSnowLayer(id))replace(px,y,pz,0);
    }
    if(isSnowLayer(cover)&&!get(px,top+1,pz))data[idx(px,top+1,pz)]=cover;
   }
+ }
+ qcTrimStructureCanopy(cutTrunks);
+}
+function qcTrimStructureCanopy(cutTrunks){
+ if(!cutTrunks.length)return;
+ const candidates=new Map();
+ for(const [x,y,z,trunk] of cutTrunks){
+  for(let dx=-4;dx<=4;dx++)for(let dz=-4;dz<=4;dz++)for(let dy=-3;dy<=6;dy++){
+   const a=x+dx,b=y+dy,c=z+dz;
+   if(!inside(a,b,c))continue;
+   const k=idx(a,b,c);
+   if(!Object.hasOwn(edits,k)&&qcLeafSpecies.get(data[k])?.[1]===trunk)candidates.set(k,[a,b,c,trunk]);
+  }
+ }
+ for(const [k,[x,y,z,trunk]] of candidates){
+  let attached=false;
+  for(let dx=-4;dx<=4&&!attached;dx++)for(let dz=-4;dz<=4&&!attached;dz++)for(let dy=-6;dy<=3;dy++){
+   const a=x+dx,b=y+dy,c=z+dz;
+   if(!inside(a,b,c))continue;
+   const neighbor=idx(a,b,c);
+   if((edits[neighbor]??data[neighbor])===trunk){attached=true;break}
+  }
+  if(!attached)data[k]=0;
  }
 }
 function qcVillageStyle(biome){
@@ -5927,7 +5962,7 @@ function qcRestoreBlockAxes(s){
  for(const row of Array.isArray(s?.qcBlockAxes)?s.qcBlockAxes.slice(0,data.length):[]){
   if(!Array.isArray(row))continue;
   const [k,d]=row;
-  if(Number.isInteger(k)&&k>=0&&k<data.length&&(qcAxisBlocks.has(data[k])||qcAnyTorch(data[k])||qcLadders.has(data[k])||qcRSAttachable(data[k]))&&Number.isInteger(d)&&d>=1&&d<=(qcRSAttachable(data[k])?5:4))qcBlockAxes.set(k,d);
+  if(Number.isInteger(k)&&k>=0&&k<data.length&&(qcAxisBlocks.has(data[k])||qcAnyTorch(data[k])||qcLadders.has(data[k])||qcRSAttachable(data[k])||data[k]===QC_VILLAGE_BELL||data[k]===QC_GRINDSTONE||QC_LANTERNS.has(data[k]))&&Number.isInteger(d)&&d>=1&&d<=(data[k]===QC_VILLAGE_BELL?7:data[k]===QC_GRINDSTONE||qcRSAttachable(data[k])?5:4))qcBlockAxes.set(k,d);
  }
 }
 // Rotate the canonical cube once per direction, retaining each face texture and its UVs.
@@ -6306,7 +6341,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
   const bedItem=bedCell?(qcBedColors.get(bedKey)||48):0;
   const bedJoin=bedCell&&get(...qc15BedPair([x,y,z],id))===(id===48?116:48)?QC15_BED_DIRS[bedDir]:null;
   const banner=typeof qcBannerVisualParts==='function'?qcBannerVisualParts(id):null;
-  const shapes=bedCell?qcBedVisualParts(bedItem,id===116,bedDir):id===QC_VILLAGE_BELL?qcVillageBellFrame:banner|| (id===QC_IRON_BARS?qcIronBarMesh(qcPaneParts(x,y,z)):shaped?boxes(x,y,z,id):qcMeshUnitBoxes);
+  const shapes=bedCell?qcBedVisualParts(bedItem,id===116,bedDir):id===QC_VILLAGE_BELL?qcVillageBellModel(x,y,z).frame:banner|| (id===QC_IRON_BARS?qcIronBarMesh(qcPaneParts(x,y,z)):shaped?boxes(x,y,z,id):qcMeshUnitBoxes);
   if(id===QC_STONECUTTER){recordOwner(geo[6]);qcEmitStoneSaw(geo[6],x,y,z)}
   if(id===QC_ENCHANT_TABLE){recordOwner(geo[7]);qcEmitTableBook(geo[7],x,y,z)}
   if(qcCampfireLit(id)){recordOwner(geo[2]);qcCampfireMeshFlame(geo[2],quad,id,x,y,z)}
@@ -6336,13 +6371,15 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
    let source=null;
    const pts=cs.map((q,j)=>{const [a,b,c]=q,px=bx[a?3:0]/16,py=water?(b?waterHeight(x,y,z):shore?waterHeight(ax,ay,az):0)/16:bx[b?4:1]/16,pz=bx[c?5:2]/16;
     return[x+px,y+py,z+pz,texturedTorch?((6.75+2.5*q[3])/16):shaped?(n[1]&&(id===48||id===116)?qc15BedUV(x,y,z,px,pz)[0]:n[0]?pz:px):(rotation?.[1][j][0]??q[3]),texturedTorch?(.045+.90*Math.max(0,Math.min(1,(py*16-(wallTorch?3:0))/(wallTorch?11:10)))):shaped?(n[1]?(id===48||id===116?qc15BedUV(x,y,z,px,pz)[1]:pz):doorHalf>=0?(doorHalf+py)*.5:banner?qcBannerMeshV(bx,py):py):(rotation?.[1][j][1]??q[4])]});
+   const trophy=typeof qcTrophyHead==='function'&&qcTrophyHead(id);
+   if(trophy)for(let j=0;j<pts.length;j++){pts[j][3]=cs[j][3];pts[j][4]=cs[j][4];}
    let doorFace;
    if(doorHalf>=0&&!n[1]){
     const longX=bx[3]-bx[0]>bx[5]-bx[2];
     const front=panel?QC_PANEL_AXES[panel.door&&panel.open?(panel.dir+1)%4:panel.dir]:villageDoor?(longX?[0,villageDoor.entry]:[villageDoor.entry,0]):longX?[0,1]:[1,0];
     if(n[0]===front[0]&&n[2]===front[1])doorFace='front';else if(n[0]===-front[0]&&n[2]===-front[1])doorFace='back';
    }
-   const partTile=Array.isArray(bx[6])?bx[6][n[1]>0?0:n[1]<0?2:1]:bx[6];
+   const partTile=trophy?qcTrophyFace(bx,n):Array.isArray(bx[6])?bx[6][n[1]>0?0:n[1]<0?2:1]:bx[6];
    const tile=(id===QC15_LECTERN&&Array.isArray(bx[6])?null:qcPackOverrideFace(id,n,rotation?.[0]??n,doorFace))??partTile??(litOre&&!qcPackTiles.has(id===7906?334:QF_ORE)?(id===7906?QC_DEEP_LIT_REDSTONE:QC14_LIT_ORE_TILE):faceTile(id,x,y,z,rotation?.[0]??n));
    const soften=smooth||smoothSnow&&n[1]>=0,lightY=smoothSnow&&n[1]>0?y:ay;
    let ao=soften?cornerLight(f,ax,lightY,az):null;

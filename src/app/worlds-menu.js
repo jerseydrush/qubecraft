@@ -177,9 +177,9 @@ async function qcWorldPlay(slot,multiplayer=false){
  if(!qc15PickSlot(slot.id)){qcWorldStatus('worlds-status','failed');return}
  if(!worldLoaded&&!await qcEnterWorld([false],null)){qcWorldStatus('worlds-status','unreadable');return}
  qcWorldMarkPlayed(slot);
- $('worlds').classList.add('hide');$('menu').classList.remove('hide');$('qc-world-load-error')?.remove();
+ $('worlds').classList.add('hide');$('qc-world-load-error')?.remove();
  dirty=true;hasStarted=true;
- if(multiplayer){qcWorldOfferNetwork()}else{show(!document.hidden);if(playing)lock()}
+ if(multiplayer)qcWorldOfferNetwork();else qcWorldShowWhenVisible(true);
 }
 function qcWorldWriteNew(name,data,copyMeta=null,icon=null){
  const id=qc15NewId(),key=qc15SlotKey(id);
@@ -376,7 +376,7 @@ async function qcWorldSubmitForm(){
    rollback();safe(()=>localStorage.removeItem(qc15SlotKey(newID)));qc15PersistSlots();worldLoaded=false;qc15LoadedSlot=null;throw Error('create');
   }
   qcWorldMarkPlayed();$('world-create').classList.add('hide');dirty=true;hasStarted=true;
-  show(!document.hidden);if(playing)lock();
+  qcWorldShowWhenVisible(true);
  }catch(error){console.error('World form:',error);qcWorldStatus('world-form-status','failed')}
  finally{qcWorldFormLock=false;$('new-go').disabled=false}
 }

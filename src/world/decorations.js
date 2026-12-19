@@ -94,8 +94,8 @@ for(const [i,[id,[en,ru,uk,es,base,mark]]] of [...QC_DECOR_HEADS.entries()].entr
  const side=qcDecorTile(1410+2*i,'head-side-'+id,base,c=>qcDecorGrain(c,'concrete'));
  const face=qcDecorTile(side+1,'head-face-'+id,base,c=>{
   qcDecorGrain(c,'concrete');
-  qcDecorRect(c,5,6,2,2,mark);qcDecorRect(c,9,6,2,2,mark);
-  if(id===12708){qcDecorRect(c,6,8,4,3,'#b77465');qcDecorRect(c,6,9,1,1,mark);qcDecorRect(c,9,9,1,1,mark)}
+  if(id!==12708){qcDecorRect(c,4,6,3,2,mark);qcDecorRect(c,9,6,3,2,mark)}
+  if(id===12708){qcDecorRect(c,3,5,3,2,'#8b6054');qcDecorRect(c,10,5,3,2,'#8b6054');qcDecorRect(c,4,7,2,1,'#3d2b30');qcDecorRect(c,10,7,2,1,'#3d2b30');qcDecorRect(c,3,9,2,2,'#be806f');qcDecorRect(c,11,9,2,2,'#be806f')}
   else if(id===12710)qcBannerMark(c,2,3,2,10,13,mark);
   else if(id===12707){qcDecorRect(c,6,10,4,1,mark);qcDecorRect(c,7,9,2,1,mark)}
   else qcDecorRect(c,6,10,4,1,mark);
@@ -109,9 +109,32 @@ RECIPES.push(
  {out:QC_LOOM,n:1,req:[[4,2],[QC_STRING,2]]}
 );
 tex.needsUpdate=true;
-const qcDecorHeadBox=[[4,0,4,12,8,12]];
+const qcTrophyModels=new Map();
+const qcTrophyRows=[
+ [12706,'#759a52','#354e36','#969a70',[[[4.1,6.5,4,11.9,8.2,12.1],2],[[5.4,1.2,11.7,10.6,2.6,12.5],0]]],
+ [12707,'#d4cfb3','#5a544b','#f1e7c2',[[[4.7,.15,4.9,11.3,1.8,12.5],2],[[4.15,2.1,10.8,5.9,4.2,12.5],0],[[10.1,2.1,10.8,11.85,4.2,12.5],0]]],
+ [12708,'#ce8e6e','#9a5b52','#e7aa91',[[[1.8,3.5,6.7,4.5,7.5,9.3],0],[[11.5,3.5,6.7,14.2,7.5,9.3],0],[[1.9,4,9.2,3.65,6.8,9.45],1],[[12.35,4,9.2,14.1,6.8,9.45],1],[[5.65,1.85,11.5,10.35,4.1,14],2],[[6.35,2.5,13.92,7.2,3.2,14.1],1],[[8.8,2.5,13.92,9.65,3.2,14.1],1]]],
+ [12709,'#393047','#242031','#655474',[[[4.25,5.4,4.3,5.9,9.85,6.05],2],[[10.1,5.4,4.3,11.75,9.85,6.05],2],[[4.9,1.65,11.15,11.1,4.7,15.5],0],[[5.15,.2,11.1,10.85,1.25,15.2],1],[[5.55,1.15,13.4,6.4,2,14.25],2],[[9.6,1.15,13.4,10.45,2,14.25],2]]],
+ [12710,'#70a54b','#3d632e','#83b55b',[[[4.1,2.25,11.7,5.2,5.1,12.25],2],[[10.8,2.25,11.7,11.9,5.1,12.25],2],[[6.5,.2,11.7,9.5,1.1,12.3],1]]],
+ [305,'#5a596b','#30313e','#817a8b',[[[4.85,.15,4.3,11.15,1.65,12.7],0],[[4.1,4.7,11.5,7.4,6.1,12.65],1],[[8.6,4.7,11.5,11.9,6.1,12.65],1],[[6.1,1.65,11.7,7.15,2.35,12.3],2],[[8.85,1.65,11.7,9.9,2.35,12.3],2]]]
+];
+for(const [index,[id,base,dark,bright,details]] of qcTrophyRows.entries()){
+ const skull=id===305,side=skull?qcDecorTile(1458,'wither-skull-side',base,c=>qcDecorGrain(c,'concrete')):1410+index*2;
+ const face=skull?qcDecorTile(1459,'wither-skull-face',base,c=>{
+  qcDecorGrain(c,'concrete');qcDecorRect(c,3,6,4,3,'#181724');qcDecorRect(c,9,6,4,3,'#181724');qcDecorRect(c,7,9,2,2,'#2e2837');qcDecorRect(c,5,12,6,1,'#2d2838');
+ }):side+1;
+ T[id]=[side,face,side];SHAPED.add(id);
+ QC_GEAR_ARMOR.set(id,{slot:0,points:0,max:0,cosmetic:true});
+ const tiles=[base,dark,bright].map((color,i)=>qcDecorTile(1440+index*3+i,'trophy-detail-'+id+'-'+i,color,c=>qcDecorGrain(c,'concrete')));
+ qcTrophyModels.set(id,[[4,0,4,12,8,12,[side,side,side,face]],...details.map(([box,tone])=>[...box,Array(3).fill(tiles[tone])])]);
+}
+const qcTrophyHead=id=>qcTrophyModels.has(+id);
+function qcTrophyFace(part,normal){
+ return part[6][normal[1]>0?0:normal[1]<0?2:normal[2]>0&&part[6].length===4?3:1];
+}
+tex.needsUpdate=true;
 const qcBannerAnchorBox=[[1,8,6.5,15,15,9.5]];
-function qcDecorShape(id){return QC_BANNERS.has(id)?qcBannerAnchorBox:QC_DECOR_HEADS.has(id)?qcDecorHeadBox:null}
+function qcDecorShape(id){return QC_BANNERS.has(id)?qcBannerAnchorBox:qcTrophyModels.get(id)||null}
 function qcBannerVisualParts(id){
  const row=QC_BANNERS.get(id);if(!row)return null;
  return [[1,12,7,15,14,10,4],[2,-15,8,14,12,9,row.tile]];

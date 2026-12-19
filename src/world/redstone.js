@@ -17,7 +17,8 @@ const qcRSPos=k=>[k%N,qcIndexY(k),Math.floor(k/N)%N];
 const qcRSSame=(a,b)=>a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2];
 const qcRSForm=id=>qcRSForms.get(id);
 const qcRSIron=id=>id>=QC_RS_IRON_DOOR&&id<QC_RS_IRON_HATCH+16;
-const qcRSDetect=id=>qcRSIron(id)||id===QC_REDSTONE_BLOCK||id===QC_REDSTONE_TORCH||id===QC15_LECTERN||id===78||qcRSForms.has(id);
+const qcRSWoodPanel=id=>DOOR.has(id)||QC_PANEL_FORMS.get(id)?.metal===-1;
+const qcRSDetect=id=>qcRSIron(id)||qcRSWoodPanel(id)||id===QC_REDSTONE_BLOCK||id===QC_REDSTONE_TORCH||id===QC15_LECTERN||id===78||qcRSForms.has(id);
 const qcRSContainer=id=>qcRSForm(id)?.kind==='dropper'||qcRSForm(id)?.kind==='dispenser';
 const qcRSQuasiDevice=id=>qcRSForm(id)?.kind==='piston'||qcRSContainer(id);
 const qcRSWire=id=>id>=QC_RS_WIRE&&id<QC_RS_WIRE+16;
@@ -266,6 +267,7 @@ function qcRSNotify(x,y,z,was,id){
  if(qcRSPlate(id))qcRSPlates.add(k);else if(qcRSPlate(was))qcRSPlates.delete(k);
  if(qcRSDetect(id))qcRSDevices.set(k,true);
  else if(qcRSDetect(was)){qcRSDevices.delete(k);qcRSDelayed.delete(k);qcRSPulses.delete(k);qcRSPowered.delete(k);qcRSDirectKeys.delete(k);qcRSLecternPage.delete(k);qcRSObserve.delete(k)}
+ if((qcRSWoodPanel(was)||qcRSWoodPanel(id))&&canonical(was)!==canonical(id))qcRSPowered.delete(k);
  if(qcRSDetect(was)||qcRSDetect(id))qcRSQueue(p);
  for(const dir of QC_RS_DIR){
   const q=qcRSVec(p,dir),f=qcRSForm(get(...q));
@@ -518,6 +520,31 @@ function qcRSEject(p,f){
  }
  qcRSNotify(...p,get(...p),get(...p));if(qcChestOpen?.keys.includes(idx(...p)))qcRenderChest();dirty=true;
 }
+function qcRSWoodPanelTick(p,id){
+ const [x,y,z]=p,form=QC_PANEL_FORMS.get(id);
+ let positions=[p],closed=[form?form.base+(form.variant&~8):canonical(id)],opened=[form?form.base+(form.variant|8):DOOR_OPEN.get(closed[0])];
+ if(form?.door){
+  const mateY=y+(form.upper?-1:1),mate=QC_PANEL_FORMS.get(get(x,mateY,z));
+  if(mate?.door&&mate.upper!==form.upper&&mate.base===form.base&&mate.dir===form.dir){
+   positions.push([x,mateY,z]);closed.push(mate.base+(mate.variant&~8));opened.push(mate.base+(mate.variant|8));
+  }
+ }else if(!form){
+  const mateY=qcLegacyDoorMateY(x,y,z,id);
+  if(mateY!==null&&inside(x,mateY,z)){
+   positions.push([x,mateY,z]);closed.push(closed[0]);opened.push(opened[0]);
+  }
+ }
+ const want=positions.some(q=>qcRSInput(q)>0),keys=positions.map(qcRSKey);
+ const powered=key=>qcRSPowered.has(key);
+ if(want?keys.every(powered):!keys.some(powered))return; // Unpowered manual doors stay where the player left them.
+ for(const key of keys)if(want)qcRSPowered.add(key);else qcRSPowered.delete(key);
+ const state=want?opened:closed;
+ let changed=false;
+ for(const [i,pos] of positions.entries())if(state[i]&&get(...pos)!==state[i]){
+  setBlock(...pos,state[i],true);changed=true;
+ }
+ if(changed)sfx('plc',{x:x+.5,y:y+.5,z:z+.5});
+}
 function qcRSRunOne(k,p){
  const id=get(...p),f=qcRSForm(id);
  if(id===78){
@@ -538,6 +565,7 @@ function qcRSRunOne(k,p){
   if(want!==panel.open)qcPanelChange(p,panel,panel.base+(panel.variant^8));
   return;
  }
+ if(qcRSWoodPanel(id)){qcRSWoodPanelTick(p,id);return}
  if(!f)return;
  if(f.kind==='lever'||f.kind==='button'||qcRSPlate(id)){
   const axis=qcRSAttachable(id)?qcTorchMount(...p):0;

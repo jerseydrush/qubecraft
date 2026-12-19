@@ -172,7 +172,7 @@ for(const [id,tile,source] of [[58,328,4],[59,329,13],[60,313,15],[113,323,54]])
 tex.needsUpdate=true;
 qcPackInit();
 let prevT=0;
-renderer.setAnimationLoop(t=>{
+function qcGameFrame(t){
  qcQualityProfile?.step(t,!document.hidden&&!qcWorldLoading&&playing);
  qcTickGameViewport(t);
  if(qcWorldLoading){
@@ -242,4 +242,13 @@ renderer.setAnimationLoop(t=>{
  else if(waterMedium&&!inMenu)qcRenderWithWaterFog(renderWorld,waterMedium);
  else renderWorld();
  if(hudShown&&!insideOpaque)renderHand(t,dt);
+}
+renderer.setAnimationLoop(t=>{
+ try{qcGameFrame(t)}catch(error){
+  if(!worldLoaded||qcWorldLoading)throw error;
+  console.error('World frame failed; existing save kept',error);
+  worldLoaded=false;
+  if(qc15Room)void qc15Close(false).catch(e=>console.error(e));
+  show(false);panoramaMenu=true;qcWorldError();
+ }
 });

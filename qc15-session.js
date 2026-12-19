@@ -766,6 +766,16 @@ async function qc15Receive(r,m){
     const [x,y,z,dim]=d.qc16TntBlast;if(dim===qcDimName&&[x,y,z].every(Number.isFinite))qcTntBlastSound(x,y,z);
     return;
    }
+   if(Array.isArray(d?.qc16MusicBlock)&&d.qc16MusicBlock.length===6){
+    const [kind,x,y,z,value,dim]=d.qc16MusicBlock,pos=[x,y,z];
+    if(dim!==qcDimName||!pos.every(Number.isSafeInteger)||!inside(...pos))return;
+    if(kind==='note'&&get(...pos)===220&&Number.isInteger(value)&&value>=0&&value<=24){
+     if((P.x-x-.5)**2+(P.y-y)**2+(P.z-z-.5)**2<=20**2&&qcWorldAudioLive())qcNoteTone(value,pos);
+    }else if(kind==='record'&&get(...pos)===221&&Number.isInteger(value)&&Object.hasOwn(QC_SONGS,value)){
+     qcRecords.set(idx(...pos),{id:value,returnable:false});qcAudio.currentRecord=null;qcRecordNoteKey=null;
+    }else if(kind==='stop')qcRecords.delete(idx(...pos));
+    return;
+   }
    if(Array.isArray(d?.villageBell)){qcVillageBellVisual(d.villageBell);return;}
    if(d?.villageTrade&&typeof qcVillageTradeFeedback==='function')qcVillageTradeFeedback(d.villageTrade);
    if(Array.isArray(d?.qc16Cloud)&&d.qc16Cloud.length===4){
@@ -1093,6 +1103,10 @@ function qc15MeleePlayer(id){
 function qc16NetworkCrystalEvent(p,kind){
  const r=qc15Room;if(!r?.host||!r.ready||!worldLoaded||qcWorldLoading||qc15Applying)return;
  for(const row of qc15Roster)if(row.ready&&row.id!==r.id)qc15Send({type:'notice',to:row.id,data:{qc16CrystalEvent:[kind,...p,qcDimName]}},r);
+}
+function qc16NetworkMusicBlock(kind,p,value){
+ const r=qc15Room;if(!r?.host||!r.ready||!worldLoaded||qcWorldLoading||qc15Applying)return;
+ for(const row of qc15Roster)if(row.ready&&row.id!==r.id)qc15Send({type:'notice',to:row.id,data:{qc16MusicBlock:[kind,...p,value,qcDimName]}},r);
 }
 function qc16NetworkTntBlast(x,y,z){
  const r=qc15Room;if(!r?.host||!r.ready)return;

@@ -247,11 +247,14 @@ try{
  await run("$('worlds-create').click();");
  assert(await run("!$('world-create').classList.contains('hide') && $('worlds').classList.contains('hide')"));
  assert(await run("(()=>{const go=$('new-go').getBoundingClientRect(),form=$('world-create').querySelector('.qc-world-form');return go.bottom<=innerHeight-15&&form.scrollHeight>form.clientHeight&&form.clientHeight>50})()"));
- await run("$('new-cancel').click();$('worlds-create').click();$('world-title').value='Flat camp';$('world-type').value='flat';$('seed-in').value='555';$('new-go').click()");
- await poll(()=>run("playing && worldLoaded && seed===555 && qc15SlotRow().name==='Flat camp'"));
+ await run("$('new-cancel').click();$('worlds-create').click();$('world-title').value='Flat camp';$('world-type').value='flat';$('seed-in').value='555';$('new-go').click(); if(!qcWorldLoading)throw Error('Creation did not start'); Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'))");
+ await poll(()=>run("qcWorldPendingPlay && !qcWorldLoading && worldLoaded && !!load(qc15SlotKey(qc15Slot))"));
+ assert(await run("!playing && $('menu').classList.contains('hide') && !document.querySelector('#qc-world-load-error')"),'background creation should not return to menu');
+ await run("delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))");
+ await poll(()=>run("playing && !qcWorldPendingPlay && worldLoaded && seed===555 && qc15SlotRow().name==='Flat camp'"));
  assert(await run("qc15Slots.length===3 && generatorVersion===qcGeneratorForSave(null) && worldConfig.allowCheats===false"));
  assert(await run("(()=>{const before=worldTime;runCmd('/time set midnight');return worldTime===before})()"));
- console.log('PASS separate creation and scrollable landscape form with reachable CTA');
+ console.log('PASS background world creation resumes on visibility return, with reachable landscape CTA');
  const shade=await run(`(()=>{
   const old=cfg.smoothLighting,x=C,z=24,y=H-15,leaf=[...LEAF_SET][0];
   for(let dz=-3;dz<=3;dz++)for(let dx=-3;dx<=3;dx++)setBlock(x+dx,y+6,z+dz,leaf,true);
@@ -271,7 +274,8 @@ try{
    work:site.houses.map(t=>get(t.work[0]+1,t.work[1],t.work[2])),
    path:get(x,y-1,z),lamp:get(x-2,y+2,z-2),window:get(site.houses[0].home[0]-2,y+1,site.houses[0].home[2]+1)};
  })})`;
- await run("pause();start(true,null,41853,'creative',{type:'biome',biome:'Plains',structures:true})");
+ // Keep this fixed four-house fixture on its original layout.
+ await run("(async()=>{pause();const original=qcGeneratorForSave;qcGeneratorForSave=s=>s?original(s):17;try{await start(true,null,41853,'creative',{type:'biome',biome:'Plains',structures:true})}finally{qcGeneratorForSave=original}})()");
  const villages=await run(sampleVillage);
  assert(villages.sites.length>=1 && villages.sites.length<=2);
  assert(villages.fixtures.every(({clear,work,path,lamp,window})=>clear&&path===64&&lamp===222&&window===425&&work.length===4&&work.every(Boolean)));
@@ -305,7 +309,7 @@ try{
  assert(await run("generatorVersion===14 && qcVillageSites.length===0"));
  await run("start(true,null,41853,'creative',{type:'biome',biome:'Plains',structures:false})");
  assert(await run("generatorVersion===qcGeneratorForSave(null) && qcVillageSites.length===0"));
- console.log('PASS v15 villages, paths and accessible homes/workstations; same seed/save reproducibility; unchanged v14 and structures-off behavior');
+ console.log('PASS legacy villages, paths and accessible homes/workstations; same seed/save reproducibility; unchanged v14 and structures-off behavior');
 
  }
  await run("start(true,null,68271,'creative',{type:'biome',biome:'Winter',structures:true})");
@@ -325,7 +329,7 @@ try{
  assert(igloo,'Winter test seed has no igloo');
  assert.deepEqual([igloo.window,igloo.snow,igloo.torch,igloo.cage,igloo.ladder,igloo.hatch,igloo.kind,igloo.golden,igloo.afterHeat],[56,15360,1656,111,8972,1832,'igloo',1,56]);
  assert(igloo.extra>=1);assert.deepEqual(igloo.tileUsage,[15360]);
- assert.equal(igloo.version,17);
+ assert.equal(igloo.version,await run("qcGeneratorForSave(null)"));
  assert.equal(igloo.secondCage,111);assert.deepEqual(igloo.lights,[35,35,35]);
  assert.deepEqual(igloo.residents.map(row=>row.slice(0,2)),[[igloo.id,'zombie-villager'],[igloo.id+'-villager','villager']]);
  assert.equal(igloo.residents[0][2]-igloo.residents[1][2],5);
