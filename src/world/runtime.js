@@ -5793,19 +5793,22 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
  const opaque=!plan&&inlineCull&&typeof qc15OpaqueMeshFlags==='function'?qc15OpaqueMeshFlags():null;
  const profile=typeof qcQualityProfile!=='undefined'?qcQualityProfile?.name:null;
  const pauseMask=profile==='low'?3:profile==='high'?15:7;
- const geo=[0,1,2,3,4,5,6,7].map(type=>({p:[],u:[],c:[],i:[],saw:[],book:[],source:[],owners:captureOwners&&(type===0||type===2)?[]:null,lastOwner:-1}));
+ const geo=[0,1,2,3,4,5,6,7].map(type=>({p:[],u:[],c:[],i:[],saw:[],book:[],source:[],owners:captureOwners?[]:null,lastOwner:-1}));
  const minX=cxi*C,minZ=czi*C,height=H-MIN_Y;
  let owner=0;
  const cornerLight=cfg.smoothLighting?qcChunkCornerLighting(cxi,czi):null;
  let wetCache=null;
  const wetShade=cornerLight?(pts,strength,ao)=>((wetCache??=qcChunkWaterLighting(cxi,czi))(pts,strength,ao)):null;
+ // Keep sparse owner spans for every rendered batch, even dense cave chunks.
+ const recordOwner=batch=>{
+  if(batch.owners&&batch.lastOwner!==owner){
+   batch.owners.push(owner,batch.i.length);
+   batch.lastOwner=owner;
+  }
+ };
  const quad=(g,pts,tile,sh,both,grass,water,copper=null,fluidTint=null,ao=null,source=null)=>{
   const k=g.p.length/3;
-  if(g.owners&&g.lastOwner!==owner){
-   // Sparse sorted (voxel,index offset) pairs, at most 12 KiB per opaque batch.
-   if(g.owners.length>=3072)g.owners=null;else g.owners.push(owner,g.i.length);
-   g.lastOwner=owner;
-  }
+  if(captureOwners)recordOwner(g);
   let j=0;
   for(const [a,b,c,u,v] of pts){
    const shade=ao?sh*ao[j]:sh;
@@ -5925,8 +5928,8 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
   }
   const litOre=qcDeepRedOre(id)&&qc14OreGlow.has(idx(x,y,z));
   const shapes=shaped?boxes(x,y,z,id):qcMeshUnitBoxes;
-  if(id===QC_STONECUTTER)qcEmitStoneSaw(geo[6],x,y,z);
-  if(id===QC_ENCHANT_TABLE)qcEmitTableBook(geo[7],x,y,z);
+  if(id===QC_STONECUTTER){recordOwner(geo[6]);qcEmitStoneSaw(geo[6],x,y,z)}
+  if(id===QC_ENCHANT_TABLE){recordOwner(geo[7]);qcEmitTableBook(geo[7],x,y,z)}
   const axisFaces=!shaped&&data===qcBlockAxisData&&qcAxisBlocks.has(id)?qcAxisMeshFaces[qcBlockAxes.get(idx(x,y,z))]:null;
   const smooth=cornerLight&&!shaped&&qcAmbientSolid(id)&&!litOre&&id!==QC_MAGMA_BLOCK;
   for(const bx of id===QC_STONECUTTER?shapes.slice(0,2):shapes)for(let f=0;f<qcMeshFaces.length;f++){

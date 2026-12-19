@@ -2791,15 +2791,15 @@ function setBlock(x,y,z,id,noWater,axis=0){
   const gy=id===1||was===1?y:y-1;
   for(const [a,b] of horizontal)for(let d=-1;d<=1;d++)if(get(x+a,gy+d,z+b)===2)qcQueueGrass(x+a,gy+d,z+b);
  }
+ if(!noWater||!qcFlowableWater(id))wl.delete(k);
  qc15MarkMeshCell(x,z);
  if(qc15UserMeshDepth>0&&playing&&!qcWorldLoading){
   qc15MarkInteractiveMesh(x,z);
-  if(typeof qc15Remote!=='function'||!qc15Remote())qc15PatchInteractiveMesh(x,y,z,was,id);
+  if(typeof qc15Remote!=='function'||!qc15Remote())qc15PatchInteractiveMesh(x,y,z);
  }else qc15InvalidateOverlayBlock(x,y,z);
  if(qcIsTorch(id)||qcIsTorch(was))qc15QueueMeshLight(x,z,cfg.smoothLighting?QC_SOFT_TORCH_MARGIN:5);
  else if(qcJoinedChestId(id)||qcJoinedChestId(was))qc15QueueMeshLight(x,z,3);
  else if(id===0&&!cfg.smoothLighting)qc15QueueMeshLight(x,z,5);
- if(!noWater||!qcFlowableWater(id))wl.delete(k);
  if(id===78&&[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,1,0],[0,-1,0]].some(([a,b,c])=>isLava(get(x+a,y+b,z+c))))ignite(x,y,z,2.5);
  if(id===87)for(const [dx,dy,dz] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]])if(get(x+dx,y+dy,z+dz)===78)ignite(x+dx,y+dy,z+dz,2.5);
  if(!noWater){scheduleWater(x,y,z);fallQueue.push([x,y,z],[x,y+1,z])}

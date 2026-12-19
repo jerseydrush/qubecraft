@@ -158,14 +158,24 @@ try {
    act(true,false);boxes.push({id:get(x,y,z),triangles:targetTriangles(),overlay:qc15MeshOverlays.has(key),neighbour:qc15MeshOverlays.has(seam),reason:qc15MeshOverlayStats.reason,preview:preview?.c});
    act(false,true);boxes.push({id:get(x,y,z),triangles:targetTriangles(),overlay:qc15MeshOverlays.has(key),neighbour:qc15MeshOverlays.has(seam)});
   }
-  const beforeUnsupported=qc15MeshOverlayStats.edits;
-  qc15UserMeshDepth++;try{setBlock(x,y,z,QC_REDSTONE_TORCH,true)}finally{qc15UserMeshDepth--;}
-  const specialNoOverlay=qc15MeshOverlayStats.edits===beforeUnsupported&&!qc15MeshOverlays.has(key);
-  setBlock(x,y,z,0,true);
+  const special=[];
+  const place=(block)=>{qc15UserMeshDepth++;try{setBlock(x,y,z,block,true)}finally{qc15UserMeshDepth--;}};
+  const glass=QC_GLASS.keys().next().value;
+  for(const [block,batch] of [[QC_REDSTONE_TORCH,null],[glass,4],[QC_STONECUTTER,6],[QC_ENCHANT_TABLE,7]]){
+   place(block);
+   const visible=targetTriangles()>0&&(batch===null||qc15MeshOverlays.get(key)?.meshes.some(mesh=>mesh.userData.qcChunkBatch===batch));
+   place(0);
+   special.push(visible&&targetTriangles()===0&&qc15MeshOverlays.has(key));
+  }
+  // Ordinary blocks next to a special shape must not fall back to a full rebuild.
+  setBlock(x+1,y,z,glass,true);build(key%CHUNKS,key/CHUNKS|0);
+  place(4);
+  const glassAdjacent=targetTriangles()>0;
+  place(0);
   const noMeshKey=Array.from({length:CHUNKS*CHUNKS},(_,k)=>k).find(k=>!chunks[k]);
   const noMesh=noMeshKey!==undefined&&!qc15PatchInteractiveMesh(noMeshKey%CHUNKS*C+1,y,Math.floor(noMeshKey/CHUNKS)*C+1,0,4);
   playing=false;gameMode=originalMode;
-  return {boxes,bakedBreak,before,spans:chunks[key].map(mesh=>[mesh.userData.qcChunkBatch,mesh.userData.qcChunkOwners?.length||0]),key,seam,x,y,z,specialNoOverlay,noMesh,stale:stale.revision<qc15MeshRevisions.get(key),ms:qc15MeshOverlayStats.paintMs};
+  return {boxes,bakedBreak,before,spans:chunks[key].map(mesh=>[mesh.userData.qcChunkBatch,mesh.userData.qcChunkOwners?.length||0]),key,seam,x,y,z,special,glassAdjacent,noMesh,stale:stale.revision<qc15MeshRevisions.get(key),ms:qc15MeshOverlayStats.paintMs};
  });
  console.log('Local edit action diagnostic',action);
  assert.equal(action.boxes.length,6);
@@ -174,11 +184,11 @@ try {
   if(i%2===0){assert.equal(box.id,4);assert(box.triangles>0);}
   else {assert.equal(box.id,0);assert.equal(box.triangles,0);}
  }
- assert(action.bakedBreak&&action.noMesh&&action.specialNoOverlay&&action.stale);
+ assert(action.bakedBreak&&action.noMesh&&action.special.every(Boolean)&&action.glassAdjacent&&action.stale);
  await poll(()=>host("!dirtyChunks.has("+action.key+")&&!dirtyChunks.has("+action.seam+")"));
  assert.equal(await host("qc15MeshOverlays.size"),0);
  assert(await host("(()=>{const id=qc15OverlayOwner("+[action.x,action.y,action.z].join(",")+");return chunks["+action.key+"].every(mesh=>!mesh.userData.qcChunkOwners||qc15OwnerSpan(mesh.userData.qcChunkOwners,id)<0)})()"));
- console.log('PASS same-turn triangles, rapid real act place/break, stale Worker, special/no-mesh fallback');
+ console.log('PASS same-turn triangles, rapid real act place/break, stale Worker, glass, torch, animated blocks and no-mesh fallback');
 
 
  if(fixture){
@@ -187,6 +197,21 @@ try {
  assert.equal(await host("get("+[fixture.x,fixture.y,fixture.z].join(',')+")"),0);
  console.log('PASS worker-disabled fallback and block removal');
  }
+ const dense=await host(()=>{
+  const cx=Math.floor(P.x/C),cz=Math.floor(P.z/C),key=cx+cz*CHUNKS;
+  const x0=cx*C,z0=cz*C,y0=Math.floor(P.y)+6;
+  for(let x=x0;x<x0+C;x++)for(let z=z0;z<z0+C;z++)for(let y=y0;y<y0+18;y++){
+   data[idx(x,y,z)]=(x+y+z)%2?4:0;
+  }
+  build(cx,cz);
+  const ownerPairs=Math.max(...chunks[key].map(mesh=>(mesh.userData.qcChunkOwners?.length||0)/2));
+  const x=x0+3,z=z0+4,y=y0+2+((x+z+y0+2)%2===0?1:0);
+  playing=true;qc15UserMeshDepth++;
+  try{setBlock(x,y,z,0,true);}finally{playing=false;qc15UserMeshDepth--;}
+  return {ownerPairs,visual:qc15MeshOverlays.has(key),reason:qc15MeshOverlayStats.reason};
+ });
+ assert(dense.ownerPairs>1536&&dense.visual,JSON.stringify(dense));
+ console.log('PASS dense chunks retain enough owner spans for immediate removal',dense);
  console.log(await host("qc15MeshStats"));
  assert.deepEqual(log,[]);
 } finally {

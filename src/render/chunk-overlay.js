@@ -1,7 +1,7 @@
 'use strict';
-// Repaint only the edited cube and six face neighbours. Chunk jobs still own permanent meshes.
+// Repaint only the edited block and six face neighbours. Chunk jobs still own permanent meshes.
 const qc15MeshOverlays=new Map(),qc15OverlayNeighbours=[[0,0,0],[-1,0,0],[1,0,0],[0,-1,0],[0,1,0],[0,0,-1],[0,0,1]];
-const qc15OverlayCellLimit=32, qc15MeshOverlayStats={edits:0,paintMs:0};
+const qc15OverlayCellLimit=96, qc15MeshOverlayStats={edits:0,paintMs:0};
 function qc15OverlayKey(x,z){return (Math.floor(x/C)+Math.floor(z/C)*CHUNKS)}
 function qc15OverlayOwner(x,y,z){return ((x%C)*C+z%C)*(H-MIN_Y)+y-MIN_Y}
 function qc15OwnerSpan(owners,owner){
@@ -79,18 +79,17 @@ function qc15OverlayGeometry(key,cells){
   return rows.next().value;
  }finally{qcMeshLighting=previous;qcLavaLightBuilding=wasBuilding;qcLavaLightCache.clear();}
 }
-function qc15PatchInteractiveMesh(x,y,z,oldBlock,newBlock){
+function qc15PatchInteractiveMesh(x,y,z){
  if(qc15MeshData!==data){qc15MeshOverlayStats.reason='world';return false;}
- const start=performance.now(),opaque=qc15OpaqueMeshFlags();
- const ordinary=id=>!id||opaque[id]&&id!==61&&!loose(id)&&!qcAnyTorch(id)&&!qcJoinedChestId(id)&&!qcIsFire(id)&&!QC_LANTERNS.has(id);
- if(!ordinary(oldBlock)||!ordinary(newBlock)){qc15MeshOverlayStats.reason='edited:'+oldBlock+'>'+newBlock;qc15InvalidateOverlayBlock(x,y,z);return false;}
- const patches=new Map();
+ if(!chunks[qc15OverlayKey(x,z)]){qc15MeshOverlayStats.reason='no-mesh';return false;}
+ const start=performance.now(),patches=new Map();
  for(const [dx,dy,dz] of qc15OverlayNeighbours){
   const a=x+dx,b=y+dy,c=z+dz;if(!inside(a,b,c))continue;
-  if(!ordinary(get(a,b,c))){qc15MeshOverlayStats.reason='neighbor:'+get(a,b,c);qc15InvalidateOverlayBlock(x,y,z);return false;}
   const key=qc15OverlayKey(a,c),group=chunks[key];
-  if(!group||!patches.has(key)&&group.some(mesh=>{const batch=mesh.userData.qcChunkBatch;return !mesh.userData.qcMeshOverlay&&(batch===0||batch===2)&&!mesh.userData.qcChunkOwners;})){
-   qc15MeshOverlayStats.reason=group?'no-spans:'+key:'no-mesh:'+key;qc15InvalidateOverlayBlock(x,y,z);return false;
+  // An unloaded neighbour has no old geometry to hide; don't stall the visible chunk.
+  if(!group)continue;
+  if(!patches.has(key)&&group.some(mesh=>!mesh.userData.qcMeshOverlay&&!mesh.userData.qcChunkOwners)){
+   qc15MeshOverlayStats.reason='no-spans:'+key;qc15InvalidateOverlayBlock(x,y,z);return false;
   }
   let patch=patches.get(key);
   if(!patch){
