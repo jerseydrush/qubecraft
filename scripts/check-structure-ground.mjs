@@ -67,7 +67,13 @@ try {
 
  const pageRun=await page();
  const result=await pageRun(async()=>{
-  const open=(seed,biome,save=null)=>qcEnterWorld([true,save,seed,'survival',{type:'biome',biome,structures:true,allowCheats:true}],'overworld');
+  // This fixture exercises the old fixed layout without changing saved-world handling.
+  const qcOpenV18Fixture=async open=>{
+   const original=qcGeneratorForSave;
+   qcGeneratorForSave=save=>save?original(save):18;
+   try{return await open()}finally{qcGeneratorForSave=original}
+  };
+  const open=(seed,biome,save=null)=>qcOpenV18Fixture(()=>qcEnterWorld([true,save,seed,'survival',{type:'biome',biome,structures:true,allowCheats:true}],'overworld'));
   const soil=(x,z,expect)=>{for(let h=expect+7;h>=expect-7;h--)if(qcTerrainNativeTop.has(get(x,h,z)))return h;return null;};
   const samples=(x,z,level,limitX,limitZ,core)=>{
    let altered=0,untouched=0,oldMax=0,newMax=0;

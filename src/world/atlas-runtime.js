@@ -171,6 +171,13 @@ for(const [id,{wool}] of QC_BEDS){
 }
 function qcRestoreBedColors(s){
  qcBedColors.clear();
+ // Seeded colors only decorate original generated pairs. Saved colors below
+ // win, and even a player-replaced plain bed remains plain.
+ for(const [foot,head,color] of qcNativeVillageBeds){
+  if(!Object.hasOwn(edits,foot)&&!Object.hasOwn(edits,head)&&data[foot]===48&&data[head]===116){
+   qcBedColors.set(foot,color);qcBedColors.set(head,color);
+  }
+ }
  if(!s?.bedColors||typeof s.bedColors!=='object')return;
  for(const [k,v] of Object.entries(s.bedColors)){
   const i=+k;if(Number.isInteger(i)&&i>=0&&i<data.length&&(data[i]===48||data[i]===116)&&QC_BEDS.has(v))qcBedColors.set(i,v);

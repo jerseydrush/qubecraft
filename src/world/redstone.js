@@ -34,10 +34,10 @@ function qcRSMount(p,hit){return p[1]<hit.c[1]?5:qcSideAxis(p,hit)}
 function qcRSAttachmentOK(p,axis){return axis===5?qcRSConductive(get(p[0],p[1]+1,p[2])):axis?qcTorchSupported(...p,axis):qcRSSupport(p)}
 function qcRSAttachedBoxes(p,a){
  const axis=qcTorchMount(...p);if(!axis)return a;
- if(axis===5)return a.map(([x,y,z,X,Y,Z])=>[x,16-Y,z,X,16-y,Z]);
+ if(axis===5)return a.map(([x,y,z,X,Y,Z,...art])=>[x,16-Y,z,X,16-y,Z,...art]);
  for(let turn=0;turn<a.length;turn++){
-  const [x,y,z,X,Y,Z]=a[turn];
-  a[turn]=axis===1?[y,x,z,Y,X,Z]:axis===2?[16-Y,x,z,16-y,X,Z]:axis===3?[x,z,y,X,Z,Y]:[x,z,16-Y,X,Z,16-y];
+  const [x,y,z,X,Y,Z,...art]=a[turn];
+  a[turn]=axis===1?[y,x,z,Y,X,Z,...art]:axis===2?[16-Y,x,z,16-y,X,Z,...art]:axis===3?[x,z,y,X,Z,Y,...art]:[x,z,16-Y,X,Z,16-y,...art];
  }
  return a;
 }
@@ -50,7 +50,7 @@ function qcRSInstall(){
   ['#625963','#d44f45','observer'],['#6f6665','#bab1a5','observerFace'],['#686363','#958985','outlet'],
   ['#646064','#a9a29d','dispenser'],['#684b36','#b38959','piston'],['#756450','#87ad58','piston'],
   ['#584334','#482633','torch'],['#645b51','#a28c63','side'],
-  ['#625c53','#908880','stone'],['#686065','#b0adb2','outlet'],['#6d6570','#bebdce','stone'],['#703e43','#f0dedb','ore']
+  ['#625c53','#908880','stone'],['#686065','#b0adb2','outlet'],['#6d6570','#bebdce','stone'],['#703e43','#f0dedb','ore'],['#665e59','#a2998e','leverBase'],['#6d4126','#d69958','leverWood']
  ];
  for(const [[base,accent,kind],slot] of art.map((a,i)=>[a,i])){
   const tile=qcRSTile(slot),X=qcAtlasTileX(tile),Y=qcAtlasPixelY(tile);
@@ -60,7 +60,28 @@ function qcRSInstall(){
   for(let y=0;y<16;y++)for(let x=0;x<16;x++)if(((x*71+y*67+x*y*13+slot*23)&15)<4)fill('#ffffff16',x,y,1,1);
   if(kind==='dust'){fill(accent,0,6,16,4);fill(accent,6,0,4,16);fill('#e37b6355',7,2,1,12)}
   if(kind==='target'){fill('#f8d9a2',1,1,14,14);for(let i=0;i<3;i++){const o=2+i*2;fill(i&1?'#f8d9a2':accent,o,o,16-2*o,16-2*o)}}
-  if(kind==='lamp'){fill(accent,2,2,12,12);fill(base,7,0,2,16);fill(base,0,7,16,2)}
+  if(kind==='lamp'){
+   const live=slot===5;
+   fill(live?'#97532a':'#30272a',1,1,14,14);
+   for(const y of [2,8])for(const x of [2,8]){
+    fill(live?'#d58a43':'#6e543f',x,y,6,6);fill(accent,x+1,y,4,5);
+    fill(live?'#fff3be':'#a27a52',x+1,y+1,2,2);
+    fill(live?'#f7b852':'#573f32',x+3,y+3,2,2);
+   }
+   for(const x of [1,13])for(const y of [1,13])fill(live?'#d59a66':'#937e6f',x,y,2,2);
+  }
+  if(kind==='leverBase'){
+   const cobbles=['#847b72','#968d83','#6e6561','#9d9488'];
+   for(let y=0;y<16;y+=4)for(let x=-3;x<16;x+=5){
+    const left=Math.max(0,x+(y%8?2:0)),right=Math.min(16,x+(y%8?2:0)+4);
+    if(right>left)fill(cobbles[(x+y+17)%4],left,y,right-left,3);
+   }
+  }
+  if(kind==='leverWood'){
+   // Model pieces sample the center of this tile in the world mesh.
+   for(let x=0;x<16;x+=4){fill('#925a34',x,0,2,16);fill(accent,x+2,0,1,16);fill('#50321f',x+3,0,1,16)}
+   fill('#e4aa70',7,2,1,9);fill('#814b29',9,7,1,6);
+  }
   if(kind==='device'){fill(accent,2,3,12,10);fill(base,6,2,4,12);fill('#f6b9b5',7,5,2,2)}
   if(kind==='observer'){fill(accent,5,5,6,6);fill('#ef9191',7,7,2,2)}
   if(kind==='observerFace'){fill('#302b35',2,4,12,6);fill(accent,4,5,3,3);fill(accent,9,5,3,3)}
@@ -126,7 +147,7 @@ function qcRSInstall(){
   items[base]=[en+' Button',ru+' кнопка',uk+' кнопка','Botón de '+es];
   for(let on=0;on<2;on++){
    reg(base+on,base,'button',Array(3).fill(on?8:wood?13:6),{on:!!on,seconds:wood?1.5:1});
-   if(!on&&wood)T[base]=Array(3).fill(T[qc15Planks[i]][1]);
+   T[base+on]=Array(3).fill(T[wood?qc15Planks[i]:246][1]);
   }
  }
  for(const [i,base] of qcRSExtraPlates.entries()){
@@ -196,6 +217,24 @@ function qcRSWireNeighbors(p){
  }
  return result;
 }
+// Canonical floor-mounted model; placed controls rotate it to their support face.
+function qcRSControlParts(id){
+ const form=qcRSForm(id);
+ if(form?.kind==='lever'){
+  const stone=qcRSTile(21),wood=qcRSTile(22),parts=[[4,0,5,12,2,11,stone],[6.3,2,6.3,9.7,3.4,9.7,stone]];
+  for(let step=0;step<4;step++){
+   const shift=(form.on?1:-1)*(.5+step*.9),bottom=3.4+step*1.55;
+   const width=step===3?1.65:1.25;
+   parts.push([8+shift-width,bottom,8-width,8+shift+width,bottom+1.55,8+width,wood]);
+  }
+  return parts;
+ }
+ if(form?.kind==='button'){
+  const material=form.base===QC_RS_BUTTON?T[3][1]:T[id][1];
+  return [[4,0,5,12,.66,11,material],[4.7,.66,5.65,11.3,form.on?1:2.1,10.35,material]];
+ }
+ return null;
+}
 function qcRSBoxes(x,y,z,id){
  const f=qcRSForm(id);if(!f)return null;
  if(f.kind==='wire'){
@@ -211,8 +250,7 @@ function qcRSBoxes(x,y,z,id){
  }
  if(f.kind==='repeater'||f.kind==='comparator')return [[0,0,0,16,2,16],[5,2,5,11,4,11]];
  if(f.kind==='torchOff')return qcTorchMount(x,y,z)?qcTorchWallBoxes(id,qcTorchMount(x,y,z)):[[7,0,7,9,8,9],[6,8,6,10,11,10]];
- if(f.kind==='lever')return qcRSAttachedBoxes([x,y,z],[[5,0,5,11,2,11],[7,2,7,f.on?12:9,8,f.on?9:12]]);
- if(f.kind==='button')return qcRSAttachedBoxes([x,y,z],[[5,0,5,11,f.on?1:2,11]]);
+ if(qcRSAttachable(id))return qcRSAttachedBoxes([x,y,z],qcRSControlParts(id));
  if(qcRSPlate(id))return [[1,0,1,15,f.on?.5:1.2,15]];
  if(f.kind==='head')return [[[0,0,12,16,16,16],[6,6,0,10,10,12]],[[0,0,0,4,16,16],[4,6,6,16,10,10]],[[0,0,0,16,16,4],[6,6,4,10,10,16]],[[12,0,0,16,16,16],[0,6,6,12,10,10]],[[0,12,0,16,16,16],[6,0,6,10,12,10]],[[0,0,0,16,4,16],[6,4,6,10,16,10]]][f.dir];
  return null;

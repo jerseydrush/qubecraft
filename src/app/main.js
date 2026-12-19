@@ -2,7 +2,8 @@
 qcSetupControls();view();applyLang();qcStartLanternIndex();qcProfileInit();
 const preview=new THREE.Scene();preview.background=new THREE.Color('#8fc7f0');preview.fog=new THREE.Fog('#8fc7f0',13,34);
 const previewCamera=new THREE.PerspectiveCamera(59,1,.1,105),previewMeshes=[],previewClouds=[];
-let previewY=37,previewTargetY=20,qcPreviewMaterials=[],qcPreviewJob=null;
+let previewY=32,previewTargetY=20,previewTargetX=48,previewTargetZ=48,previewWaterFound=false,qcPreviewMaterials=[],qcPreviewJob=null;
+let qcPreviewHeights=null,qcPreviewRevision=0,qcPreviewDrawn=-1,qcPreviewLastDraw=-Infinity,qcPreviewDrawAspect=0,qcPreviewDrawFov=0;
 function qcDisposePanorama(){
  const geometries=new Set(),materials=new Set(qcPreviewMaterials);
  preview.traverse(obj=>{if(obj.geometry)geometries.add(obj.geometry);if(obj.material)for(const m of Array.isArray(obj.material)?obj.material:[obj.material])materials.add(m)});
@@ -12,16 +13,35 @@ function qcDisposePanorama(){
 // Preview renders the current overworld surface, without underground decoration or save metadata.
 function* qcPanoramaSteps(){
  const heights=yield* generateTerrain(true);
- previewTargetY=Math.max(17,heights[48+48*N])+1;
- for(let x=34;x<=62;x++)for(let z=34;z<=62;z++)for(let y=H-1;y>=previewY-4;y--){
-  if(get(x,y,z)){previewY=Math.max(previewY,y+4);break}
+ // Aim for the closest cluster of visible water on this fixed terrain, not
+ // the highest hill or tree; the map and its seed are unchanged.
+ qcPreviewHeights=heights;
+ let best=-Infinity;
+ for(let x=30;x<=65;x+=2)for(let z=30;z<=65;z+=2){
+  if(get(x,17,z)!==9||get(x,18,z))continue;
+  let water=0;for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)if(get(x+a,17,z+b)===9&&!get(x+a,18,z+b))water++;
+  const score=water-Math.hypot(x-48,z-48)*.48;
+  if(score>best){best=score;previewTargetX=x+.5;previewTargetZ=z+.5;}
  }
+ previewWaterFound=Number.isFinite(best);
+ const gx=Math.floor(previewTargetX),gz=Math.floor(previewTargetZ);
+ previewTargetY=previewWaterFound?18:Math.max(17,heights[gx+gz*N])+1;
+ previewY=Math.max(28,previewTargetY+9);
  const order=[];
  for(let x=1;x<=4;x++)for(let z=1;z<=4;z++)order.push([x,z]);
  order.sort(([ax,az],[bx,bz])=>Math.max(Math.abs(ax-2.5),Math.abs(az-2.5))-Math.max(Math.abs(bx-2.5),Math.abs(bz-2.5)));
  for(const [x,z] of order){
-  const geometry=yield* qcBuildMeshRows(x,z,null,true,true,null,false);
-  qcInstallChunkMesh(x,z,preview,previewMeshes,qcPreviewMaterials,geometry);yield;
+  // Only the open-air shell matters for a background shot. Include enough
+  // depth along cliffs and shores for the exposed faces and water sides.
+  const columns=new Map();
+  for(let a=0;a<C;a++)for(let b=0;b<C;b++){
+   const xx=x*C+a,zz=z*C+b,h=heights[xx+zz*N];
+   const base=Math.max(0,Math.min(h,heights[xx-1+zz*N],heights[xx+1+zz*N],heights[xx+(zz-1)*N],heights[xx+(zz+1)*N])-4);
+   const peak=Math.min(H-1,Math.max(h,17)+14);
+   columns.set(a*C+b,Array.from({length:peak-base+1},(_,i)=>base+i));
+  }
+  const geometry=yield* qcBuildMeshRows(x,z,null,true,true,columns,false,true);
+  qcInstallChunkMesh(x,z,preview,previewMeshes,qcPreviewMaterials,geometry);qcPreviewRevision++;yield;
  }
  const cloudMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.78});
  for(const [x,offset,z,w] of [[30,7,27,13],[57,7,25,11],[71,8,46,14],[22,5,55,12],[48,8,72,14]]){
@@ -43,7 +63,7 @@ function qcStepPanorama(){
   qcWarmOceansEnabled=qcFancyOakEnabled=qcDeepPowderEnabled=true;qcNativeOakAxes=qcPreviewAxes;
   grassTint=qcPreviewGrass;waterTint=qcPreviewWater;qcPearlBiomeTints=qcPreviewPearl;
   qcMeshLighting=qcPreviewLight;
-  const stop=performance.now()+4;
+  const stop=performance.now()+2.5;
   do{if(qcPreviewJob.next().done){qcPreviewJob=null;break}}while(performance.now()<stop);
   qcPreviewData=qcPreviewJob?data:undefined;
  }catch(error){qcPreviewJob=null;qcPreviewData=undefined;console.warn('Panorama unavailable',error)}
@@ -60,10 +80,17 @@ if(savedPreview){try{validateWorld(savedPreview);hasStarted=true;applyLang()}cat
 function renderPanorama(t){
  const fov=qc15FovUntil>performance.now()&&!$('settings').classList.contains('hide')?cfg.fov:59;
  if(previewCamera.aspect!==camera.aspect||previewCamera.fov!==fov){previewCamera.aspect=camera.aspect;previewCamera.fov=fov;previewCamera.updateProjectionMatrix()}
- const ms=reducedMotion.matches?0:t,a=.9+ms*.000085;
- previewCamera.position.set(48+Math.cos(a)*13,previewY+Math.sin(a)*.9,48+Math.sin(a)*13);
- previewCamera.lookAt(48,Math.min(previewY-5,previewTargetY),48);
- for(const [cloud,x] of previewClouds)cloud.position.x=18+wrap(x-18+ms*.0008,0,66);
+ const forced=qcPreviewDrawn!==qcPreviewRevision||qcPreviewDrawAspect!==previewCamera.aspect||qcPreviewDrawFov!==fov;
+ const cadence=reducedMotion.matches?110:qcQualityProfile?.name==='low'?46:32;
+ if(!forced&&t-qcPreviewLastDraw<cadence)return;
+ qcPreviewLastDraw=t;qcPreviewDrawn=qcPreviewRevision;qcPreviewDrawAspect=previewCamera.aspect;qcPreviewDrawFov=fov;
+ const ms=reducedMotion.matches?0:t,a=.9+ms*.000061;
+ const x=previewTargetX+Math.cos(a)*14,z=previewTargetZ+Math.sin(a)*14;
+ const surface=qcPreviewHeights?.[Math.floor(x)+Math.floor(z)*128]||0;
+ const eye=Math.max(previewY,surface+6);
+ previewCamera.position.set(x,eye+Math.sin(a)*.65,z);
+ previewCamera.lookAt(previewTargetX,Math.min(eye-4,previewTargetY),previewTargetZ);
+ for(const [cloud,origin] of previewClouds)cloud.position.x=18+wrap(origin-18+ms*.00055,0,66);
  renderer.render(preview,previewCamera);
 }
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -153,13 +180,15 @@ renderer.setAnimationLoop(t=>{
   if(gameMode==='creative')qcFrozenHud();
   prevT=t;return;
  }
- qcAnimateLiquids(t);qcAnimatePortals(t);
+ if(worldLoaded&&(!panoramaMenu||playing)){qcAnimateLiquids(t);qcAnimatePortals(t);}
  const dt=Math.max(0,Math.min(.05,(t-prevT)/1000));prevT=t;qcBowUpdate();qc14TickPointer(dt);qcTickSpyglass(dt);
  if(dt>0)fps=Math.round(fps*.9+.1/dt);
  const inMenu=['menu','worlds','world-create','settings','qc15-network','qc-profile-screen','qc-language-screen'].some(id=>$(id)&&!$(id).classList.contains('hide'));
  if(canvas.classList.contains('qc-menu-view')!==inMenu)canvas.classList.toggle('qc-menu-view',inMenu);
  qcTickCaptions(inMenu);qcTickAudio(dt,inMenu);qcBossUI(!inMenu&&worldLoaded&&!qcHudHidden());
+ if(!worldLoaded&&playing){show(false);panoramaMenu=true;qcWorldError();}
  if(!worldLoaded||inMenu&&panoramaMenu){qcHeatVisual(true);qcStepPanorama();renderPanorama(t);return}
+ qcPreviewDrawn=-1;
  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('item-toast').classList.remove('show')}
   qc15NetTick(dt);
   if(playing&&qc15Guest()){if(qc15Room.ready){physics(dt);updateMining(dt);qcStepPlayerArrows(dt)}}
@@ -176,7 +205,7 @@ renderer.setAnimationLoop(t=>{
  if(!inMenu){if(!qc15Guest())stepFurnaces(dt);qc14StepOreGlow(dt);renderer.domElement.style.filter=P.qcNightVision>0&&P.hp>0?'brightness(1.55) contrast(.86)':'';if(!qc15Guest()){qcStepBrewing(dt);qcStepCopper(dt);if(playing||qcBookDialog||qc15Room?.host)qcRedstoneTick(dt)}}
  if(!qc15Guest())qcCommandFlush();
  flushChunks();if(!inMenu){qcCampfireSmoke(dt);updateParticles(dt);qcStepEffectBubbles(dt)}
- hurtFlash=Math.max(0,hurtFlash-dt);$('hurt-overlay').style.background='rgba(255,0,0,'+hurtFlash+')';const targetEye=qcRidingBoat ? .94 : playerHeight()-.2;eyeOffset=mix(eyeOffset,targetEye,1-Math.exp(-dt*18));if(eyeOffset>targetEye)eyeOffset=targetEye;qcRenderPlayerView(inMenu,t,dt);
+ hurtFlash=Math.max(0,hurtFlash-dt);$('hurt-overlay').style.background='rgba(255,0,0,'+hurtFlash+')';const targetEye=qcRidingBoat||qcTransportRiding!==null ? .94 : playerHeight()-.2;eyeOffset=mix(eyeOffset,targetEye,1-Math.exp(-dt*18));if(eyeOffset>targetEye)eyeOffset=targetEye;qcRenderPlayerView(inMenu,t,dt);
  chunks.forEach((ms,i)=>{
   const near=Math.hypot(i%CHUNKS*C+8-P.x,(i/CHUNKS|0)*C+8-P.z)<cfg.dist+12;ms.forEach(m=>m.visible=near);
  });

@@ -2,7 +2,7 @@
 /* Resident AI. No timers outside the simulation and no terrain or save-ID changes. */
 // 9010 and 9011 are saved smooth-stone stair orientations. Never remap them.
 const QC_VILLAGER_LIMIT=20,QC_VILLAGER_EGG=15361,QC_ZOMBIE_VILLAGER_EGG=15362,QC_VILLAGER_CURE_MS=12000;
-const QC_VILLAGE_ROLES=Object.freeze({farmer:0x89733b,smith:0x4d535d,librarian:0xa24543,cartographer:0x527f74,mason:0x86635a,unemployed:0x907051,nitwit:0x448541});
+const QC_VILLAGE_ROLES=Object.freeze({farmer:0x89733b,smith:0x4d535d,librarian:0xa24543,cartographer:0x527f74,mason:0x86635a,brewer:0x71568b,unemployed:0x907051,nitwit:0x448541});
 const QC_VILLAGE_STEPS=[[1,0],[-1,0],[0,1],[0,-1]];
 function qcVillagePath(start,target,walk,limit=140){
  const key=cell=>cell.join(','),cost=cell=>Math.abs(target[0]-cell[0])+Math.abs(target[1]-cell[1])+Math.abs(target[2]-cell[2]);
@@ -120,6 +120,10 @@ function qcVillagerModel(role,zombified=false){
  }
  if(role==='smith')p(mesh,[.39,.40,.055],[0,.95,.199],0x59483d);
  if(role==='librarian')p(mesh,[.33,.058,.029],[0,1.526,.232],0x4e3f37);
+ if(role==='brewer'){
+  p(mesh,[.35,.30,.053],[0,.94,.198],0x49384f);
+  p(mesh,[.09,.15,.074],[.125,.83,.232],0x92cee2);
+ }
  if(role==='mason')p(mesh,[.38,.39,.054],[0,.94,.20],0x726663);
  if(role==='cartographer')p(mesh,[.13,.115,.05],[.14,.87,.208],0xcbb689);
  return mesh;
@@ -149,6 +153,7 @@ function qcAddVillager(row,zombified=false){
   qcVillageJob:Array.isArray(row.qcVillageJob)&&row.qcVillageJob.length===3&&row.qcVillageJob.every(Number.isInteger)?row.qcVillageJob.slice():null,
   qcCured:row.qcCured===true,qcCureAt:zombified&&Number.isFinite(row.qcCureAt)?clamp(row.qcCureAt,0,Date.now()+QC_VILLAGER_CURE_MS,0):0,
   qcVillageFedUntil:zombified?0:clamp(row.qcVillageFedUntil,0,Date.now()+60000,0),qcVillageBreedUntil:zombified?0:clamp(row.qcVillageBreedUntil,0,Date.now()+60000,0),
+  qcVillageCropStock:qcVillageReadCropStock(!zombified&&row.qcVillageCropStock),
   qcVillageSurplus:zombified?0:Math.min(16,Math.max(0,Number(row.qcVillageSurplus)||0))|0,
   qcVillagerJobWait:.7+Math.random()*.4,cd:0,pet:0,anger:0,wander:0};
  qcRestoreBreedState(m,row);
@@ -162,6 +167,7 @@ function qcVillageSave(){
   kind:m.kind,qcVillageId:m.qcVillageId,qcProfession:m.qcProfession,qcTradeStocks:m.qcTradeStocks.slice(),qcVillageJob:m.qcVillageJob,
   p:m.qcVillageSleeping&&m.qcVillageBerth?[m.qcVillageBerth.approach[0]+.5,m.qcVillageBerth.approach[1],m.qcVillageBerth.approach[2]+.5]:[m.x,m.y,m.z],home:m.home,work:m.work,hp:m.hp,yaw:m.qcVillageSleeping?m.qcVillageAwakeYaw:m.yaw,qcCured:m.qcCured||undefined,qcCureAt:m.qcCureAt||undefined,
   qcBabyUntil:m.qcBabyUntil||undefined,qcVillageFedUntil:m.qcVillageFedUntil||undefined,qcVillageBreedUntil:m.qcVillageBreedUntil||undefined,qcVillageSurplus:m.qcVillageSurplus||undefined,
+  qcVillageCropStock:Object.keys(m.qcVillageCropStock).length?m.qcVillageCropStock:undefined,
   elixirs:m.kind==='zombie-villager'?qcElixirState(m,QC_MOB_ELIXIRS):undefined
  }));
 }
@@ -177,7 +183,7 @@ function qcRestoreVillagers(save){
  for(const site of qcVillageSites)for(const [i,house] of site.houses.entries()){
   const home=house.home;
   const farm=house.role==='farmer'?site.farm:null;
-  qcAddVillager({qcVillageId:site.id+'-'+i,qcProfession:house.role,p:[home[0]+.5,home[1],home[2]+.5],home,work:farm?.approach||house.work,qcVillageJob:farm?.composter});
+  qcAddVillager({qcVillageId:site.id+'-'+i,qcProfession:house.role,p:[home[0]+.5,home[1],home[2]+.5],home,work:farm?.approach||house.work,qcVillageJob:farm?.composter||house.job});
   if(house.mason){
    const {home,work,job}=house.mason;
    qcAddVillager({qcVillageId:site.id+'-mason',qcProfession:'mason',p:[home[0]+.5,home[1],home[2]+.5],home,work,qcVillageJob:job});
@@ -190,6 +196,7 @@ function qcVillageWorkRole(id){
  if(id===QC15_LECTERN)return 'librarian';
  if(id===29)return 'cartographer';
  if(id===QC_STONECUTTER)return 'mason';
+ if(id===QC_BREWER)return 'brewer';
  return '';
 }
 function qcSetVillageModel(m){

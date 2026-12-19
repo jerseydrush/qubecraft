@@ -102,6 +102,27 @@ try {
   const fletching=qc16StationFletchRecipes()[0];
   if(fletching){for(const [id,n] of fletching.req)giveToHotbar(id,n);ensure(qc16StationCommit(QC16_FLETCH,{first:fletching.out})&&P.inv[fletching.out]>=fletching.n,'fletching result');}
   qc16StationScreen(QC16_CARTO);ensure(!!document.querySelector('#qc16-station[role=dialog]'),'station interface present');document.querySelector('#qc16-station button:last-child').click();
+  const grindRecipe=RECIPES.find(r=>r.out===QC_GRINDSTONE);
+  ensure(grindRecipe?.n===1&&JSON.stringify(grindRecipe.req)===JSON.stringify([[57,2],[9013,1],[4,2]]),'canonical grindstone recipe');
+  const grind=[x+5,y,z];for(let d=1;d<=5;d++){setBlock(grind[0],y,z+d,0);setBlock(grind[0],y+1,z+d,0);}setBlock(...grind,QC_GRINDSTONE);
+  ensure(boxes(...grind,QC_GRINDSTONE).length>=8&&qcMakeItemIcon(QC_GRINDSTONE).getContext('2d').getImageData(0,0,32,32).data.some((v,i)=>i%4===3&&v>0),'visible 3D grindstone and inventory icon');
+  const heldGrind=qcMakeHeld(QC_GRINDSTONE);ensure(heldGrind.children.some(n=>n.geometry?.attributes.position.count>24),'held model has multiple shapes');disposeMesh(heldGrind,false);
+  const pick=QC_TOOL_IDS.pick[2],max=qcGearMax(pick);
+  giveToHotbar(pick,2,[{r:40,e:{efficiency:2}},{r:30,e:{unbreaking:1}}]);
+  ensure(!qcGrindstonePlan({first:pick,index:0,other:0}),'cannot combine one stack with itself');
+  Object.assign(P,{x:grind[0]+.5,y:grind[1]+.6-eyeOffset,z:grind[2]+3.2,yaw:0,pitch:0});
+  const grindHit=ray();ensure(grindHit&&get(...grindHit.c)===QC_GRINDSTONE,'aim ray reaches the 3D grindstone');
+  ensure(act(true,false),'ordinary grindstone interaction');
+  let dialog=document.querySelector('#qc16-station[role=dialog]');ensure(dialog?.getAttribute('aria-label')==='Grindstone','opened grindstone');
+  const [input,second]=dialog.querySelectorAll('select');input.value=pick+':0';input.dispatchEvent(new Event('change'));second.value='1';second.dispatchEvent(new Event('change'));
+  dialog.querySelector('button').click();
+  ensure(P.inv[pick]===1&&qcWearValue(pick,qcInvWear[pick][0])===70+Math.floor(max*.05)&&Object.keys(qcEnchantments(qcInvWear[pick][0])).length===0&&!document.querySelector('#qc16-station'),'two damaged items combine with bonus and none of their enchantments');
+  giveToHotbar(pick,1,[{r:max-3,e:{mending:1}}]);
+  ensure(qc16StationCommit(QC_GRINDSTONE,{first:pick,index:1,other:null}),'disenchant one');
+  ensure(qcWearValue(pick,qcInvWear[pick][1])===max-3&&!Object.keys(qcEnchantments(qcInvWear[pick][1])).length,'one-item disenchant preserves damage');
+  ensure(qc16StationCommit(QC_GRINDSTONE,{first:pick,index:0,other:1})&&P.inv[pick]===1&&qcWearValue(pick,qcInvWear[pick]?.[0])===max,'repair capped at maximum');
+  const book=QC_ENCHANT_BOOKS.keys().next().value;giveToHotbar(book,1);
+  ensure(qc16StationCommit(QC_GRINDSTONE,{first:book,index:0,other:null})&&P.inv[QC_PLAIN_BOOK]===1&&!P.inv[book],'enchanted book becomes a regular book');
   gameMode='creative';ownedOnly=false;openInv(false,false);
   const ironSearch=[['en','iron chestplate','Iron Chestplate'],['ru','\u0436\u0435\u043b\u0435\u0437\u043d\u044b\u0439 \u043d\u0430\u0433\u0440\u0443\u0434\u043d\u0438\u043a','\u0416\u0435\u043b\u0435\u0437\u043d\u044b\u0439 \u043d\u0430\u0433\u0440\u0443\u0434\u043d\u0438\u043a'],['uk','\u0437\u0430\u043b\u0456\u0437\u043d\u0438\u0439 \u043d\u0430\u0433\u0440\u0443\u0434\u043d\u0438\u043a','\u0417\u0430\u043b\u0456\u0437\u043d\u0438\u0439 \u043d\u0430\u0433\u0440\u0443\u0434\u043d\u0438\u043a'],['es','peto de hierro','Peto de hierro']];
   for(const [locale,query,label] of ironSearch){cfg.lang=locale;const field=document.querySelector('#inv-search');field.value=query;field.dispatchEvent(new Event('input'));ensure(document.querySelector('#inv-grid [data-qc-inv-item="66"]')?.getAttribute('aria-label')?.startsWith(label),'creative iron search: '+locale);}
@@ -113,6 +134,7 @@ try {
  });
  assert.deepEqual(report,{maps:true,frames:true,smithing:true,loot:true,fletching:true});
  console.log('PASS survival template smithing, map survey, 64-block merge, real framed map with persisted pixels, loot and fletching');
+ console.log('PASS grindstone model, canonical recipe, real interaction, repair and disenchant');
  console.log('PASS iron armor creative search in four locales; all armor tiers and recipe use material names');
 } finally {
  ws?.close();child.kill();await game.close();

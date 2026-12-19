@@ -1,7 +1,9 @@
 /* Qubecraft 1.6 workstations and bounded, inventory-backed survey maps. */
 const QC16_SMITH=12600,QC16_FLETCH=12601,QC16_CARTO=12602,QC16_TEMPLATE=12603,QC16_EMPTY_MAP=12604,QC16_MAP=12605;
+const QC_GRINDSTONE=13240;
 const QC16_MAP_COLORS=['#cdbc86','#497aaf','#65944b','#92938a','#aa895a','#e8edf0','#633d48','#936cb1','#30263d','#b65225','#93ab87','#494b48','#7fa65a','#2c613d','#555568','#d4aa68'];
 const QC16_STATION_LABELS=[
+ [QC_GRINDSTONE,['Grindstone','Точило','Точило','Afiladora']],
  [QC16_SMITH,['Smithing Table','Кузнечный стол','Ковальський стіл','Mesa de herrería']],
  [QC16_FLETCH,['Fletching Table','Стол лучника','Стіл лучника','Mesa de flechas']],
  [QC16_CARTO,['Cartography Table','Стол картографа','Стіл картографа','Mesa de cartografía']],
@@ -9,9 +11,10 @@ const QC16_STATION_LABELS=[
  [QC16_EMPTY_MAP,['Blank Map','Пустая карта','Порожня карта','Mapa en blanco']],
  [QC16_MAP,['Survey Map','Карта местности','Карта місцевості','Mapa topográfico']]
 ];
-const qc16Stations=new Set([QC16_SMITH,QC16_FLETCH,QC16_CARTO]);
+const qc16Stations=new Set([QC16_SMITH,QC16_FLETCH,QC16_CARTO,QC_GRINDSTONE]);
 function qc16StationInit(){
  for(const [i,id] of [...qc16Stations].entries()){
+  if(id===QC_GRINDSTONE)continue;
   const top=2*TILES+24+i*2,side=top+1;T[id]=[top,side,T[4][2]];
   for(const tile of [top,side]){
    qcAtlasClaim(tile,'stations16/'+id);
@@ -27,6 +30,13 @@ function qc16StationInit(){
    }
   }
  }
+ const stone=T[3][1],wood=T[4][1];T[QC_GRINDSTONE]=[stone,stone,wood];SHAPED.add(QC_GRINDSTONE);QC_PICK_BLOCKS.add(QC_GRINDSTONE);
+ qcForgeParts.set(QC_GRINDSTONE,[
+  [1.5,0,5,4.5,11,11,wood],[11.5,0,5,14.5,11,11,wood],
+  [3.5,8.2,6.6,5,11.2,9.4,QF_ANVIL_SIDE],[11,8.2,6.6,12.5,11.2,9.4,QF_ANVIL_SIDE],
+  [5,4,6,11,5.4,10,stone],[5,5.4,4.2,11,7.4,11.8,stone],[5,7.4,3.3,11,12.4,12.7,stone],
+  [5,12.4,4.2,11,14.2,11.8,stone],[5,14.2,6,11,15.6,10,stone]
+ ]);
  tex.needsUpdate=true;
  for(const [id,names] of QC16_STATION_LABELS){
   if(!qc16Stations.has(id))ITEM_EMOJI[id]=id===QC16_TEMPLATE?'◆':'▧';
@@ -42,7 +52,7 @@ function qc16PaintStationItem(c,id){
  return true;
 }
 function qc16StationRecipes(){
- return [[QC16_SMITH,[[4,4],[31,2]]],[QC16_FLETCH,[[4,4],[98,2]]],[QC16_CARTO,[[4,4],[QC_PAPER,2]]],
+ return [[QC_GRINDSTONE,[[57,2],[9013,1],[4,2]]],[QC16_SMITH,[[4,4],[31,2]]],[QC16_FLETCH,[[4,4],[98,2]]],[QC16_CARTO,[[4,4],[QC_PAPER,2]]],
   [QC16_TEMPLATE,[[QC16_TEMPLATE,1],[89,7],[199,1]],2],[QC16_EMPTY_MAP,[[QC_PAPER,8],[QC_COMPASS,1]]]].map(([out,req,n])=>({out,req,n:n??1}));
 }
 function qc16TemplateLoot(info,slots,key){
@@ -124,6 +134,21 @@ function qc16StationSpend(id,count){
  while(count>0){const n=Math.min(count,qcStackList(id)[0]??0);if(!n)return false;qcTakeInvStack(id,0,n);count-=n;}
  return true;
 }
+function qcGrindstonePlan(d){
+ const {first:id,index,other}=d;
+ if(!Number.isInteger(id)||!Number.isInteger(index)||index<0||!qcStackList(id)[index])return null;
+ const max=qcGearMax(id),row=qcInvWear[id]?.[qcStackOffset(id,index)];
+ if(other==null){
+  if(QC_ENCHANT_BOOKS.has(id))return {out:QC_PLAIN_BOOK,wear:[]};
+  if(!max||!Object.keys(qcStoredEnchantments(row)).length)return null;
+  return {out:id,wear:[qcDyedWear(id,row,qcWearValue(id,row),{})]};
+ }
+ if(!max||!Number.isInteger(other)||other<0||other===index||!qcStackList(id)[other])return null;
+ const a=qcWearValue(id,row),b=qcWearValue(id,qcInvWear[id]?.[qcStackOffset(id,other)]);
+ if(a>=max||b>=max)return null;
+ const n=Math.min(max,a+b+Math.floor(max*.05));
+ return {out:id,wear:[qcDyedWear(id,row,n,{})]};
+}
 function qc16StationCommit(station,d){
  if(!qc16Stations.has(station)||!d||gameMode==='spectator'||qcAdventure)return false;
  if(station===QC16_SMITH){
@@ -139,6 +164,11 @@ function qc16StationCommit(station,d){
   const merged=qc16MergeMaps(qcInvWear[QC16_MAP]?.[index],qcInvWear[QC16_MAP]?.[other]);if(!merged)return false;
   qcTakeInvStack(QC16_MAP,Math.max(index,other),1);qcTakeInvStack(QC16_MAP,Math.min(index,other),1);
   giveToHotbar(QC16_MAP,1,[merged]);
+ }else if(station===QC_GRINDSTONE){
+  const plan=qcGrindstonePlan(d);if(!plan)return false;
+  if(d.other==null)qcTakeInvStack(d.first,d.index,1);
+  else{qcTakeInvStack(d.first,Math.max(d.index,d.other),1);qcTakeInvStack(d.first,Math.min(d.index,d.other),1);}
+  giveToHotbar(plan.out,1,plan.wear);
  }else{
   const recipe=qc16StationFletchRecipes().find(r=>r.out===d.first);
   if(!recipe||recipe.req.some(([id,n])=>(P.inv[id]||0)<n))return false;
@@ -177,7 +207,7 @@ function qc16StationScreen(station,map=null){
  const select=document.createElement('select'),other=document.createElement('select'),commit=document.createElement('button'),status=document.createElement('small'),close=document.createElement('button');
  select.style.cssText=other.style.cssText='min-width:0;padding:8px;touch-action:auto';status.setAttribute('role','status');
  close.textContent=lang('Close','Закрыть','Закрити','Cerrar');close.onclick=()=>{cover.remove();qcTableDialog=null;resetControls();playing=true;lock()};
- const rows=qcStackInventoryRows();
+ const rows=qcStackInventoryRows();let refreshGrind=null;
  if(map){
   const c=qc16MapCanvas(map);if(c){c.style.cssText='width:min(270px,100%);margin:auto;image-rendering:pixelated';pane.append(c)}
   const {x,z,w,h,dim}=map.qcMap;status.textContent=dim+' · '+x+', '+z+' · '+w+' × '+h;
@@ -195,18 +225,35 @@ function qc16StationScreen(station,map=null){
    }
    if(other.options.length>1)other.selectedIndex=1;
    status.textContent=lang('Combine nearby maps from the same world and dimension.','Объедини соседние карты одного мира и измерения.','Об’єднай сусідні карти одного світу та виміру.','Une mapas cercanos del mismo mundo y dimensión.');
+  }else if(station===QC_GRINDSTONE){
+   select.setAttribute('aria-label',lang('First item','Первый предмет','Перший предмет','Primer objeto'));
+   other.setAttribute('aria-label',lang('Identical damaged item','Такой же повреждённый предмет','Такий самий пошкоджений предмет','Objeto dañado idéntico'));
+   const label=(id,i)=>name(id)+' #'+(i+1)+(qcGearMax(id)?' \u00b7 '+qcWearValue(id,qcInvWear[id]?.[qcStackOffset(id,i)])+'/'+qcGearMax(id):'');
+   for(const [id,i] of rows.filter(([id])=>qcGearMax(id)||QC_ENCHANT_BOOKS.has(id)))option(select,id+':'+i,label(id,i));
+   const preview=()=>{
+    const [first,index]=select.value.split(':').map(Number),plan=qcGrindstonePlan({first,index,other:other.value===''?null:Number(other.value)});
+    commit.disabled=!plan;
+    status.textContent=plan?name(plan.out)+(qcGearMax(plan.out)?' \u00b7 '+qcWearValue(plan.out,plan.wear[0])+'/'+qcGearMax(plan.out):''):lang('Select enchanted gear or two identical damaged items.','Выбери зачарованный предмет или два одинаковых повреждённых.','Вибери зачарований предмет або два однакові пошкоджені.','Selecciona un objeto encantado o dos objetos dañados idénticos.');
+   };
+   refreshGrind=()=>{
+    const [first,index]=select.value.split(':').map(Number);other.replaceChildren();
+    option(other,'',lang('Remove enchantments only','Только снять чары','Лише зняти чари','Solo quitar encantamientos'));
+    for(const [id,i] of rows)if(id===first&&i!==index&&qcGrindstonePlan({first,index,other:i}))option(other,i,label(id,i));
+    preview();
+   };
+   select.onchange=refreshGrind;other.onchange=preview;
   }else{
    select.setAttribute('aria-label',lang('Tipped arrow recipe','Рецепт стрел','Рецепт стріл','Receta de flechas'));
    for(const r of qc16StationFletchRecipes())option(select,r.out,name(r.out)+' ×'+r.n);
    const refresh=()=>{const r=qc16StationFletchRecipes().find(q=>q.out===Number(select.value));status.textContent=r?r.req.map(([id,n])=>name(id)+' ×'+n).join(' + '):'';};
    select.onchange=refresh;refresh();
   }
-  pane.append(select);if(station===QC16_CARTO)pane.append(other);
-  commit.textContent=station===QC16_SMITH?lang('Upgrade','Улучшить','Поліпшити','Mejorar'):station===QC16_CARTO?lang('Combine','Объединить','Об’єднати','Combinar'):lang('Craft','Создать','Створити','Fabricar');
-  commit.disabled=!select.options.length||(station===QC16_CARTO&&other.options.length<2);
+  pane.append(select);if(station===QC16_CARTO||station===QC_GRINDSTONE)pane.append(other);
+  commit.textContent=station===QC_GRINDSTONE?lang('Grind','Обработать','Обробити','Afilar'):station===QC16_SMITH?lang('Upgrade','Улучшить','Поліпшити','Mejorar'):station===QC16_CARTO?lang('Combine','Объединить','Об’єднати','Combinar'):lang('Craft','Создать','Створити','Fabricar');
+  commit.disabled=!select.options.length||(station===QC16_CARTO&&other.options.length<2);refreshGrind?.();
   commit.onclick=()=>{
    const [first,index]=select.value.split(':').map(Number);
-   const d={station,first,index:station===QC16_CARTO?first:index,other:Number(other.value)};
+   const d={station,first,index:station===QC16_CARTO?first:index,other:station===QC_GRINDSTONE&&other.value===''?null:Number(other.value)};
    if(typeof qc15Action==='function'&&qc15Action('craft',d)){close.onclick();return}
    if(qc16StationCommit(station,d)){close.onclick();return}
    status.textContent=lang('Missing materials or incompatible maps.','Нет материалов или карты несовместимы.','Немає матеріалів або карти несумісні.','Faltan materiales o los mapas no son compatibles.');

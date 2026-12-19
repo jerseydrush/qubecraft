@@ -64,19 +64,60 @@ function qcVillageRingBell(pos){
  haptic();return true;
 }
 const qcVillageFarmSeeds=[QC_WHEAT_SEEDS,QC_CARROT,QC_POTATO,QC_BEET_SEEDS];
+const QC_VILLAGE_CROP_STOCK=16,QC_VILLAGE_SEED_RESERVE=2;
+const qcVillageCropItems=new Set([...qcCropByPlant.values()].flatMap(([seed,produce,,fruit])=>[seed,produce,fruit]).filter(id=>id&&qcCompostPlant(id)));
+function qcVillageReadCropStock(raw){
+ const stock=Object.create(null);let remaining=QC_VILLAGE_CROP_STOCK;
+ for(const id of qcVillageCropItems){
+  const count=raw&&Object.hasOwn(raw,id)&&Number.isInteger(raw[id])?Math.min(remaining,Math.max(0,raw[id])):0;
+  if(count){stock[id]=count;remaining-=count}
+  if(!remaining)break;
+ }
+ return stock;
+}
+function qcVillagePickCrops(m,dt){
+ m.qcVillagePickupWait=(m.qcVillagePickupWait??0)-dt;
+ if(m.qcVillagePickupWait>0||!drops.length)return false;
+ m.qcVillagePickupWait=.48;
+ const stock=m.qcVillageCropStock,room=QC_VILLAGE_CROP_STOCK-Object.values(stock).reduce((sum,n)=>sum+n,0);
+ if(!room)return false;
+ const len=drops.length,start=(m.qcVillageDropCursor||0)%len,checks=Math.min(64,len);
+ m.qcVillageDropCursor=(start+checks)%len;
+ for(let j=0;j<checks;j++){
+  const i=(start+j)%len,d=drops[i];
+  if(!qcVillageCropItems.has(d.id)||d.delay>0||Math.abs(d.y-m.y-.4)>.95||(d.x-m.x)**2+(d.z-m.z)**2>1.35**2)continue;
+  const take=Math.min(room,d.count||1);stock[d.id]=(stock[d.id]||0)+take;
+  d.count=(d.count||1)-take;
+  if(d.count<=0){disposeMesh(d.m,true);drops.splice(i,1)}
+  else{d.wear=d.wear?.slice(take);d.delay=.15}
+  dirty=true;return true;
+ }
+ return false;
+}
+function qcVillageCompostCrop(stock){
+ for(const id of qcVillageCropItems)if((stock[id]||0)>(qcCropByPlant.has(id)?QC_VILLAGE_SEED_RESERVE:0))return id;
+ return 0;
+}
+function qcVillageUseCrop(stock,id){if(--stock[id]<=0)delete stock[id]}
 function qcVillageBuildFarm(x,y,z,path){
  const composter=[x-10,y,z-3],approach=[x-9,y,z-3],plots=[];
  for(let dz=-2;dz<=2;dz++)for(let dx=-12;dx<=-8;dx++){
   const px=x+dx,pz=z+dz,key=idx(px,y-1,pz);
   if(dx===-10){data[key]=9;continue}
-  if(dx===-12||dx===-8){data[key]=path;continue}
+  if(dx===-12||dx===-8){data[key]=qcVillageRoadTile(px,y-1,pz,path);continue}
   data[key]=52;
   const plot=[px,y,pz],family=qcCropByPlant.get(qcVillageFarmSeeds[(dz+2+(dx===-9?2:0))%qcVillageFarmSeeds.length]);
   data[idx(...plot)]=family[2]+2+((dz+x+z)&1);
-  plots.push({pos:plot,approach:[px+(dx===-11?-1:1),y,pz]});
+  plots.push({pos:plot,seed:family[0],approach:[px+(dx===-11?-1:1),y,pz]});
  }
- data[idx(...composter)]=QC_COMPOSTER;data[idx(approach[0],y-1,approach[2])]=path;
- return {composter,approach,plots};
+ data[idx(...composter)]=QC_COMPOSTER;data[idx(approach[0],y-1,approach[2])]=qcVillageRoadTile(approach[0],y-1,approach[2],path);
+ // Stand ordinary lit torches beyond the rows, clear of the walking and planting cells.
+ const torches=[[x-11,y,z-3],[x-9,y,z+3]];
+ for(const [tx,ty,tz] of torches){
+  data[idx(tx,ty-1,tz)]=path;data[idx(tx,ty,tz)]=35;
+  qcVillageRoadTile(tx,ty-1,tz,path);
+ }
+ return {composter,approach,plots,torches};
 }
 function qcVillageBuildWell(x,y,z,style){
  const desert=style[0]===QC_SANDSTONE,rim=desert?QC_SMOOTH_SANDSTONE:6,wall=style[3];
@@ -95,25 +136,33 @@ function qcVillageBuildWell(x,y,z,style){
 function qcVillageFarmFor(m){
  const named=qcVillageSites.find(site=>site.farm&&m.qcVillageId.startsWith(site.id+'-'));
  if(named)return named.farm;
- return m.qcVillageJob?qcVillageSites.find(site=>site.farm&&qcVillageSameCell(site.farm.composter,m.qcVillageJob))?.farm:null;
+ if(!m.qcVillageJob||!qcCompostBlock(get(...m.qcVillageJob)))return null;
+ return qcVillageSites.find(site=>site.farm&&qcVillageSameCell(site.farm.composter,m.qcVillageJob))?.farm||
+  {composter:m.qcVillageJob,approach:m.work.map(Math.floor),plots:[]};
 }
 function qcVillageFarmGoal(m,start,dt){
  if(qc15Guest()||gamerules.mobGriefing===false||m.qcProfession!=='farmer'||m.qcBaby>0)return null;
  const farm=qcVillageFarmFor(m);if(!farm)return null;
+ qcVillagePickCrops(m,dt);
+ const stock=m.qcVillageCropStock;
  m.qcVillageFarmWait=(m.qcVillageFarmWait??0)-dt;
  if(m.qcVillageFarmWait>0)return m.qcVillageFarmTask?.approach||null;
  m.qcVillageFarmWait=1.05;
- const level=get(...farm.composter)-QC_COMPOSTER;
+ const level=get(...farm.composter)-QC_COMPOSTER,
+  pickedCompost=qcVillageCompostCrop(stock);
  let task=null;
- if(level>=0&&level<=QC_COMPOST_LEVELS&&(level===QC_COMPOST_LEVELS||m.qcVillageSurplus>0))
+ if(level>=0&&level<=QC_COMPOST_LEVELS&&qcVillageFeet(...farm.approach)&&(level===QC_COMPOST_LEVELS||m.qcVillageSurplus>0||pickedCompost))
   task={pos:farm.composter,approach:farm.approach,compost:true};
- if(!task){
+ {
+  const plantingOnly=Boolean(task);
   let nearest=Infinity;
   for(const plot of farm.plots){
-   const [x,y,z]=plot.pos,crop=qcCropInfo(get(x,y,z));
-   if(!crop||crop.stage!==3||!crop.family[1]||get(x,y-1,z)!==52||!qcVillageFeet(...plot.approach))continue;
+   const [x,y,z]=plot.pos,block=get(x,y,z),crop=qcCropInfo(block);
+   if(get(x,y-1,z)!==52||!qcVillageFeet(...plot.approach))continue;
+   const planting=!block&&(stock[plot.seed]>0?plot.seed:qcVillageFarmSeeds.find(id=>stock[id]>0));
+   if(!planting&&(plantingOnly||!crop||crop.stage!==3||!crop.family[1]))continue;
    const dist=Math.abs(start[0]-x)+Math.abs(start[2]-z)+Math.abs(start[1]-y)*2;
-   if(dist<nearest){nearest=dist;task=plot}
+   if(dist<nearest){nearest=dist;task=planting?{...plot,planting}:plot}
   }
  }
  if(m.qcVillageFarmTask?.pos!==task?.pos){m.qcPath=[];m.qcPathIndex=0;m.cooldown=0}
@@ -123,8 +172,16 @@ function qcVillageFarmGoal(m,start,dt){
  const [x,y,z]=task.pos;
  if(task.compost){
   if(level===QC_COMPOST_LEVELS){setBlock(x,y,z,QC_COMPOSTER,true);spawnDrop(x+.5,y+.7,z+.5,82,0,1.05,0,.15,1)}
-  else if(level>=0&&m.qcVillageSurplus>0){m.qcVillageSurplus--;setBlock(x,y,z,QC_COMPOSTER+level+1,true)}
+  else if(level>=0&&(m.qcVillageSurplus>0||pickedCompost)&&level<QC_COMPOST_LEVELS){
+   if(m.qcVillageSurplus>0)m.qcVillageSurplus--;else qcVillageUseCrop(stock,pickedCompost);
+   setBlock(x,y,z,QC_COMPOSTER+level+1,true);
+  }
   spawnParticles(x+.5,y+.7,z+.5,'#879548',3);
+ }else if(task.planting){
+  const seed=task.planting,family=qcCropByPlant.get(seed);
+  if(family&&stock[seed]>0&&get(x,y-1,z)===52&&!get(x,y,z)){
+   setBlock(x,y,z,family[2],true);qcVillageUseCrop(stock,seed);
+  }
  }else{
   const crop=qcCropInfo(get(x,y,z));
   if(crop?.stage===3&&get(x,y-1,z)===52&&crop.family[1]){

@@ -1058,6 +1058,7 @@ for(const id of [460,461,462])QC_PICK_BLOCKS.add(id);
 const QC_AXE_BLOCKS=new Set([4,8,19,20,21,22,27,29,48,49,53,54,58,59,60,71,72,73,74,100,101,111,112,113,114,115,116,203,204,220,221,243,251,252,253]);
 const QC_SHOVEL_BLOCKS=new Set([466,1,2,5,52,55,64,83,106,198,209,230]);
 function qcMiningProfile(id){
+ if(id===QC_IRON_BARS)return ['pick',2,1];
  if(id===QC_COBWEB)return ['sword',1.35,0];
  if(id===QC_DEEPSLATE||id===QC_COBBLED_DEEPSLATE)return ['pick',5.1,1];
  const deep=qcDeepOreById.get(id);if(deep){const [tool,time,tier]=qcMiningProfile(deep[1]);return [tool,time*1.35,tier]}
@@ -1206,10 +1207,10 @@ for(const [id,icon,en,ru,uk,es] of [
  for(const [l,name] of Object.entries({en,ru,uk,es}))if(I18N[l])I18N[l].items[id]=name;
 }
 const QC_GLASS=new Map(),QC_STAINED_DYES=new Set([405,406]);
-const QC_CLEAR_PANE=425;
+const QC_CLEAR_PANE=425,QC_IRON_BARS=13241;
 const QC_STAINED_BLOCKS=QC_GLASS_PALETTE.slice(0,-1).map((_,i)=>410+i);
 const QC_STAINED_PANES=QC_GLASS_PALETTE.slice(0,-1).map((_,i)=>426+i);
-const QC_PANE_IDS=new Set([QC_CLEAR_PANE,...QC_STAINED_PANES]);
+const QC_PANE_IDS=new Set([QC_CLEAR_PANE,...QC_STAINED_PANES,QC_IRON_BARS]);
 for(const [i,[wool,dye,shade,en,ru,uk,es]] of QC_GLASS_PALETTE.entries()){
  const clear=dye===0,block=clear?7:410+i,pane=clear?QC_CLEAR_PANE:426+i;
  const tile=190+i*3;
@@ -1232,10 +1233,42 @@ for(const [i,[wool,dye,shade,en,ru,uk,es]] of QC_GLASS_PALETTE.entries()){
 }
 for(const id of QC_PANE_IDS)SHAPED.add(id);
 for(const id of QC_GLASS.keys())QC_PICK_BLOCKS.add(id);
+{
+ const tile=1524;
+ T[QC_IRON_BARS]=[tile,tile,tile];
+ for(const [lang,name] of Object.entries({en:'Iron Bars',ru:'Железная решётка',uk:'Залізні ґрати',es:'Barrotes de hierro'}))
+  I18N[lang].items[QC_IRON_BARS]=name;
+ if(qcAtlasClaim(tile,'iron-bars/finish')){
+  const tx=qcAtlasTileX(tile),ty=qcAtlasPixelY(tile),colors=['#5b6570','#7b8791','#8d9ba4','#a8b4bd','#c1cbd1'];
+  COL[tile]=colors[2];
+  for(let row=0;row<16;row++)for(let col=0;col<16;col++){
+   cx.fillStyle=colors[row===2||row===11?4:row===3||row===12?0:(col*5+row*3+col*row)%11<2?1:(col%4===1?3:2)];
+   cx.fillRect(tx+col,ty+row,1,1);
+  }
+  tex.needsUpdate=true;
+ }
+}
+const qcIronBarMeshes=new Map();
+function qcIronBarMesh(parts){
+ const key=parts.map(([x,,z,X,,Z])=>10*(X-x)+(Z-z)+100*x+1600*z).join(',');
+ if(qcIronBarMeshes.has(key))return qcIronBarMeshes.get(key);
+ const mesh=[];
+ for(const [x,,z,X,,Z] of parts){
+  // Center upright; the rails extend only along the connected arms.
+  if(X-x===2&&Z-z===2){mesh.push([x,0,z,X,16,Z]);continue;}
+  const alongX=X-x>Z-z;
+  const from=alongX?x:z,to=alongX?X:Z;
+  const strip=(start,bottom,end,top)=>alongX?[start,bottom,z,end,top,Z]:[x,bottom,start,X,top,end];
+  for(const [bottom,top] of [[2,4],[11,13]])mesh.push(strip(from,bottom,to,top));
+  const stops=Array.from({length:4},(_,i)=>[1+4*i,3+4*i]).filter(([a,b])=>a<to&&b>from);
+  for(const [a,b] of stops)for(const [lo,hi] of [[0,2],[4,11],[13,16]])mesh.push(strip(Math.max(a,from),lo,Math.min(b,to),hi));
+ }
+ qcIronBarMeshes.set(key,mesh);return mesh;
+}
 function qcPaneParts(x,y,z){
  const connect=(dx,dz)=>{
   const id=get(x+dx,y,z+dz);
-  return QC_GLASS.has(id)||!soft(id)&&!SHAPED.has(id);
+  return QC_PANE_IDS.has(id)||QC_GLASS.has(id)||!soft(id)&&!SHAPED.has(id);
  };
  const left=connect(-1,0),right=connect(1,0),front=connect(0,-1),back=connect(0,1);
  const solo=!left&&!right&&!front&&!back;
@@ -2707,9 +2740,10 @@ const QC_OVERWORLD_MIN_Y=-32;
 let N=96,H=48,MIN_Y=0,CHUNKS=N/C;
 const qcDimensionMinY=dim=>dim==='overworld'?QC_OVERWORLD_MIN_Y:0;
 const qcDataLength=()=>N*N*(H-MIN_Y);
-const QC_CURRENT_GENERATOR=18;
+const QC_CURRENT_GENERATOR=19;
 function qcGeneratorForSave(s){
  if(!s||s.generatorVersion===QC_CURRENT_GENERATOR)return QC_CURRENT_GENERATOR;
+ if(s.generatorVersion===18)return 18;
  if(s.generatorVersion===17)return 17;
  if(s.generatorVersion===16)return 16;
  if(s.generatorVersion===15)return 15;
@@ -4341,7 +4375,7 @@ async function qcTravelWorld(to,respawning=false,options={}){
   ...landing,v:current.v,seed,generatorVersion,dimension:to,qcNetherLayout:to==='nether'?(landing?landing.qcNetherLayout:2):undefined,qcEndLayout:to==='end'?(landing?landing.qcEndLayout===2?2:1:2):undefined,qcSiftLayout:to==='sift'?(landing?landing.qcSiftLayout:QC_SIFT_SEEDED_LAYOUT):undefined,qcFlatTerrain:landing?landing.qcFlatTerrain===true:worldConfig.type==='flat',qcSiftCoralsEnabled:to==='sift'&&(!landing||landing.qcSiftCoralsEnabled===true),dimensions:visits,qcGatePeers:current.qcGatePeers,qcPortalMobQueue,dimensionProgress:qcProgress,
   worldConfig:current.worldConfig,qcGateLayouts:current.qcGateLayouts,qcDeepSurfaceClassic:current.qcDeepSurfaceClassic,qcOceanRuinsEnabled:current.qcOceanRuinsEnabled,qcOceanRuinClusters:current.qcOceanRuinClusters,qcWarmOceansEnabled:current.qcWarmOceansEnabled,qcSparseCaveLavaEnabled:current.qcSparseCaveLavaEnabled,qcDirtPocketsEnabled:current.qcDirtPocketsEnabled,qcFancyOakEnabled:current.qcFancyOakEnabled,qcMountainOresEnabled:current.qcMountainOresEnabled,qcDeepPowderEnabled:current.qcDeepPowderEnabled,edits:landing?.edits||{},p:respawning?null:target?[...target,P.yaw,P.pitch]:options.portal||to==='nether'?null:landing?.p||spawn,sp:landing?.sp||spawn,
   inv:current.inv,ar:current.ar,hotbar:current.hotbar,invStacks:current.invStacks,hotStacks:current.hotStacks,qcOffHand:current.qcOffHand,qcCompassSpawn:current.qcCompassSpawn,qcWorldSpawn:current.qcWorldSpawn,qcPlayerSpawn:current.qcPlayerSpawn,qcWorldAge:current.qcWorldAge,qcWorldDay:current.qcWorldDay,activeSlot:current.activeSlot,mode:current.mode,hardcore:current.hardcore,hardcoreDead:current.hardcoreDead,
-  hp:respawning?20:current.hp,hg:respawning?20:current.hg,gamerules:current.gamerules,xp:current.xp,experience:current.experience,qcXp:current.qcXp,qcBossFlags:current.qcBossFlags,qcTags:current.qcTags,
+  hp:respawning?20:current.hp,hg:respawning?20:current.hg,qcSat:respawning?0:current.qcSat,gamerules:current.gamerules,xp:current.xp,experience:current.experience,qcXp:current.qcXp,qcBossFlags:current.qcBossFlags,qcTags:current.qcTags,
   enderChest:current.enderChest,qcGolden:respawning?null:current.qcGolden,qcPoison:respawning?null:current.qcPoison,qcBurn:respawning?null:current.qcBurn,qcElixirs:respawning?null:current.qcElixirs,posture:current.posture,invWear:current.invWear,armorWear:current.armorWear
  };
  try{
@@ -4821,7 +4855,20 @@ function* generateTerrain(surfacePreview=false){
 }
 
 // These sites are deterministic metadata, rebuilt before loading player edits.
-const qcVillageSites=[];
+const qcVillageSites=[],qcNativeVillageBeds=[],qcVillageGravelRoads=new Set();
+function qcVillageRoadTile(x,y,z,tile){
+ if(tile===64)qcVillageGravelRoads.add(idx(x,y,z));
+ return tile;
+}
+function qcRepairVillageFootings(){
+ for(const road of qcVillageGravelRoads){
+  if(data[road]!==64||Object.hasOwn(edits,road))continue;
+  const x=road%N,z=Math.floor(road/N)%N,y=qcIndexY(road)-1,support=idx(x,y,z);
+  if(support<0||Object.hasOwn(edits,support))continue;
+  const below=data[support];
+  if(qcLoosePasses(below)||qcLooseFragile(x,y,z,below))data[support]=3;
+ }
+}
 const qcVillageLots=[[-7,-7,'farmer'],[7,-7,'smith'],[-7,7,'librarian'],[7,7,'cartographer']];
 const QC_TERRAIN_APRON=7,qcTerrainApronOffsets=[];
 for(let dz=-QC_TERRAIN_APRON;dz<=QC_TERRAIN_APRON;dz++)for(let dx=-QC_TERRAIN_APRON;dx<=QC_TERRAIN_APRON;dx++){
@@ -4900,6 +4947,39 @@ function qcVillageBaseCell(dx,dz){
  return x<=1&&z<=10||z<=1&&x<=11||x>=3&&z>=3&&x<=11&&z<=11||x<=3&&z<=3||
    (x===7||x===8)&&z<=4||dx>=-11&&dx<=-9&&dz>=-3&&dz<=-2;
 }
+function qcVillageAnnexPad(x,z,floor,heights){
+ // Keep the old brewer selection for saves made before randomized village layouts.
+ if(generatorVersion<19&&qcCaveRandom(x,19303,z)>=.52)return null;
+ const preferred=qcCaveRandom(x,19304,z)<.5?-1:1;
+ for(const side of [preferred,-preferred]){
+  const lotZ=z+side*16;
+  if(lotZ<6||lotZ>=N-6)continue;
+  const gateByHouse=['end','sift'].some(kind=>{
+   const p=qcGateLayouts[kind]?.site;
+   return p&&Math.abs(p[0]-x)<10&&Math.abs(p[2]-lotZ)<10&&p[1]+7>=floor-5;
+  });
+  if(gateByHouse)continue;
+  let good=true;
+  for(let dz=10;dz<=20&&good;dz++)for(let dx=-4;dx<=4;dx++){
+   if(dz<12&&Math.abs(dx)>1)continue;
+   const px=x+dx,pz=z+dz*side,py=heights[px+pz*N];
+   if(Math.abs(py-floor)>4||py<17||[get(px,py,pz),get(px,py+1,pz)].some(v=>isWater(v)||isLava(v))){good=false;break}
+  }
+  if(good)return [0,side*16,'brewer'];
+ }
+ return null;
+}
+function qcVillageRandomLots(x,z,floor,heights){
+ const requested=2+Math.floor(qcCaveRandom(x,19400,z)*4);
+ const annex=requested===5?qcVillageAnnexPad(x,z,floor,heights):null;
+ const roles=['farmer','smith','librarian','cartographer','mason','brewer']
+  .map((role,i)=>({role,order:qcCaveRandom(x,19411+i,z)}))
+  .sort((a,b)=>a.order-b.order).map(entry=>entry.role);
+ const plots=[...qcVillageLots].sort(([ax,az],[bx,bz])=>
+  qcCaveRandom(x+ax,19401,z+az)-qcCaveRandom(x+bx,19401,z+bz));
+ if(annex)plots.push(annex);
+ return plots.slice(0,requested).map(([dx,dz],i)=>[dx,dz,roles[i]]);
+}
 function qcVillageStairPair(roof){
  const result=[roof,roof];
  for(const [id,form] of qcStairs)if(form.block===roof&&!form.top){
@@ -4912,7 +4992,7 @@ function qcVillageHouse(centerX,centerZ,floor,offset,style,roofEdges,closeNewDoo
  const [deltaX,deltaZ,role]=offset,[beam,wall,door,stone]=style;
  const x=centerX+deltaX,z=centerZ+deltaZ,entry=deltaZ<0?1:-1,level=floor+1;
  const put=(dx,dy,dz,id)=>{data[idx(x+dx,level+dy,z+dz)]=id};
- const windowBlock=QC_CLEAR_PANE,wallBase=generatorVersion>=18&&wall===4?wall:stone,doorway={y:level,base:door,entry};
+ const windowBlock=generatorVersion>=19&&role==='smith'?QC_IRON_BARS:QC_CLEAR_PANE,wallBase=generatorVersion>=18&&wall===4?wall:stone,doorway={y:level,base:door,entry};
  for(let half=0;half<2;half++){
   const key=idx(x,level+half,z+entry*3);
   qcVillageDoorways.set(key,doorway);
@@ -4937,8 +5017,17 @@ function qcVillageHouse(centerX,centerZ,floor,offset,style,roofEdges,closeNewDoo
   }
   if(Math.abs(dx)<3)for(let dy=3;dy<y;dy++){put(dx,dy,-3,wall);put(dx,dy,3,wall)}
  }
- const workstation=role==='farmer'?(generatorVersion>=18?wall:QC_COMPOSTER):role==='smith'?QC15_BLAST_FURNACE:role==='librarian'?QC15_LECTERN:29;
- put(-2,0,-entry,48);put(-2,0,-entry+1,116);
+ const workstation=role==='farmer'?(generatorVersion>=18?wall:QC_COMPOSTER):role==='smith'?QC15_BLAST_FURNACE:
+  role==='librarian'?QC15_LECTERN:role==='brewer'?QC_BREWER:role==='mason'?QC_STONECUTTER:29;
+ const bed=(dx,dz,extra=0)=>{
+  put(dx,0,dz,48);put(dx,0,dz+1,116);
+  if(generatorVersion>=18){
+   const rank=role==='mason'?5:qcVillageLots.findIndex(lot=>lot[2]===role);
+   const color=391+(Math.floor(qcCaveRandom(centerX,19305,centerZ)*14)+(rank<0?4:rank)+extra)%14;
+   qcNativeVillageBeds.push([idx(x+dx,level,z+dz),idx(x+dx,level,z+dz+1),color]);
+  }
+ };
+ bed(-2,-entry);
  put(2,0,-entry,workstation);
  const lampZ=-2*entry;
  put(2,0,lampZ,role==='librarian'?QC_BOOKSHELF:role==='smith'?stone:wall);put(2,1,lampZ,222);
@@ -4962,16 +5051,22 @@ function qcVillageHouse(centerX,centerZ,floor,offset,style,roofEdges,closeNewDoo
    const mat=role==='farmer'?QC_WOOL_CARPETS[5]:QC_WOOL_CARPETS[11];
    put(0,0,-entry,mat);put(1,0,-entry,mat);
   }
-  if(role==='smith'){
+  if(role==='brewer'){put(2,0,entry,QC_CAULDRON);house.job=[x+2,level,z-entry];}
+  if(role==='mason'){put(-2,0,-2*entry,QC_CLAY);house.job=[x+2,level,z-entry];}
+  if(role==='smith'&&generatorVersion>=19){
+   put(-2,0,-2*entry,QC_GRINDSTONE);
+   qcGeneratedChest('villageSmith',x-1,level,z-entry);
+   house.job=[x+2,level,z-entry];
+  }else if(role==='smith'){
    put(-2,0,-2*entry,QC_CLAY);put(-1,0,-2*entry,QC_STONECUTTER);
-   put(1,0,entry,48);put(1,0,entry+1,116);
+   bed(1,entry,5);
    house.mason={home:[x,level,z],work:[x-1,level,z-entry],job:[x-1,level,z-2*entry]};
   }
  }
  return house;
 }
 function qcGenerateVillages(closeNewDoors=false){
- qcVillageSites.length=0;qcVillageDoorways.clear();qcNativeVillageAxes.clear();
+ qcVillageSites.length=0;qcVillageDoorways.clear();qcNativeVillageAxes.clear();qcNativeVillageBeds.length=0;qcVillageGravelRoads.clear();
  const heights=qcAzaleaSurfaceHeights;
  if(generatorVersion<15||qcDimName!=='overworld'||!heights||!qcStructuresEnabled()||worldConfig.type==='flat')return;
  const candidates=[];
@@ -4986,12 +5081,32 @@ function qcGenerateVillages(closeNewDoors=false){
  for(const {x,z,floor,style} of candidates){
   if(qcVillageSites.some(site=>Math.hypot(x-site.center[0],z-site.center[2])<43))continue;
   const [,roof,,stone,path]=style;
-  if(generatorVersion>=18)qcLandscapedPad(x,z,floor,heights,12,11,qcVillageBaseCell,
-   (dx,dz,natural)=>Math.abs(dx)<=1||Math.abs(dz)<=1||(Math.abs(dx)===7||Math.abs(dx)===8)&&Math.abs(dz)<=4?path:natural,stone);
+  let lots=qcVillageLots;
+  if(generatorVersion>=19)lots=qcVillageRandomLots(x,z,floor,heights);
+  else if(generatorVersion>=18){
+   const oldBrewer=qcVillageAnnexPad(x,z,floor,heights);
+   if(oldBrewer)lots=[...lots,oldBrewer];
+  }
+  const annex=lots.find(([,dz])=>Math.abs(dz)>11),farm=lots.some(([, ,role])=>role==='farmer');
+  const annexRoad=(dx,dz)=>annex&&Math.sign(dz)===Math.sign(annex[1])&&Math.abs(dz)>=10&&Math.abs(dz)<12&&Math.abs(dx)<=1;
+  const road=(dx,dz)=>Math.abs(dx)<=1&&Math.abs(dz)<=10||Math.abs(dz)<=1&&Math.abs(dx)<=11||
+   lots.some(([a,b])=>Math.abs(a)===7&&(dx===a||dx===a+Math.sign(a))&&Math.sign(dz)===Math.sign(b)&&Math.abs(dz)<=4)||annexRoad(dx,dz);
+  const pad=(dx,dz)=>{
+   if(generatorVersion>=19){
+    return Math.abs(dx)<=3&&Math.abs(dz)<=3||road(dx,dz)||lots.some(([a,b])=>Math.abs(dx-a)<=4&&Math.abs(dz-b)<=4)||
+     farm&&dx>=-12&&dx<=-8&&dz>=-3&&dz<=2;
+   }
+   if(qcVillageBaseCell(dx,dz))return true;
+   if(!annex||Math.sign(dz)!==Math.sign(annex[1]))return false;
+   const zOffset=Math.abs(dz);
+   return zOffset>=10&&zOffset<=20&&Math.abs(dx)<=(zOffset<12?1:4);
+  };
+  if(generatorVersion>=18)qcLandscapedPad(x,z,floor,heights,12,annex?20:11,pad,
+   (dx,dz,natural)=>(generatorVersion>=19?road(dx,dz):Math.abs(dx)<=1||Math.abs(dz)<=1||(Math.abs(dx)===7||Math.abs(dx)===8)&&Math.abs(dz)<=4)?qcVillageRoadTile(x+dx,floor,z+dz,path):natural,stone);
   else for(let dz=-11;dz<=11;dz++)for(let dx=-11;dx<=11;dx++){
    if(!qcVillageBaseCell(dx,dz))continue;
    const px=x+dx,pz=z+dz,ground=heights[px+pz*N],street=Math.abs(dx)<=1||Math.abs(dz)<=1||(Math.abs(dx)===7||Math.abs(dx)===8)&&Math.abs(dz)<=4;
-   for(let y=Math.min(floor-1,ground-1);y<=floor;y++)data[idx(px,y,pz)]=y===floor&&street?path:stone;
+   for(let y=Math.min(floor-1,ground-1);y<=floor;y++)data[idx(px,y,pz)]=y===floor&&street?qcVillageRoadTile(px,y,pz,path):stone;
    for(let y=floor+1;y<=Math.max(floor+8,ground+9)&&y<H;y++)data[idx(px,y,pz)]=0;
   }
   for(const [dx,dz] of [[-2,-2],[-2,2],[2,-2],[2,2]]){
@@ -4999,19 +5114,26 @@ function qcGenerateVillages(closeNewDoors=false){
    data[idx(x+dx,floor+3,z+dz)]=222;
   }
   // Paving anchors the crossing and joins the shorter side paths at each doorway.
-  for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++)data[idx(x+dx,floor,z+dz)]=path;
+  for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++)data[idx(x+dx,floor,z+dz)]=qcVillageRoadTile(x+dx,floor,z+dz,path);
   if(generatorVersion<18)for(let dz=-3;dz<=-2;dz++)for(let dx=-11;dx<=-9;dx++){
    const channel=dx===-10&&dz===-3;
    data[idx(x+dx,floor,z+dz)]=channel?9:52;
    if(!channel)data[idx(x+dx,floor+1,z+dz)]=QC_WHEAT_START+1+Math.floor(qcCaveRandom(x+dx,19004,z+dz)*3);
   }
   const edges=qcVillageStairPair(roof);
-  const houses=qcVillageLots.map(lot=>qcVillageHouse(x,z,floor,lot,style,edges,closeNewDoors));
+  const houses=lots.map(lot=>qcVillageHouse(x,z,floor,lot,style,edges,closeNewDoors));
   const site={id:'village-'+x+'-'+z,center:[x,floor+1,z],houses};
-  if(generatorVersion>=18){site.farm=qcVillageBuildFarm(x,floor+1,z,path);site.bell=qcVillageBuildWell(x,floor+1,z,style);}
+  const brewer=lots.find(([, ,role])=>role==='brewer');
+  if(brewer)site.brewer=[x+brewer[0],floor+1,z+brewer[1]];
+  if(annex)site.annex=[x,floor+1,z+annex[1]];
+  if(generatorVersion>=18){
+   if(farm)site.farm=qcVillageBuildFarm(x,floor+1,z,path);
+   site.bell=qcVillageBuildWell(x,floor+1,z,style);
+  }
   qcVillageSites.push(site);
   if(qcVillageSites.length>=2)break;
  }
+ qcRepairVillageFootings();
 }
 /* Generator v16: one deterministic igloo on a safe snowy footprint. */
 const QC_SNOW_BRICKS=15360,QC_SNOW_BRICKS_TILE=155,qcIglooVillagers=[],qcNativeIglooLadders=new Map();
@@ -5027,7 +5149,8 @@ tex.needsUpdate=true;
 function qcIglooSite(x,z,heights){
  const biome=getBiome(x,z);
  if(biome!=='Winter'&&!(biome==='Mountains'&&get(x,heights[x+z*N],z)===55))return null;
- if(qcVillageSites.some(site=>Math.abs(site.center[0]-x)<=17&&Math.abs(site.center[2]-z)<=19))return null;
+ if(qcVillageSites.some(site=>Math.abs(site.center[0]-x)<=17&&Math.abs(site.center[2]-z)<=19||
+   site.annex&&Math.abs(site.annex[0]-x)<=10&&Math.abs(site.annex[2]-z)<=13))return null;
  const ground=heights[x+z*N],floor=ground-12;
  if(ground<19||ground>H-9)return null;
  let low=Infinity,high=-Infinity;
@@ -5387,7 +5510,7 @@ function stepFurnaces(dt){
 }
 const qcNetherLights=new Map();
 const qcCoralGlow=id=>{const v=QC_CORAL.get(id);return !!v?.form&&!v.dead};
-const qcNetherLight=id=>qcCampfireLit(id)||qcRSLampLit(id)||id===QC_REDSTONE_TORCH||id===QC_ENCHANT_TABLE||qcEndRod(id)||qcIceCrystal(id)||qcAmethystCluster(id)||id===QC_BERRY_VINE||id===QC_MAGMA_BLOCK||qcIsFire(id)||id===467||id===468||qcFruitFacings.get(id)?.base===QC_JACK_O_LANTERN||qcCoralGlow(id);
+const qcNetherLight=id=>qcCampfireLit(id)||qcRSLampLit(id)||id===QC_REDSTONE_BLOCK||id===QC_REDSTONE_TORCH||id===QC_ENCHANT_TABLE||qcEndRod(id)||qcIceCrystal(id)||qcAmethystCluster(id)||id===QC_BERRY_VINE||id===QC_MAGMA_BLOCK||qcIsFire(id)||id===467||id===468||qcFruitFacings.get(id)?.base===QC_JACK_O_LANTERN||qcCoralGlow(id);
 function qcSetNetherLight(x,y,z,id){
  const k=(x/C|0)+(z/C|0)*CHUNKS,n=idx(x,y,z),a=qcNetherLights.get(k);
  if(qcNetherLight(id)){if(a)a.add(n);else qcNetherLights.set(k,new Set([n]))}
@@ -5412,14 +5535,15 @@ function qcNearbyNetherLight(x,y,z,softSource=false){
     const sx=k%N,sy=qcIndexY(k),sz=(k/N|0)%N;
     if(softSource){
      const distance2=(x-sx)**2+(y-sy)**2+(z-sz)**2;if(distance2>=25)continue;
-     const kind=data[k],coral=qcCoralGlow(kind),amethyst=qcAmethystCluster(kind),radius=amethyst?2.35:coral?2.4:kind===QC_SOUL_CAMPFIRE?4:kind===QC_REDSTONE_TORCH?2.75:kind===QC_ENCHANT_TABLE||kind===QC_MAGMA_BLOCK||qcIceCrystal(kind)?3:kind===QC_BERRY_VINE?4:5;
-     const peak=amethyst?.55:coral?.57:kind===QC_SOUL_CAMPFIRE?.83:kind===QC_REDSTONE_TORCH?.54:kind===QC_ENCHANT_TABLE?.67:kind===QC_MAGMA_BLOCK?.68:qcIceCrystal(kind)?.93:kind===QC_BERRY_VINE?.87:1;
+     const kind=data[k],coral=qcCoralGlow(kind),amethyst=qcAmethystCluster(kind),radius=kind===QC_REDSTONE_BLOCK?2.3:amethyst?2.35:coral?2.4:kind===QC_SOUL_CAMPFIRE?4:kind===QC_REDSTONE_TORCH?2.75:kind===QC_ENCHANT_TABLE||kind===QC_MAGMA_BLOCK||qcIceCrystal(kind)?3:kind===QC_BERRY_VINE?4:5;
+     const peak=kind===QC_REDSTONE_BLOCK?.41:amethyst?.55:coral?.57:kind===QC_SOUL_CAMPFIRE?.83:kind===QC_REDSTONE_TORCH?.54:kind===QC_ENCHANT_TABLE?.67:kind===QC_MAGMA_BLOCK?.68:qcIceCrystal(kind)?.93:kind===QC_BERRY_VINE?.87:1;
      const candidate=qcSourceRamp(peak,radius,Math.sqrt(distance2));
      if(candidate>val&&qcSourceVisible(x,y,z,sx,sy,sz))val=candidate;
      continue;
     }
     const d=Math.abs(x-sx)+Math.abs(z-sz)+Math.abs(y-sy);
     if(qcCoralGlow(data[k])||qcAmethystCluster(data[k])){if(d<=2){const amount=(qcAmethystCluster(data[k])?.55:.57)-d*.17;if(amount>val&&qcSourceVisible(x,y,z,sx,sy,sz))val=amount}}
+    else if(data[k]===QC_REDSTONE_BLOCK){if(d<=2){const amount=.41-d*.13;if(amount>val&&qcSourceVisible(x,y,z,sx,sy,sz))val=amount}}
     else if(data[k]===QC_REDSTONE_TORCH){if(d<=2)val=Math.max(val,.54-d*.14)}
     else if(data[k]===QC_ENCHANT_TABLE){if(d<=2)val=Math.max(val,.67-d*.13)}
     else if(data[k]===QC_MAGMA_BLOCK){if(d<=2)val=Math.max(val,.68-d*.13)}
@@ -6038,7 +6162,7 @@ function qcTickTableBook(t){
    return changed?shades:null;
   };
  }
-function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=null,captureOwners=true){
+function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=null,captureOwners=true,previewSimple=false){
  let facePlanIndex=0;
  // The CPU fallback (including warm-up and local edits) can reject buried ordinary
  // cubes without entering material, shape and lighting processing. Match the Worker mask.
@@ -6048,7 +6172,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
  const geo=[0,1,2,3,4,5,6,7,8].map(type=>({p:[],u:[],c:[],i:[],saw:[],book:[],source:[],owners:captureOwners?[]:null,lastOwner:-1}));
  const minX=cxi*C,minZ=czi*C,height=H-MIN_Y;
  let owner=0;
- const cornerLight=cfg.smoothLighting?qcChunkCornerLighting(cxi,czi):null;
+ const cornerLight=!previewSimple&&cfg.smoothLighting?qcChunkCornerLighting(cxi,czi):null;
  let wetCache=null;
  const wetShade=cornerLight?(pts,strength,ao)=>((wetCache??=qcChunkWaterLighting(cxi,czi))(pts,strength,ao)):null;
  // Keep sparse owner spans for every rendered batch, even dense cave chunks.
@@ -6182,7 +6306,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
   const bedItem=bedCell?(qcBedColors.get(bedKey)||48):0;
   const bedJoin=bedCell&&get(...qc15BedPair([x,y,z],id))===(id===48?116:48)?QC15_BED_DIRS[bedDir]:null;
   const banner=typeof qcBannerVisualParts==='function'?qcBannerVisualParts(id):null;
-  const shapes=bedCell?qcBedVisualParts(bedItem,id===116,bedDir):id===QC_VILLAGE_BELL?qcVillageBellFrame:banner|| (shaped?boxes(x,y,z,id):qcMeshUnitBoxes);
+  const shapes=bedCell?qcBedVisualParts(bedItem,id===116,bedDir):id===QC_VILLAGE_BELL?qcVillageBellFrame:banner|| (id===QC_IRON_BARS?qcIronBarMesh(qcPaneParts(x,y,z)):shaped?boxes(x,y,z,id):qcMeshUnitBoxes);
   if(id===QC_STONECUTTER){recordOwner(geo[6]);qcEmitStoneSaw(geo[6],x,y,z)}
   if(id===QC_ENCHANT_TABLE){recordOwner(geo[7]);qcEmitTableBook(geo[7],x,y,z)}
   if(qcCampfireLit(id)){recordOwner(geo[2]);qcCampfireMeshFlame(geo[2],quad,id,x,y,z)}
@@ -8601,6 +8725,7 @@ function qcBurningMob(m,dt){
   if(m.qcFireFx>=.33){m.qcFireFx=0;spawnParticles(m.x-.35,m.y+.5,m.z-.35,'#ff8f20',2)}
  }
 }
+const QC_SPECIES_MEAT=new Map([['chicken',13230],['rabbit',13232],['cow',13234],['pig',13236]]);
 function qcMobLoot(m,rand=Math.random){
  if(m.qcType==='iron_golem')return [[31,3+Math.floor(rand()*3)]];
  if(m.qcType==='silverfish'){const r=rand();return r<.20?[]:[[31,r>=.95?2:1]];}
@@ -8608,15 +8733,17 @@ function qcMobLoot(m,rand=Math.random){
  if(qcIsSquid(m.qcType))return [[QC_TYPES[m.qcType].drop,1+Math.floor(rand()*3)]];
  if(m.qcType==='slime')return [[571,1+(rand()<.55?1:0)]];
  const burned=m.qcBurn>0||m.sunExposure>0||m.fireTicks>0;
+ const freshMeat=QC_SPECIES_MEAT.get(m.kind),speciesMeat=freshMeat===undefined?0:freshMeat+Number(burned);
  if(m.kind==='rabbit'){
-  const meat=burned?105:m.drop,out=validItem(meat)?[[meat,1]]:[];
+  const out=validItem(speciesMeat)?[[speciesMeat,1]]:[];
   if(!(m.qcBaby>0)&&rand()<.20)out.push([QC_RABBIT_FOOT,1]);
   return out;
  }
  if(m.kind==='chicken'||m.kind==='cow'){
-  const item=m.kind==='chicken'?94:QC_LEATHER,meat=burned?105:m.drop;
+  const item=m.kind==='chicken'?94:QC_LEATHER,meat=speciesMeat;
   return [...(validItem(meat)?[[meat,1]]:[]),[item,1+(rand()<.52?1:0)]];
  }
+ if(m.kind==='pig')return validItem(speciesMeat)?[[speciesMeat,1]]:[];
  if(m.kind==='zombie'){
   const out=[[QC_ROTTEN_FLESH,1+(rand()<.45?1:0)]];
   if(m.qcIceCarrier)out.push([85,1]);

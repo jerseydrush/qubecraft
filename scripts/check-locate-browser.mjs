@@ -76,10 +76,10 @@ try {
   const rural=command('/locate structure village'),end=command('/locate end'),dark=command('/locate deep_dark');
   const dungeon=from('treasure_room'),dungeonResult=command('/locate structure dungeon');
 
-  // The four real houses open on both sides of the street, not just in a synthetic box.
+  // Check the actual generated houses, not just a synthetic door box.
   const [cx,doorY,cz]=qcVillageSites[0].center;
-  const doorways=qcVillageLots.map(([dx,dz])=>{
-   const entry=dz<0?1:-1;return {x:cx+dx,y:doorY,z:cz+dz+3*entry,entry};
+  const doorways=qcVillageSites[0].houses.map(house=>{
+   const x=house.home[0]+1,z=house.home[2],entry=z<cz?1:-1;return {x,y:doorY,z:z+4*entry,entry};
   });
   const legacy=worldPayload();legacy.edits={...legacy.edits};
   const parts=({x,y,z})=>[get(x,y,z),get(x,y+1,z)];

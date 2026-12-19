@@ -83,7 +83,7 @@ try{
  })()`);
  const [first,reload,second,legacy]=result.runs;
  for(const row of [first,reload,second]){
-  assert.equal(row.generatorVersion,18);assert.equal(row.wrong,0);
+  assert.equal(row.generatorVersion,19);assert.equal(row.wrong,0);
   assert(row.changes>1500&&row.above>300&&row.below>300,JSON.stringify(row));
   assert(row.levels.slice(5,9).every(([stone,slate])=>stone>100&&slate>100));
  }

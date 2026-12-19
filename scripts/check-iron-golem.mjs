@@ -61,6 +61,21 @@ try{
   const withFour=clear().length;qcAddVillager(villagers[4]);qcGolemNaturalTick(6);
   let golem=clear()[0];if(!golem)throw Error("no natural golem with five residents");
   qcGolemNaturalTick(6);const naturalCount=clear().length;
+  const beforeWalk=[golem.x,golem.z];golem.wander=0;let stride=0,still=0,jump=0,furthest=0;
+  for(let i=0;i<350;i++){
+   const [x,z]=[golem.x,golem.z];qcGolemUpdate(golem,.02);
+   const d=Math.hypot(golem.x-x,golem.z-z);jump=Math.max(jump,d);still+=Number(d<.001);
+   furthest=Math.max(furthest,Math.hypot(golem.x-beforeWalk[0],golem.z-beforeWalk[1]));
+   stride=Math.max(stride,Math.abs(golem.mesh.userData.qcGolemArms[0].rotation.x));
+  }
+  const patrol=furthest>1&&still>4&&jump<.03&&stride>.2;
+  const plates=[];golem.mesh.traverse(o=>{if(o.userData.qcGolemPlate)plates.push(o)});
+  const model=golem.mesh.userData;
+  const atlas=plates[0]?.material.map,face=atlas.image.getContext('2d').getImageData(4*16+4,3*16+7,1,1).data;
+  const bounds=new THREE.Box3().setFromObject(golem.mesh).getSize(new THREE.Vector3());
+  const visual=plates.length>=20&&plates.every(p=>p.material.map===atlas)&&model.qcGolemArms.length===2&&model.qcGolemLegs.length===2&&atlas.image.width===96&&face[0]>face[1]*1.5&&bounds.y>2.2&&bounds.y<2.65;
+  const remoteShape=qcMakeMob('iron_golem');let remoteSharesAtlas=false;
+  remoteShape.traverse(o=>{if(o.userData.qcGolemPlate)remoteSharesAtlas ||= o.material.map===atlas});disposeMesh(remoteShape);
   const craft=(x,b,a,pumpkin)=>{
    const [dx,dz]=a===0?[1,0]:[0,1];
    const blocks=[[x,y,b],[x,y+1,b],[x+dx,y+1,b+dz],[x-dx,y+1,b-dz]];
@@ -72,7 +87,7 @@ try{
   const actor=qc15ActorFrame({counter:0}).find(row=>row[1]===QC_IRON_GOLEM_EGG);
   const hostile=spawnEggMob(EGG_ID.get("zombie"),golem.x,golem.y,golem.z+1.05)?mobs.at(-1):null;
   if(!hostile)throw Error("hostile fixture failed");
-  const before=hostile.hp;qcGolemUpdate(golem,.05);const attacked=hostile.hp<before&&golem.qcGolemSwing>0;
+  const before=hostile.hp;golem.qcGolemTargetScan=0;qcGolemUpdate(golem,.05);const attacked=hostile.hp<before&&golem.qcGolemSwing>0;
   const prev=P.hp;Object.assign(P,{x:golem.x+.25,y:golem.y,z:golem.z+.2});
   golem.cd=0;qcGolemUpdate(golem,.05);const peaceful=P.hp===prev;
   qcMobProvoke(golem,16);golem.cd=0;qcGolemUpdate(golem,.05);const retaliates=P.hp<prev;
@@ -83,13 +98,13 @@ try{
   qcGolemRestore({qcGolemCooldowns:savedCooldown});qcGolemNaturalTick(10);const cooldownCount=clear().length;
   qcGolemNaturalTick(180);const renewed=clear().length;
   const restoredHome=archive.qcSpecialMobs.filter(m=>m.type==="iron_golem"&&m.qcGolemHome).length;
-  return {withFour,naturalCount,built,builtCount,attacked,peaceful,retaliates,loot,savedCooldown,cooldownCount,renewed,restoredHome,actor:actor?.[1],
+  return {withFour,naturalCount,built,builtCount,attacked,peaceful,retaliates,loot,savedCooldown,cooldownCount,renewed,restoredHome,actor:actor?.[1],patrol,visual,remoteSharesAtlas,
     registry:EGG_ID.get("iron_golem")===QC_IRON_GOLEM_EGG&&QC_IRON_GOLEM_EGG<QCAddonSchema.START&&validItem(QC_IRON_GOLEM_EGG)&&!T[QC_IRON_GOLEM_EGG]};
  })()`);
  assert.deepEqual(result.built,[[true,true],[true,true]]);assert.deepEqual(result.loot,[[[31,3]],[[31,5]]]);
  assert.equal(result.withFour,0);assert.equal(result.naturalCount,1);assert.equal(result.builtCount,3);assert.equal(result.actor,15450);
  assert.equal(result.cooldownCount,2);assert.equal(result.renewed,3);assert.equal(result.restoredHome,1);assert.equal(result.savedCooldown[0].t,180);
- assert(result.attacked&&result.peaceful&&result.retaliates&&result.registry,JSON.stringify(result));
+ assert(result.attacked&&result.peaceful&&result.retaliates&&result.registry&&result.patrol&&result.visual&&result.remoteSharesAtlas,JSON.stringify(result));
  const melee=await run("("+
   function(){
    const y=26,x=15.5,z=15.5;
@@ -108,7 +123,7 @@ try{
  assert(melee?.[1]<20,"zombie still hits at close range");
  assert.equal(melee?.[2],535,"base melee knockback");
  assert.deepEqual(log,[]);
- console.log("PASS 5 villagers, natural cap, both iron-and-pumpkin patterns, hostile combat, retaliation, 3-5 iron drops, actor frame and saved cooldown");
+ console.log("PASS 5 villagers, natural cap, both iron-and-pumpkin patterns, hostile combat, retaliation, 3-5 iron drops, actor frame, saved cooldown, idle patrol/stride and shared textured model");
 }finally{
  ws?.close();child.kill();await game.close();
  await rm(root,{recursive:true,force:true,maxRetries:4,retryDelay:150}).catch(()=>{});

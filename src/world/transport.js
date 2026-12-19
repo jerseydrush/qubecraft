@@ -31,7 +31,7 @@ function qcTransportRegister(){
  names.forEach(([id,...name],i)=>{
   qcNameItem(id,name);
   const tile=1491+i;
-  if(QC_CART_TYPES.has(id)){ITEM_EMOJI[id]=i===6?'🧨':'🚃';return;}
+  if(QC_CART_TYPES.has(id)){ITEM_EMOJI[id]='';return;}
   T[id]=[tile,tile,tile];SHAPED.add(id);
   if(!qcAtlasClaim(tile,'transport-'+id))return;
   const X=qcAtlasTileX(tile),Y=qcAtlasPixelY(tile);
@@ -127,6 +127,34 @@ function qcTransportChange(x,y,z,old,id){
   qcTransportHoppers.delete(k);
  }
  if(qcHopperId(id)&&!qcTransportHoppers.has(k)&&qcTransportHoppers.size<512)qcTransportHoppers.set(k,{p:[x,y,z],slots:Array(5).fill(null)});
+}
+function qcPaintCartItem(c,id){
+ if(!QC_CART_TYPES.has(id))return false;
+ const fill=(color,points)=>{c.fillStyle=color;c.beginPath();c.moveTo(...points[0]);for(let i=1;i<points.length;i++)c.lineTo(...points[i]);c.closePath();c.fill()};
+ const rect=(color,x,y,w,h)=>{c.fillStyle=color;c.fillRect(x,y,w,h)};
+ rect('#252e38',6,24,6,4);rect('#252e38',21,24,6,4);
+ rect('#657079',8,25,2,2);rect('#657079',23,25,2,2);
+ fill('#212c37',[[2,14],[11,8],[29,12],[31,16],[28,25],[7,27],[3,23]]);
+ fill('#a9b8c2',[[3,14],[12,9],[29,13],[23,19],[7,20]]);
+ fill('#405364',[[6,14],[12,11],[25,14],[22,17],[9,18]]);
+ fill('#617585',[[4,17],[8,20],[23,19],[23,25],[8,26],[5,23]]);
+ fill('#748b9b',[[8,20],[23,19],[23,22],[8,23]]);
+ fill('#4e616f',[[23,19],[29,14],[27,22],[23,25]]);
+ rect('#c1cbd1',9,21,2,2);rect('#c1cbd1',20,20,2,2);
+ if(id===QC_HOPPER_CART){
+  fill('#26313a',[[8,9],[17,5],[25,8],[24,13],[19,16],[18,19],[14,19],[13,15],[9,13]]);
+  fill('#85959d',[[8,9],[17,5],[25,8],[19,12],[14,13]]);
+  fill('#344550',[[11,9],[17,7],[22,8],[17,11],[14,11]]);
+  fill('#526772',[[12,13],[17,12],[22,11],[19,15],[17,18],[14,17]]);
+ }else if(id===QC_TNT_CART){
+  fill('#68292c',[[10,6],[18,3],[25,6],[25,15],[19,20],[10,18]]);
+  fill('#ef6964',[[10,6],[18,3],[25,6],[18,10]]);
+  fill('#cc3d39',[[10,6],[18,10],[18,20],[10,17]]);
+  fill('#a72d31',[[18,10],[25,6],[25,15],[18,20]]);
+  fill('#e4dcc0',[[10,10],[18,13],[25,9],[25,12],[18,16],[10,13]]);
+  rect('#322829',17,4,2,2);rect('#8a5a40',18,3,2,1);
+ }
+ return true;
 }
 function qcTransportCartMesh(id){
  const mesh=new THREE.Group(),part=(w,h,d,x,y,z,color)=>{

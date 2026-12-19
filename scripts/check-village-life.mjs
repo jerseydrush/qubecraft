@@ -66,7 +66,13 @@ try {
 
  const pageRun=await page();
  const result=await pageRun(async()=>{
-  const open=(s,bio,save=null)=>qcEnterWorld([true,save,s,'creative',{type:'biome',biome:bio,structures:true,allowCheats:true}],'overworld');
+  // This fixture exercises the old fixed layout without changing saved-world handling.
+  const qcOpenV18Fixture=async open=>{
+   const original=qcGeneratorForSave;
+   qcGeneratorForSave=save=>save?original(save):18;
+   try{return await open()}finally{qcGeneratorForSave=original}
+  };
+  const open=(s,bio,save=null)=>qcOpenV18Fixture(()=>qcEnterWorld([true,save,s,'creative',{type:'biome',biome:bio,structures:true,allowCheats:true}],'overworld'));
   if(!await open(41853,'Plains'))throw Error('Could not enter Plains village');
   const site=qcVillageSites.find(site=>site.farm);
   if(!site)throw Error('Fixture for v18 Plains village or farm not generated');

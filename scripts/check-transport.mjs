@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createGameServer } from '../server.mjs';
 import WebSocket from 'ws';
@@ -32,6 +32,7 @@ try{
   const m=JSON.parse(raw),waiting=requests.get(m.id);
   if(waiting){requests.delete(m.id);if(m.error)waiting.reject(Error(m.error.message));else waiting.resolve(m.result)}
   else if(m.method==='Runtime.exceptionThrown')log.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);
+  else if(m.method==='Runtime.consoleAPICalled'&&m.params.type==='error')log.push(m.params.args.map(x=>x.description||x.value||'').join(' '));
  });
  const {targetInfos}=await cdp('Target.getTargets');
  const {sessionId}=await cdp('Target.attachToTarget',{targetId:targetInfos.find(t=>t.type==='page').targetId,flatten:true});
@@ -50,7 +51,7 @@ try{
 
  await cdp("Page.navigate",{url},sessionId);
  await poll(()=>run("typeof qcTransportStep==='function'&&typeof qc15NetTick==='function'"));
- assert(await run("qcEnterWorld([true,null,18631,'survival',{type:'flat',structures:false,biome:'Plains',difficulty:'normal',allowCheats:true}],'overworld')"));
+ assert(await run("qcEnterWorld([true,null,18631,'survival',{type:'flat',structures:false,biome:'Plains',difficulty:'normal',allowCheats:true}],'overworld')"),log.join('\n'));
  const result=await run("("+function(){
   playing=false;Object.assign(P,{x:45.5,y:26,z:45.5,hp:20});
   const y=23,h=[20,y,20],chest=[20,y-1,20],end=[24,y-1,20],noEnd=[24,y,20];
@@ -93,9 +94,38 @@ try{
   return {intake,regular,rejectEnd,chain,track,signal,climbed,passed,persisted,published,guest,blast,poweredMoves,catches,tntWorks};
  }.toString()+")()");
  for(const [key,value] of Object.entries(result))assert.equal(value,true,key);
+ const start=await run('('+function(){
+  qcTransportClear();show(true);hasStarted=true;cfg.captureMouse=false;gameMode='creative';hotbar.fill(0);
+  const y=23,z=44;
+  for(let x=25;x<=44;x++){setBlock(x,y-1,z,3);for(let by=y;by<=y+3;by++)setBlock(x,by,z,0);setBlock(x,y,z,QC_RAIL);}
+  const all=[QC_MINECART,QC_HOPPER_CART,QC_TNT_CART];
+  const artwork=all.map(id=>qcMakeItemIcon(id).toDataURL());
+  const shapes=all.map(id=>{const held=qcMakeHeld(id);const mesh=held.userData.kind==='minecart'&&held.children.every(o=>o.geometry?.type==='BoxGeometry');const parts=held.children.length;disposeMesh(held,false);return [mesh,parts];});
+  globalThis.cartFixture={};for(const [i,id] of all.entries())cartFixture[id]=qcTransportNewCart(id,[27+i*7,y,z])?.key;
+  globalThis.cartAim=id=>{const c=qcTransportCarts.get(cartFixture[id]);if(!c)return false;const [x,y,z]=c.pos;
+   setBlock(Math.floor(x),Math.floor(y)-1,Math.floor(z)+3,3);
+   for(let k=1;k<=3;k++)for(let h=0;h<3;h++)setBlock(Math.floor(x),Math.floor(y)+h,Math.floor(z)+k,0);
+   Object.assign(P,{x,y:Math.floor(y),z:z+3,yaw:0,pitch:Math.atan2(y+.28-Math.floor(y)-eyeOffset,3),vx:0,vy:0,vz:0,fly:false,fallPeak:null});
+   return qcTransportAim()?.id===id;
+  };
+  globalThis.cartClicks=[];canvas.addEventListener('mousedown',e=>{if(e.button===2)cartClicks.push(e.isTrusted)});
+  cartAim(QC_MINECART);const r=canvas.getBoundingClientRect();
+  return {icons:new Set(artwork).size,shapes,point:{x:r.left+r.width/2,y:r.top+r.height/2},usable:qcLiveInput()&&qcDesktopPointer};
+ }.toString()+')()');
+ assert.equal(start.icons,3);assert.equal(start.usable,true);
+ assert(start.shapes.every(([mesh])=>mesh));assert(start.shapes[1][1]>start.shapes[0][1]&&start.shapes[2][1]>start.shapes[1][1]);
+ async function rightClick(){for(const [type,buttons] of [['mousePressed',2],['mouseReleased',0]])await cdp('Input.dispatchMouseEvent',{type,...start.point,button:'right',buttons,clickCount:1},sessionId)}
+ assert(await run('cartAim(QC_MINECART)'));await rightClick();
+ await poll(()=>run("qcTransportRiding===cartFixture[QC_MINECART] && qcTransportCarts.get(qcTransportRiding)?.rider==='local'"),8000);
+ assert(await run("(()=>{const c=qcTransportCarts.get(qcTransportRiding);c.speed=0;const f=qcTransportRide(1)&&c.speed>=2.5;const old=c.speed;const b=qcTransportRide(-1)&&c.speed<old;qcViewMode=1;qcRenderPlayerView(false,performance.now(),.016);qcViewMode=0;return f&&b&&qcAvatarTorso.rotation.x<-.08})()"));
+ await rightClick();await poll(()=>run('qcTransportRiding===null'),5000);
+ for(const id of ['QC_HOPPER_CART','QC_TNT_CART']){assert(await run('cartAim('+id+')'));await rightClick();assert(await run('qcTransportRiding===null'));}
+ assert((await run('cartClicks')).every(Boolean));assert.equal((await run('cartClicks')).length,4);
+ console.log('PASS three cart inventory icons and held meshes, real right-click mount/dismount, seated pose and onward/brake controls');
  assert.deepEqual(log,[]);
  console.log('PASS hopper regular chest, not Ender Chest, hopper transfer, rail slopes, detector signal, minecart persistence and replication, protected blast blocks');
 }finally{
  ws?.close();const exited=once(child,'exit').catch(()=>{});child.kill();await Promise.race([exited,pause(1500)]);await game.close();
- await rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+ const target=await realpath(root),base=await realpath(tmpdir());
+ if(dirname(target).toLowerCase()===base.toLowerCase()&&/qubecraft-transport-[a-z0-9]+$/i.test(target))await rm(target,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }

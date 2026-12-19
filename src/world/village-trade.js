@@ -9,6 +9,7 @@
   librarian:[[paper,24,emerald,1,12],[book,4,emerald,1,8],[emerald,3,bookshelf,1,8],[emerald,1,lantern,1,8]],
   cartographer:[[paper,28,emerald,1,10],[glassPane,16,emerald,1,8],[emerald,3,compass,1,5],[emerald,1,glass,4,8]],
   mason:[[466,10,emerald,1,12],[3,20,emerald,1,10],[emerald,1,6,8,10],[emerald,1,9001,4,10]],
+  brewer:[[emerald,2,1160,1,8],[emerald,2,1161,1,8],[emerald,3,1163,1,6],[emerald,4,1162,1,5]],
   unemployed:[],nitwit:[]
  }).map(([role,offers])=>[role,Object.freeze(offers.map(Object.freeze))])));
  const roles=Object.freeze(Object.keys(catalog));

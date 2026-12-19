@@ -266,6 +266,38 @@ try {
   return result;
  }),[true,true,true]);
  console.log('PASS lever, button and pressure plate each ignite TNT with exactly one fuse');
+ assert.deepEqual(await host(()=>{
+  const ids=[QC_RS_LEVER,QC_RS_BUTTON,...qcRSExtraButtons];
+  const sample=id=>{
+   const icon=qcMakeItemIcon(id).getContext('2d').getImageData(0,0,32,32).data;
+   const palette=new Set();
+   for(let i=0;i<icon.length;i+=4)if(icon[i+3])palette.add(icon.slice(i,i+3).join(','));
+   const model=qcMakeHeld(id),kind=model.userData.kind,count=model.userData.partCount;
+   disposeMesh(model);
+   return [palette.size>5,kind==='voxel',count>=2];
+  };
+  const base=[67,32,38];
+  setBlock(...base,QC_RS_LEVER);
+  const floor=qcRSBoxes(...base,QC_RS_LEVER);
+  const on=qcRSBoxes(...base,QC_RS_LEVER+1);
+  const geometry=floor.length===6&&floor[0][6]!==floor.at(-1)[6]&&floor.at(-1)[0]<on.at(-1)[0];
+  const materials=new Set(qcRSExtraButtons.map(id=>qcRSControlParts(id)[1][6]));
+  const states=ids.slice(1).every(id=>qcRSControlParts(id)[1][4]>qcRSControlParts(id+1)[1][4]&&qcRSControlParts(id)[1][6]===qcRSControlParts(id+1)[1][6]);
+  return [ids.every(id=>sample(id).every(Boolean)),geometry,materials.size===qcRSExtraButtons.length,states];
+ }),[true,true,true,true]);
+ console.log('PASS lever and every button share 3D model parts across world, inventory and held views');
+ assert.deepEqual(await host(()=>{
+  const p=[69,41,41],next=[70,41,41];
+  setBlock(...p,QC_REDSTONE_BLOCK);
+  const hard=qcNearbyNetherLight(...next),soft=qcNearbyNetherLight(...next,true),held=qcHeldEmissivePower(QC_REDSTONE_BLOCK);
+  const shade=id=>{
+   const tile=T[id][1],pixels=cx.getImageData(qcAtlasTileX(tile),qcAtlasPixelY(tile),16,16).data;
+   let total=0;for(let k=0;k<pixels.length;k+=4)total+=pixels[k]+pixels[k+1]+pixels[k+2];return total;
+  };
+  setBlock(...p,0);
+  return [hard>0&&hard<.45,soft>0&&soft<.45,held>0&&held<.4,qcNearbyNetherLight(...next)===0,shade(QC_RS_LAMP+1)>shade(QC_RS_LAMP)*1.3];
+ }),[true,true,true,true,true]);
+ console.log('PASS redstone block has weak removable soft/hard light and held emission, separate lamp art');
   assert.deepEqual(log,[]);
 }finally{
  ws?.close();child.kill();await game.close();

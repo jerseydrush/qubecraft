@@ -1,7 +1,7 @@
 'use strict';
 const QC_CAMPFIRE=13200,QC_CAMPFIRE_OUT=13201,QC_SOUL_CAMPFIRE=13202,QC_SOUL_CAMPFIRE_OUT=13203;
 const QC_CAMPFIRE_COOK_SECONDS=60,QC_CAMPFIRE_MAX_JOBS=4,QC_CAMPFIRE_SAVE_LIMIT=1024;
-const qcCampfireCooking=new Map(),qcCampfireLitKeys=new Set(),qcCampfireMeats=new Map([[17,105],[341,342]]);
+const qcCampfireCooking=new Map(),qcCampfireLitKeys=new Set(),qcCampfireMeats=new Map([[17,105],[341,342],...qcMeatCooked]);
 let qcCampfireDamageTime=0,qcCampfireSmokeTime=0;
 const qcCampfireId=id=>id>=QC_CAMPFIRE&&id<=QC_SOUL_CAMPFIRE_OUT;
 const qcCampfireLit=id=>id===QC_CAMPFIRE||id===QC_SOUL_CAMPFIRE;
@@ -98,7 +98,7 @@ function qcCampfireChanged(k,x,y,z,previous,next){
 function qcCampfireUse(item,hit){
  const shovel=qcToolType(item,'shovel');
  if(!shovel&&item!==79&&!qcCampfireMeats.has(item))return false;
- hit??=ray();
+ hit??=ray(false,false,true);
  if(!hit||!inside(...hit.c))return false;
  const [x,y,z]=hit.c,id=get(x,y,z);if(!qcCampfireId(id))return false;
  if(shovel&&qcCampfireLit(id)){

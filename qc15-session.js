@@ -4,16 +4,16 @@ const qc15ValidAccountMode=mode=>['survival','creative','adventure','spectator']
 const qc15AccountMode=(account,room=qc15Room)=>qc15ValidAccountMode(account?.mode)?account.mode:(room?.guestMode||'survival');
 const QC16_NETWORK_ELIXIRS=[...QC_SELF_ELIXIRS,'qcPoison','qcGoldenTime','qcRegen'];
 function qc15Personal(){
- return {p:[P.x,P.y,P.z,P.yaw,P.pitch],inv:P.inv,ar:P.armor||{},hp:P.hp,hg:P.hg,sp:P.spawn,
+ return {p:[P.x,P.y,P.z,P.yaw,P.pitch],inv:P.inv,ar:P.armor||{},hp:P.hp,hg:P.hg,qcSat:qcFoodSat(P.qcSat,P.hg),sp:P.spawn,
   mode:qcCurrentMode(),hotbar,activeSlot,invWear:qcInvWear,armorWear:qcArmorWear,invStacks:qcStackSave(),hotStacks:qcHotStackRefs,
   qcOffHand,qcElixirs:qcElixirState(P,QC16_NETWORK_ELIXIRS)};
 }
 function qc15NewAccount(){
  const spawn=findDrySpawn();
- return {p:[...spawn,0,-.2],hp:20,hg:20,sp:null,inv:{},ar:{},hotbar:Array(9).fill(0),activeSlot:0,invWear:{},armorWear:{},lastMove:0,lastAction:0};
+ return {p:[...spawn,0,-.2],hp:20,hg:20,qcSat:0,sp:null,inv:{},ar:{},hotbar:Array(9).fill(0),activeSlot:0,invWear:{},armorWear:{},lastMove:0,lastAction:0};
 }
 function qc15EquipAccount(a,pose){
- P.inv=structuredClone(a.inv||{});P.armor=structuredClone(a.ar||{});P.spawn=a.sp||null;P.hp=a.hp??20;P.hg=a.hg??20;
+ P.inv=structuredClone(a.inv||{});P.armor=structuredClone(a.ar||{});P.spawn=a.sp||null;P.hp=a.hp??20;P.hg=a.hg??20;P.qcSat=qcFoodSat(a.qcSat,P.hg);
  if(pose)[P.x,P.y,P.z,P.yaw,P.pitch]=a.p;
  qcInvWear=Object.assign(Object.create(null),structuredClone(a.invWear||{}));
  qcArmorWear=Object.assign(Object.create(null),structuredClone(a.armorWear||{}));
@@ -40,8 +40,8 @@ function qc15WithPlayer(a,operation){
  }
 }
 function qc15SendInventory(id,a){
- const {p,inv,ar,hp,hg,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}=a;
- qc15Send({type:'inventory',to:id,data:{p,inv,ar,hp,hg,sp,mode:qc15AccountMode(a),hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs,deathCause:a.hp<=0?a.deathCause??null:null}});
+ const {p,inv,ar,hp,hg,qcSat,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}=a;
+ qc15Send({type:'inventory',to:id,data:{p,inv,ar,hp,hg,qcSat,sp,mode:qc15AccountMode(a),hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs,deathCause:a.hp<=0?a.deathCause??null:null}});
 }
 function qc15Patch(x,y,z){
  const r=qc15Room;
@@ -243,11 +243,23 @@ function qc15Snapshot(r,id){
  if(!a){a=qc15NewAccount();r.accounts.set(id,a)}a.netId=id;
  const world=worldPayload();
  // World geometry and objects are shared, never send the host's inventory or saves from other dimensions.
- const {p,inv,ar,hp,hg,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}=a;
- const snapshot={...world,p,inv,ar,hp,hg,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs,mode:qc15AccountMode(a,r),qc15Permission:qc15GuestPermission(r,id),hardcore:false,hardcoreDead:false,
+ const {p,inv,ar,hp,hg,qcSat,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}=a;
+ const snapshot={...world,p,inv,ar,hp,hg,qcSat,sp,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs,mode:qc15AccountMode(a,r),qc15Permission:qc15GuestPermission(r,id),hardcore:false,hardcoreDead:false,
   qcDeathCause:hp<=0?a.deathCause??null:null,qcPoison:[0,0],qcBurn:[0,0,false],dimensions:{},qc15Players:undefined,
   qcEnderChest:undefined,enderChest:undefined};
  qc15Send({type:'snapshot',to:id,data:snapshot},r);
+}
+function qc15GuestTrampleCandidate(r,a,q,mode){
+ // Use only the host-accepted pose stream. Teleports/respawns replace a.p
+ // independently and invalidate the previous airborne sequence.
+ const peak=a.qcTramplePose===a.p?a.qcTramplePeak:null;
+ a.qcTramplePose=q;a.qcTramplePeak=null;
+ if(!r.ready||r.lastData!==data||a.hp<=0||a.bed||!['survival','adventure'].includes(mode))return null;
+ const [x,y,z]=q,liquid=get(Math.floor(x),Math.floor(y+.08),Math.floor(z));
+ if(isWater(liquid)||isLava(liquid)||qcPlayerClimbable(x,y,z,CROUCH_HEIGHT)||qcPlayerInCobweb(x,y,z,CROUCH_HEIGHT))return null;
+ const support=collides(x,y-.13,z,CROUCH_HEIGHT);
+ if(!support){a.qcTramplePeak=Math.max(y,peak??y);return null}
+ return peak!==null&&peak-y>=QC_FARM_TRAMPLE_FALL&&a.p[1]-y>.025?qcTrampleFarmland(x,y,z):null;
 }
 function qc15PoseRequest(r,id,p){
  const a=r.accounts.get(id);if(!a||!Array.isArray(p)||p.length!==5||!p.every(Number.isFinite))return;
@@ -259,6 +271,8 @@ function qc15PoseRequest(r,id,p){
  else if(d>maxSpeed*dt+.55||mode!=='spectator'&&collides(...q.slice(0,3),CROUCH_HEIGHT)){
   q=[...a.p.slice(0,3),...q.slice(3)];qc15Send({type:'move',to:id,data:q});
  }
+ const top=qc15GuestTrampleCandidate(r,a,q,mode);
+ if(top!==null&&q[1]<top){q[1]=top;qc15Send({type:'move',to:id,data:q},r);}
  a.p=q;qc15MoveAvatar(id,a.bed?.pose||q,!!a.bed);
  qc15Send({type:'accepted-pose',id,p:a.bed?.pose||q,held:a.hotbar?.[a.activeSlot]||0},r);
 }
@@ -507,7 +521,7 @@ function qc15RemoteAction(r,{id,action,data}){
  if(action==='use'&&Object.hasOwn(data,'villageVerb')){qc15RemoteVillagerUse(r,id,a,data);return}
  if(action==='wake'){a.bed=null;qc15Send({type:'sleep',id,value:false});return}
  if(action==='sleep'&&[data.x,data.y,data.z].every(Number.isInteger)){qc15TrySleep(id,data.x,data.y,data.z);return}
- if(action==='jump'&&a.hp<=0){a.p=[...(qcDimName==='overworld'?(qcResolveBedSpawn(a.sp)||(qcCustomWorldSpawn&&qcRespawnSafe(qcCustomWorldSpawn)?qcCustomWorldSpawn:null)):null)||findDrySpawn(),0,-.2];a.hp=a.hg=20;a.deathCause=null;qc15Send({type:'move',to:id,data:a.p});qc15SendInventory(id,a);return}
+ if(action==='jump'&&a.hp<=0){a.p=[...(qcDimName==='overworld'?(qcResolveBedSpawn(a.sp)||(qcCustomWorldSpawn&&qcRespawnSafe(qcCustomWorldSpawn)?qcCustomWorldSpawn:null)):null)||findDrySpawn(),0,-.2];a.hp=a.hg=20;a.qcSat=0;a.deathCause=null;qc15Send({type:'move',to:id,data:a.p});qc15SendInventory(id,a);return}
  if(a.hp<=0||a.bed)return;
  const now=performance.now();
  if(action==='hit'||action==='use'){
@@ -893,8 +907,8 @@ function qc15KillNetworkFishing(){
 }
 function qc15ArchivePlayers(r){
  return Object.fromEntries([...r.accounts].map(([id,a])=>{
-  const {p,inv,ar,hp,hg,sp,mode,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}=a;
-  return [id,{p,inv,ar,hp,hg,sp,mode:a.operatorMode?r.guestMode:mode,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs,deathCause:a.deathCause,ender:a.ender}];
+  const {p,inv,ar,hp,hg,qcSat,sp,mode,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs}=a;
+  return [id,{p,inv,ar,hp,hg,qcSat,sp,mode:a.operatorMode?r.guestMode:mode,hotbar,activeSlot,invWear,armorWear,invStacks,hotStacks,qcOffHand,qcElixirs,deathCause:a.deathCause,ender:a.ender}];
  }));
 }
 function qc15TridentOwner(q){
@@ -928,7 +942,7 @@ function qc15TickGuest(id,a,dt){
  a.food=(a.food||0)+dt;
  if(a.food>10){a.food=0;if(qc15AccountMode(a)!=='creative'){
   const hunger=qc15Difficulty().hunger;
-  if(hunger>0)a.hg=Math.max(0,a.hg-hunger);
+  if(hunger>0)qcSpendFood(a,hunger);
   if(a.hg<=0&&hunger>0&&!a.hit)a.hit=[1,true,null,'starvation',null];
   qc15SendInventory(id,a);
  }}

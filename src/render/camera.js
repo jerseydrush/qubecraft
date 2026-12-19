@@ -354,7 +354,7 @@ function qcRenderPlayerView(inMenu,t,dt){
  qcProfileDrawName();
  const light=qcUpdateAvatarLighting(dt);
  qc14RenderWornArmor(light);
- const seat=qcRidingBoat;
+ const seat=qcRidingBoat||qcTransportCarts.get(qcTransportRiding);
  qcWorldAvatar.position.set(P.x,P.y,P.z);qcWorldAvatar.rotation.y=seat?.yaw??P.yaw;
  const prone=playerHeight()===CRAWL_HEIGHT;
  const speed=Math.hypot(P.vx,P.vz,qcSwimming?P.vy:0);
@@ -381,7 +381,7 @@ function qcPoseBoatRider(boat){
   leg.hip.position.set(side*2.15*qcSkinUnit,hipY,hipZ);
   leg.hip.rotation.set(thigh,side*.065,side*.055);
   leg.knee.rotation.x=1.16-thigh;leg.joint.visible=true;
-  arm.rotation.set(.61-(boat.paddles[i]?.rotation.x??.15)*.57,side*.12,side*.24);
+  arm.rotation.set(.61-(boat.paddles?.[i]?.rotation.x??.15)*.57,side*.12,side*.24);
  }
 }
 function qcPosePlayer(prone,motion,dt){
@@ -503,6 +503,8 @@ function materialForHand(key,draw){
  return handMaterials.get(key);
 }
 function qcHeldParts(id){
+ const control=qcRSControlParts(id);
+ if(control)return control.map(([x,y,z,X,Y,Z,tile])=>[x,y,z,X,Y,Z,[tile,tile,tile]]);
  if(id===QC15_LECTERN)return [[1,0,1,15,2,15,T[id]],[6,2,6,10,12,10,T[id]],[1,12,2,15,14,14,T[id]]];
  if(QC_PANEL_FORMS.has(id))return [[...QC_PANEL_FORMS.get(id).shape,T[id]]];
  if(QC_SIGN_FORMS.has(id))return QC_SIGN_FORMS.get(id).boxes.map(b=>[...b,T[id]]);
@@ -527,6 +529,7 @@ function qcHeldParts(id){
   return [...boxes(-8,-8,-8,id).map(b=>[...b,T[id]]),[5,dy+1,3.92,11,dy+8,4.03,null,id>=224?0x5ddcff:0xffd16a],
    [11.97,dy+1,5,12.08,dy+8,11,null,id>=224?0x52bce5:0xefab43]];
  }
+ if(id===QC_IRON_BARS)return qcIronBarMesh([[0,0,7,7,16,9],[7,0,7,9,16,9],[9,0,7,16,16,9]]).map(box=>[...box,T[id]]);
  if(QC_PANE_IDS.has(id))return [[7,0,0,9,16,16,T[id]]];
  if(id===9||id===210)return [[0,0,0,16,14,16,id===9?[8,8,8]:T[id]]];
  if(isLava(id))return [[0,0,0,16,14,16,T[id]]];
@@ -634,6 +637,10 @@ function qcMakeHeld(id,dye=0,shieldBanner=0){
  const tool=QC_TOOL_BY_ID.get(id);if(tool)return qcHeldTool(id,tool.kind);
  if(id===92)return qcHeldBow();
  if(id===QC_ROD)return qcHeldRod();
+ if(QC_CART_TYPES.has(id)){
+  const cart=qcTransportCartMesh(id);cart.scale.setScalar(.24);cart.rotation.set(.43,-.58,.15);
+  cart.position.y=-.035;cart.userData.kind='minecart';return cart;
+ }
  if(QC_BOAT_TYPES.has(id)){
   const model=qcBoatModel(id),{mesh}=model;mesh.scale.setScalar(.23);mesh.rotation.set(.49,-.51,.18);
   mesh.userData.kind='boat';mesh.userData.qcBoatPreview={boards:model.boards,x:0,y:0,z:0};return mesh;
@@ -646,6 +653,7 @@ function qcMakeHeld(id,dye=0,shieldBanner=0){
 function qcHeldEmissivePower(id){
  if(qcCoralGlow(id))return .22;
  if(qcIsLightTool(id))return .88*Math.max(0,id-QC_LIGHT_BASE)/15;
+ if(id===QC_REDSTONE_BLOCK)return .28;
  if(id===QC_REDSTONE_TORCH)return .64;
  if(id===QC_MAGMA_BLOCK||id===QC_ENCHANT_TABLE)return .90;
  return qcIsTorch(id)||QC_LANTERNS.has(id)||qcNetherLight(id)||isLava(id)||id===QC_JACK_O_LANTERN?1:0;

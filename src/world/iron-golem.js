@@ -3,26 +3,90 @@ const QC_IRON_GOLEM_EGG=15450;
 const QC_GOLEM_COOLDOWN=180,QC_GOLEM_RADIUS=15;
 const qcGolemCooldowns=[];
 let qcGolemScan=0;
-function qcGolemModel(){
- const mesh=new THREE.Group(),p=(size,at,color,target=mesh)=>qcPiece(target,size,at,color);
- const ivory=0xd4d0ba,metal=0xaaa591,bright=0xece6ce,green=0x5a7949;
- p([.96,.86,.52],[0,1.42,0],ivory);p([.76,.12,.47],[0,.926,0],metal);
- p([.89,.06,.54],[0,1.76,0],bright);p([.58,.56,.52],[0,2.06,0],ivory);
- p([.60,.10,.53],[0,2.34,0],bright);p([.21,.25,.11],[0,1.96,.30],metal);
- for(const x of [-.17,.17]){
-  p([.15,.08,.026],[x,2.12,.272],0x392c25);
-  p([.066,.038,.03],[x,2.113,.29],0x9f3730);
+const QC_GOLEM_ART_ROWS=['torso','mantle','waist','head','nose','shoulder','upper-arm','forearm','fist','thigh','shin','foot','vine-arm'];
+let qcGolemAtlas=null;
+function qcGolemTexture(){
+ if(qcGolemAtlas)return qcGolemAtlas;
+ const canvas=document.createElement('canvas'),n=16,cols=6,rows=QC_GOLEM_ART_ROWS.length;
+ canvas.width=n*cols;canvas.height=n*rows;
+ const c=canvas.getContext('2d'),base=[196,192,171],high='#e5e2ca',edge='#6d6d61',seam='#999287',oxide='#8f7664';
+ const highlight=[3,-13,15,-24,7,-9];
+ for(const [row,part] of QC_GOLEM_ART_ROWS.entries())for(let face=0;face<cols;face++){
+  const dx=face*n,dy=row*n,front=face===4,back=face===5,top=face===2,dark=part==='waist'||part==='foot';
+  const r=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(dx+x,dy+y,w,h)};
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   const speck=(x*37+y*19+x*y*17+row*43+face*71)%29;
+   const d=highlight[face]-(dark?19:0)+(speck===0?-21:speck<5?-10:speck>25?13:3)-(y===15||x===15?14:0);
+   r(x,y,1,1,'rgb('+base.map(v=>v+d).join(',')+')');
+  }
+  if(face===3)continue;
+  r(1,0,13,1,high);r(0,1,1,12,seam);r(14,2,1,12,'#716e63');r(2,15,12,1,edge);
+  if(part==='head'){
+   r(1,2,14,1,back?seam:'#afab96');
+   if(front){
+    r(2,5,12,1,'#787468');r(2,6,4,3,'#393530');r(10,6,4,3,'#393530');
+    r(3,7,2,1,'#aa4336');r(11,7,2,1,'#aa4336');r(4,7,1,1,'#f18855');r(11,7,1,1,'#f18855');
+    r(5,12,6,1,'#77695d');r(5,13,6,1,'#d8c9ae');r(1,11,1,3,oxide);
+   }else if(!top){r(2,9,1,4,seam);r(3,12,2,1,'#ada18a')}
+  }else if(part==='torso'||part==='mantle'){
+   if(!top){r(1,3,14,1,seam);r(2,4,12,1,high)}
+   if(front&&part==='torso'){
+    r(4,4,1,8,'#a49e8b');r(10,5,1,6,'#b2aa97');r(4,12,7,1,'#aba08e');
+    for(const [x,y] of [[2,4],[13,4],[2,12],[13,12]]){r(x,y,1,1,'#766c5b');r(x,y-1,1,1,high)}
+    for(const [x,y] of [[2,1],[3,2],[3,3],[4,4],[4,5],[5,6],[5,7],[6,8],[6,9],[7,10],[7,11],[8,12]]){
+     r(x,y,1,1,'#556846');if(y%2===0)r(x-1,y,1,1,'#748858');if(y%3===0)r(x+1,y,1,1,'#415840');
+    }
+    r(3,3,1,1,'#a2a571');r(6,9,1,1,'#96a76b');r(12,13,2,1,oxide);r(13,12,1,1,oxide);
+   }else if(back&&part==='torso'){
+    r(5,4,6,7,'#a9a38f');r(5,11,6,1,edge);for(let y=5;y<11;y+=2)r(6,y,4,1,seam);
+    r(12,7,1,2,oxide);r(13,8,1,3,'#75816b');
+   }
+  }else if(part==='shoulder'||part==='forearm'||part==='vine-arm'||part==='shin'||part==='fist'||part==='foot'){
+   r(2,4,12,1,seam);r(2,5,12,1,'#d2ceb7');
+   r(3,12,10,1,'#989183');r(4,13,8,1,'#c6bfaa');
+   if(front||back){for(const [x,y] of [[2,6],[13,6],[2,11],[13,11]])r(x,y,1,1,edge)}
+   if((front||face===1)&&part==='vine-arm'){
+    r(5,0,1,4,'#62774d');r(4,2,1,3,'#566e45');r(6,4,1,1,'#81965a');r(5,5,1,4,'#62754c');r(4,7,1,1,'#8d995f');
+   }else if(front){r(2,8,1,3,oxide);r(3,10,1,1,'#a48c71')}
+   if(part==='fist'||part==='foot')for(let x=4;x<14;x+=4)r(x,8,1,5,'#a49b8a');
+  }else if(part==='upper-arm'||part==='thigh'){
+   r(2,2,12,1,seam);if(front){r(3,4,1,9,'#ddd7bf');r(12,5,1,6,seam)}
+  }
  }
+ qcGolemAtlas=new THREE.CanvasTexture(canvas);qcGolemAtlas.magFilter=qcGolemAtlas.minFilter=THREE.NearestFilter;
+ qcGolemAtlas.generateMipmaps=false;qcGolemAtlas.name='Qubecraft Iron Golem · original pixel atlas';
+ return qcGolemAtlas;
+}
+function qcGolemPlate(g,part,size,at){
+ const geometry=new THREE.BoxGeometry(...size),row=QC_GOLEM_ART_ROWS.indexOf(part),rows=QC_GOLEM_ART_ROWS.length,uv=geometry.attributes.uv;
+ for(let i=0;i<uv.count;i++){
+  const u=.035+.93*uv.getX(i),v=.035+.93*uv.getY(i);
+  uv.setXY(i,(Math.floor(i/4)+u)/6,1-(row+1-v)/rows);
+ }
+ const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({map:qcGolemTexture()}));
+ mesh.position.set(...at);mesh.userData.base=new THREE.Color(0xffffff);mesh.userData.qcGolemPlate=part;
+ g.add(mesh);return mesh;
+}
+function qcGolemModel(){
+ const mesh=new THREE.Group(),p=(part,size,at,target=mesh)=>qcGolemPlate(target,part,size,at);
+ // Silhouette, foot contact and limb pivots stay within the established physical envelope.
+ p('torso',[.96,.79,.52],[0,1.411,0]);p('waist',[.73,.15,.43],[0,.938,0]);
+ p('mantle',[.98,.105,.56],[0,1.746,0]);p('mantle',[.45,.083,.41],[0,1.823,-.018]);
+ p('head',[.58,.49,.52],[0,2.064,0]);p('head',[.55,.063,.5],[0,2.323,-.006]);
+ p('nose',[.17,.165,.105],[0,2.019,.303]);
  const arms=[],legs=[];
  for(const sign of [-1,1]){
   const arm=new THREE.Group(),leg=new THREE.Group();mesh.add(arm,leg);
   arm.position.set(sign*.63,1.75,0);leg.position.set(sign*.218,.89,0);
-  p([.28,1.05,.37],[0,-.44,0],ivory,arm);p([.27,.25,.38],[0,-.88,.015],metal,arm);
-  p([.34,.66,.36],[0,-.36,0],ivory,leg);p([.36,.21,.45],[0,-.785,.035],metal,leg);
+  p('shoulder',[.32,.205,.402],[0,-.02,0],arm);
+  p(sign<0?'vine-arm':'upper-arm',[.282,.405,.345],[0,-.264,-.007],arm);
+  p('forearm',[.297,.335,.373],[0,-.604,0],arm);
+  p('fist',[.296,.207,.397],[0,-.874,.018],arm);
+  p('thigh',[.312,.354,.34],[0,-.198,-.01],leg);
+  p('shin',[.324,.298,.357],[0,-.507,0],leg);
+  p('foot',[.352,.209,.451],[0,-.785,.036],leg);
   arms.push(arm);legs.push(leg);
  }
- for(const [x,y,w,h] of [[-.34,1.59,.17,.15],[-.25,1.46,.08,.17],[-.18,1.36,.15,.07],[-.07,1.28,.06,.15],[.35,1.68,.11,.12]])
-  p([w,h,.018],[x,y,.27],green);
  mesh.userData.qcGolemArms=arms;mesh.userData.qcGolemLegs=legs;return mesh;
 }
 const qcGolemNear=(a,b,r=QC_GOLEM_RADIUS)=>Math.abs(a[1]-b[1])<=8&&Math.hypot(a[0]-b[0],a[2]-b[2])<=r;
@@ -132,6 +196,26 @@ function qcGolemAttack(m,target){
  }
  dirty=true;
 }
+function qcGolemGroundStep(m,x,z){
+ if(qcGolemSpace(x,m.y,z)&&(qcGolemSupport(x,m.y,z)||qcGolemSupport(x,m.y-1,z)))return 0;
+ if(qcGolemSupport(x,m.y+1,z)&&qcGolemSpace(x,m.y+1,z))return 1;
+ return null;
+}
+function qcGolemIdleWalk(m,dt){
+ m.wander=(m.wander||0)-dt;
+ if(m.wander>0)return m.qcGolemWalk===true;
+ if(m.qcGolemWalk){m.qcGolemWalk=false;m.wander=.55+Math.random()*.65;return false}
+ const home=m.qcGolemHome??m.home,dx=home[0]-m.x,dz=home[2]-m.z;
+ const heading=Math.hypot(dx,dz)>6.1?Math.atan2(dx,dz):m.yaw+(Math.random()-.5)*2.4;
+ const turn=Math.random()<.5?-1:1;
+ for(const offset of [0,.68,-.68,1.43,-1.43,2.23,-2.23,Math.PI]){
+  const yaw=heading+offset*turn,x=m.x+Math.sin(yaw)*.83,z=m.z+Math.cos(yaw)*.83;
+  const step=qcGolemGroundStep(m,x,z);
+  if(step===null||isWater(get(Math.floor(x),Math.floor(m.y+step),Math.floor(z))))continue;
+  m.yaw=yaw;m.wander=2.3+Math.random()*2.1;m.qcGolemWalk=true;return true;
+ }
+ m.wander=.55+Math.random()*.55;return false;
+}
 function qcGolemUpdate(m,dt){
  m.qcGolemAnger=Math.max(0,(m.qcGolemAnger||0)-dt);
  m.qcGolemSwing=Math.max(0,(m.qcGolemSwing||0)-dt);
@@ -146,13 +230,9 @@ function qcGolemUpdate(m,dt){
   }
   if(m.qcGolemTarget&&qcGolemHostile(m.qcGolemTarget)&&distance(m.qcGolemTarget)<16)target=m.qcGolemTarget;
  }
- if(!target&&(m.wander-=dt)<=0){
-  m.wander=2+Math.random()*4;m.qcGolemWalk=Math.random()<.66;
-  const home=m.qcGolemHome??m.home;
-  m.yaw=Math.hypot(m.x-home[0],m.z-home[2])>10?Math.atan2(home[0]-m.x,home[2]-m.z):m.yaw+(Math.random()-.5)*3;
- }
- let walking=!target&&m.qcGolemWalk;
+ let walking=!target&&qcGolemIdleWalk(m,dt);
  if(target){
+  m.wander=0;m.qcGolemWalk=false;
   m.yaw=Math.atan2(target.x-m.x,target.z-m.z);
   const melee=distance(target)<(target.player?2.05:2.15)&&Math.abs(m.y-target.y)<1.8&&qcGolemLine(m,target);
   walking=!melee;
@@ -164,10 +244,10 @@ function qcGolemUpdate(m,dt){
  }
  if(walking){
   const speed=(target?2.0:1.08)*dt*qcMobElixirSpeed(m),dx=Math.sin(m.yaw)*speed,dz=Math.cos(m.yaw)*speed;
-  const nx=m.x+dx,nz=m.z+dz;
-  if(qcGolemSpace(nx,m.y,nz)&&(qcGolemSupport(nx,m.y,nz)||qcGolemSupport(nx,m.y-1,nz))){m.x=nx;m.z=nz}
-  else if(qcGolemSupport(nx,m.y+1,nz)&&qcGolemSpace(nx,m.y+1,nz)){m.x=nx;m.z=nz;m.y+=1;m.vy=0}
-  else{walking=false;m.wander=0;}
+  const nx=m.x+dx,nz=m.z+dz,step=qcGolemGroundStep(m,nx,nz);
+  if(step!==null&&(target||!isWater(get(Math.floor(nx),Math.floor(m.y+step),Math.floor(nz))))){
+   m.x=nx;m.z=nz;if(step){m.y+=step;m.vy=0}
+  }else{walking=false;m.qcGolemWalk=false;m.wander=target?0:.12;}
  }
  m.vy=Math.max(-12,m.vy-18*dt);
  const y=m.y+m.vy*dt;
