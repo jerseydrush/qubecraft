@@ -400,8 +400,41 @@ function qcDispatchPlayerCommand(entry,issuer=null){
  dirty=true;save();renderBar();updateStatsUI();return true;
 }
 
+
+const QC_TICK_DEFAULT=20,QC_TICK_MAX=100,QC_TICK_STEP=.05;
+let qcTickRate=QC_TICK_DEFAULT,qcTickFrozen=false,qcTickClock=0;
+function qcTickRestore(rate,frozen){
+ qcTickRate=Number.isInteger(rate)&&rate>=1&&rate<=QC_TICK_MAX?rate:QC_TICK_DEFAULT;
+ qcTickFrozen=frozen===true;
+}
+function qcTickDuration(dt){
+ return qcTickFrozen?0:Math.min(QC_TICK_STEP,Math.max(0,dt))*qcTickRate/QC_TICK_DEFAULT;
+}
+function qcTickSubsteps(seconds,update,maxSteps=6){
+ // A fast world may do up to five ordinary steps per frame, never one giant physics step.
+ for(let i=0;i<maxSteps&&seconds>1e-8;i++){
+  const step=Math.min(QC_TICK_STEP,seconds);seconds-=step;
+  if(update(step)===false)return false;
+ }
+ return true;
+}
+function qcTickCommand(args){
+ const mode=args[0]?.toLowerCase(),n=args[1];
+ const status=()=>qc13Text('Simulation: '+qcTickRate+' TPS'+(qcTickFrozen?' (frozen)':''),
+  'Симуляция: '+qcTickRate+' TPS'+(qcTickFrozen?' (заморожена)':''),
+  'Симуляція: '+qcTickRate+' TPS'+(qcTickFrozen?' (заморожена)':''),'Simulación: '+qcTickRate+' TPS'+(qcTickFrozen?' (congelada)':''));
+ if(!args.length||args.length===1&&(mode==='query'||mode==='rate')){addChat(status());return}
+ if(typeof qcCBExec!=='undefined'&&qcCBExec)return;
+ if(args.length===1&&(mode==='freeze'||mode==='unfreeze'))qcTickFrozen=mode==='freeze';
+ else if(args.length===2&&mode==='rate'&&/^\d+$/u.test(n)&&Number(n)>=1&&Number(n)<=QC_TICK_MAX)qcTickRate=Number(n);
+ else{addChat('/tick freeze | unfreeze | query | rate [1–'+QC_TICK_MAX+']');return}
+ if(typeof qc15Room!=='undefined'&&qc15Room?.host){qc15Room.clockAt=0;qc15Room.dataAt=0}
+ dirty=true;save();addChat(status());
+}
+
 function qcModernCommand(entry){
  const {head,tokens,body}=entry;
+ if(head==='tick'){qcTickCommand(tokens);return true}
  if(head==='op'||head==='unop'){
   if(tokens.length!==1){addChat('/'+head+' <nickname>');return true;}
   const grant=head==='op',result=qc15SetOperator(tokens[0],grant);
@@ -435,8 +468,8 @@ function qcModernCommand(entry){
   qcCBReport(got>0);addChat(got?'+'+got+' × '+qcClearName(id):qc13Text('Inventory full','Инвентарь заполнен','Інвентар заповнений','Inventario lleno'));return true;
  }
  if(head==='help'){
-  addChat(qc13Text('Commands: /tp (/teleport), /setworldspawn, /spawnpoint, /gamerule, /time set|add|query, /weather, /give, /clear, /summon, /kill, /effect give|clear, /gamemode, /setblock, /fill, /difficulty, /locate structure|biome <name>, /list, /seed, /say, /me. Room host: /op and /unop.',
-  'Команды: /tp (/teleport), /setworldspawn, /spawnpoint, /gamerule, /time set|add|query, /weather, /give, /clear, /summon, /kill, /effect give|clear, /gamemode, /setblock, /fill, /difficulty, /locate structure|biome <name>, /list, /seed, /say, /me. Для хоста: /op и /unop.'));
+  addChat(qc13Text('Commands: /tp (/teleport), /setworldspawn, /spawnpoint, /gamerule, /tick, /time set|add|query, /weather, /give, /clear, /summon, /kill, /effect give|clear, /gamemode, /setblock, /fill, /difficulty, /locate structure|biome <name>, /list, /seed, /say, /me. Room host: /op and /unop.',
+  'Команды: /tp (/teleport), /setworldspawn, /spawnpoint, /gamerule, /tick, /time set|add|query, /weather, /give, /clear, /summon, /kill, /effect give|clear, /gamemode, /setblock, /fill, /difficulty, /locate structure|biome <name>, /list, /seed, /say, /me. Для хоста: /op и /unop.'));
   return true;
  }
  return false;
@@ -445,7 +478,7 @@ function qcExtraCommandChoices(raw){
  const words=raw.trimStart().split(/ +/),alias=words[0]?.toLowerCase();
  const slot=words.at(-1)||'',head=QCCommandSyntax.aliases[alias?.slice(1)]||alias?.slice(1);
  if(words.length===1){
-  const extra=['/teleport','/setworldspawn','/spawnpoint','/setblock','/fill','/list','/say','/me','/op','/unop'];
+  const extra=['/tick','/teleport','/setworldspawn','/spawnpoint','/setblock','/fill','/list','/say','/me','/op','/unop'];
   if(typeof qcAddonAliases==='function')extra.push(...qcAddonAliases());
   return extra.filter(cmd=>cmd.toLowerCase().startsWith(raw.toLowerCase()));
  }
@@ -461,6 +494,10 @@ function qcExtraCommandChoices(raw){
   if(targets.length&&head==='effect')return [...targets,...match(Object.keys(QC_EFFECTS))];
  }
  if((head==='op'||head==='unop')&&words.length===2&&qc15Room?.host)return qc15Roster.filter(p=>p.id!==qc15Room.id&&p.ready&&p.nick.toLowerCase().startsWith(slot.toLowerCase())).map(p=>start+p.nick);
+ if(head==='tick'){
+  if(words.length===2)return match(['freeze','unfreeze','query','rate']);
+  if(words.length===3&&words[1]==='rate')return match(['1','5','10','20','40','60','100']);
+ }
  if(head==='time'){
   if(words.length===2)return match(['set','add','query']);
   if(words.length===3&&words[1]==='query')return match(['day','daytime','gametime','night','noon','midnight']);

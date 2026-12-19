@@ -209,11 +209,10 @@ function qcGameFrame(t){
  qcQualityProfile?.step(t,!document.hidden&&!qcWorldLoading&&playing);
  qcTickGameViewport(t);
  if(qcWorldLoading){
-  qcStopWorldAudio();qcBackdropTick('off');
+  qcMountJumpHUD(false);qcStopWorldAudio();qcBackdropTick('off');
   if(gameMode==='creative')qcFrozenHud();
   prevT=t;return;
  }
- if(worldLoaded&&(!panoramaMenu||playing)){qcAnimateLiquids(t);qcAnimatePortals(t);}
  const dt=Math.max(0,Math.min(.05,(t-prevT)/1000));prevT=t;qcBowUpdate();qc14TickPointer(dt);qcTickSpyglass(dt);
  if(dt>0)fps=Math.round(fps*.9+.1/dt);
  const inMenu=['menu','worlds','world-create','settings','qc15-network','qc-profile-screen','qc-language-screen'].some(id=>$(id)&&!$(id).classList.contains('hide'));
@@ -222,13 +221,39 @@ function qcGameFrame(t){
  if(title&&!qcTitleWasVisible)qcPrepareTitlePanorama();
  qcTitleWasVisible=title;
  if(canvas.classList.contains('qc-menu-view')!==(title||inMenu))canvas.classList.toggle('qc-menu-view',title||inMenu);
+ qcMountJumpHUD(playing&&!title&&!inMenu&&!qcHudHidden()&&!qcChatOpen());
  qcTickCaptions(title||inMenu);qcTickAudio(dt,title||inMenu);qcBossUI(!title&&!inMenu&&worldLoaded&&!qcHudHidden());
  if(title){qcHeatVisual(true);qcStepPanorama();renderPanorama(t);return}
  qcPreviewDrawn=-1;
  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('item-toast').classList.remove('show')}
-  qc15NetTick(dt);
-  if(playing&&qc15Guest()){if(qc15Room.ready){physics(dt);updateMining(dt);qcStepPlayerArrows(dt)}}
-  if(!qc15Guest()&&(playing||qc15Room?.host)&&!qc15Room?.awaitingDisk&&!qc15Room?.restoringDisk){qcLeadBegin();if(playing){if(qcStepDimension(dt))return;physics(dt)}else qcStepEmptyBoats(dt);if(playing||qc15Room?.host)updateMobs(dt);qcLeadStep(dt);qcTransportStep(dt);updateDrops(dt);qcStepFishing(dt);stepWater(dt);qcStepLavaDrips(dt);qcStepFrostWalk(dt);stepIceHeat(dt);qcStepLampParticles(dt);stepLava(dt);stepFall(dt);updateFalling(dt);qcCampfireTick(dt);decayLeaves(dt*gamerules.randomTickSpeed);qcStepGroundFire(dt);qcStepChorusSupport();qcStepNaturalGrowth(dt);qcCoralTick(dt);updateFuses(dt);updateShots(dt);qcTridentTick(dt);qcTickStuckBolts(dt);qcStepPlayerArrows(dt);updateMining(dt);qcRepeatPlacement(dt);updateSurvival(dt);updateEnvironment(dt)}
+ const simDt=qcTickDuration(dt);
+ qc15NetTick(dt,simDt);
+ if(simDt>0)qcRepeatHeldThrow(t);
+ const finished=qcTickSubsteps(simDt,step=>{
+  qcTickClock+=step*1000;
+  if(playing&&qc15Guest()&&qc15Room.ready){physics(step);updateMining(step);qcStepPlayerArrows(step)}
+  if(!qc15Guest()&&(playing||qc15Room?.host)&&!qc15Room?.awaitingDisk&&!qc15Room?.restoringDisk){
+   qcLeadBegin();
+   if(playing){if(qcStepDimension(step))return false;physics(step)}
+   else qcStepEmptyBoats(step);
+   updateMobs(step);qcLeadStep(step);qcTransportStep(step);updateDrops(step);qcStepFishing(step);stepWater(step);
+   qcStepLavaDrips(step);qcStepFrostWalk(step);stepIceHeat(step);qcStepLampParticles(step);stepLava(step);
+   stepFall(step);updateFalling(step);qcCampfireTick(step);decayLeaves(step*gamerules.randomTickSpeed);
+   qcStepGroundFire(step);qcStepChorusSupport();qcStepNaturalGrowth(step);qcCoralTick(step);updateFuses(step);
+   updateShots(step);qcTridentTick(step);qcTickStuckBolts(step);qcStepPlayerArrows(step);updateMining(step);
+   qcRepeatPlacement(step);updateSurvival(step);updateEnvironment(step);
+  }
+  if(inMenu)return;
+  qc14StepOreGlow(step);
+  if(!qc15Guest()){
+   stepFurnaces(step);qcStepBrewing(step);qcStepCopper(step);
+   if(playing||qcBookDialog||qc15Room?.host||qcChestOpen?.id===QC_TRAPPED_CHEST||qcRSTrappedSignals.size)qcRedstoneTick(step);
+  }
+  qcCampfireSmoke(step);updateParticles(step);qcStepEffectBubbles(step);
+  return !qcTickFrozen;
+ });
+ if(!finished&&qcWorldLoading)return;
+ if(worldLoaded&&(!panoramaMenu||playing)){qcAnimateLiquids(qcTickClock);qcAnimatePortals(qcTickClock)}
  if(gameMode==='creative')qcFrozenHud();
  qcEffectUiRender(t,!inMenu&&worldLoaded);
  if(inMenu)updateEnvironment(reducedMotion.matches?0:dt,true);
@@ -237,12 +262,13 @@ function qcGameFrame(t){
  qcLightProjectiles();
  for(const b of qcBoats)qcShadeBoat(b);
  qcTransportCartFlashes(t);
+ qcStandLighting(t);
  for(const f of falling)qcShadeFalling(f,dt);
  for(const d of drops)if(QC_BOAT_TYPES.has(d.id))d.m.material.color.setScalar(qcEntityLight(d.x,d.y,d.z));
- if(!inMenu){if(!qc15Guest())stepFurnaces(dt);qc14StepOreGlow(dt);renderer.domElement.style.filter=P.qcNightVision>0&&P.hp>0?'brightness(1.55) contrast(.86)':'';if(!qc15Guest()){qcStepBrewing(dt);qcStepCopper(dt);if(playing||qcBookDialog||qc15Room?.host||qcChestOpen?.id===QC_TRAPPED_CHEST||qcRSTrappedSignals.size)qcRedstoneTick(dt)}}
+ if(!inMenu)renderer.domElement.style.filter=P.qcNightVision>0&&P.hp>0?'brightness(1.55) contrast(.86)':'';
  if(!qc15Guest())qcCommandFlush();
- flushChunks();if(!inMenu){qcCampfireSmoke(dt);updateParticles(dt);qcStepEffectBubbles(dt)}
- hurtFlash=Math.max(0,hurtFlash-dt);$('hurt-overlay').style.background='rgba(255,0,0,'+hurtFlash+')';const targetEye=qcRidingBoat||qcTransportRiding!==null ? .94 : playerHeight()-.2;eyeOffset=mix(eyeOffset,targetEye,1-Math.exp(-dt*18));if(eyeOffset>targetEye)eyeOffset=targetEye;qcRenderPlayerView(inMenu,t,dt);qcUpdateCloudField(inMenu&&reducedMotion.matches?0:dt);
+ flushChunks();
+ hurtFlash=Math.max(0,hurtFlash-dt);$('hurt-overlay').style.background='rgba(255,0,0,'+hurtFlash+')';const targetEye=qcRidingBoat||qcTransportRiding!==null ? .94 : playerHeight()-.2;eyeOffset=mix(eyeOffset,targetEye,1-Math.exp(-dt*18));if(eyeOffset>targetEye)eyeOffset=targetEye;qcRenderPlayerView(inMenu,t,dt);qcUpdateCloudField(inMenu&&reducedMotion.matches?0:simDt);
  chunks.forEach((ms,i)=>{
   const near=Math.hypot(i%CHUNKS*C+8-P.x,(i/CHUNKS|0)*C+8-P.z)<cfg.dist+12;ms.forEach(m=>m.visible=near);
  });

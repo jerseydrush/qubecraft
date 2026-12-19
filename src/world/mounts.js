@@ -12,7 +12,11 @@ const QC_HORSE_ARMOR=new Map([
  [13451,[0xae87d7,.45,'Pearlescent','Перламутровая','Перламутрова','nácar']],
  [13448,[0x6c5b6f,.50,'Netherite','Незеритовая','Незеритова','netherita']],
 ]);
-let qcRidingMount=null,qcMountNetTick=-Infinity;
+let qcRidingMount=null,qcMountNetTick=-Infinity,qcMountNetJump=false,qcMountNetActive=false,qcMountJumpPreview=0;
+const QC_HORSE_CHARGE_UP=.68,QC_HORSE_CHARGE_PEAK=.23,QC_HORSE_CHARGE_FALL=.95;
+const qcHorseCharge=held=>held<=QC_HORSE_CHARGE_UP?clamp(held/QC_HORSE_CHARGE_UP,0,1,0):1-.64*clamp((held-QC_HORSE_CHARGE_UP-QC_HORSE_CHARGE_PEAK)/QC_HORSE_CHARGE_FALL,0,1,0);
+// Animal bodies face +Z, while the player rig and camera face -Z.
+const qcMountRiderYaw=m=>m.yaw+Math.PI;
 const qcMountable=m=>m?.kind==='horse'||m?.kind==='pig';
 const qcMountGearState=m=>qcMountable(m)?{qcSaddle:m.qcSaddle===true,qcHorseArmor:m.qcHorseArmor||0}:null;
 function qcMountRegister(){
@@ -100,9 +104,27 @@ function qcMountForPlayer(account=null){
 }
 function qcClearMount(m,account=null){
  if(!m)return;
- m.qcMountRider=null;m.qcMountInput=null;m.qcMountJumpHeld=false;
+ m.qcMountRider=null;m.qcMountInput=null;m.qcMountJumpHeld=false;m.qcMountJumpCharge=0;
  if(qcRidingMount===m)qcRidingMount=null;
  if(account?.qcRidingMount===m)account.qcRidingMount=null;
+}
+function qcMountBlocked(m,x,y,z){
+ return collides(x,y,z,m.kind==='horse'?1.93:.92)||
+  !!m.qcMountRider&&collides(x,y+qcMountSeatHeight(m),z,STAND_HEIGHT);
+}
+function qcMountMoveAxis(m,key,d){
+ if(Math.abs(d)<.0001)return false;
+ const x=m.x+(key==='x'?d:0),z=m.z+(key==='z'?d:0),y=m.y;
+ if(qcFenceStopsMob(x,y,z)&&!OPEN_GATE.has(get(Math.floor(x),Math.floor(y),Math.floor(z))))return false;
+ if(!qcMountBlocked(m,x,y+.04,z)){m[key]+=d;return true}
+ // A single block or slab is a step, not a wall; still require headroom for both bodies.
+ if(m.kind!=='horse'||m.vy>0||!collides(m.x,y-.10,m.z,1.93))return false;
+ for(const rise of [.125,.25,.375,.5,.625,.75,.875,1,1.125]){
+  if(qcMountBlocked(m,m.x,y+rise,m.z))break;
+  if(qcMountBlocked(m,x,y+rise+.025,z)||!collides(x,y+rise-.11,z,1.93))continue;
+  m.y=y+rise+.025;m[key]+=d;m.vy=0;return true;
+ }
+ return false;
 }
 function qcMountDismount(m,account=null){
  const seat=qcMountSeatHeight(m);
@@ -110,6 +132,10 @@ function qcMountDismount(m,account=null){
   const x=m.x+Math.sin(m.yaw+a)*1.2,y=Math.floor(m.y+.02)+dy,z=m.z+Math.cos(m.yaw+a)*1.2;
   if(!qcGateLandingSafe([x,y,z]))continue;
   qcClearMount(m,account);qcSetTravelPoint([x,y,z]);return true;
+ }
+ // If cramped at saddle level, standing on the ground in the horse's cell can still be safe.
+ if(qcGateLandingSafe([m.x,m.y,m.z])){
+  qcClearMount(m,account);qcSetTravelPoint([m.x,m.y,m.z]);return true;
  }
  if(!collides(m.x,m.y+seat,m.z,STAND_HEIGHT)){
   qcClearMount(m,account);qcSetTravelPoint([m.x,m.y+seat,m.z]);return true;
@@ -120,6 +146,12 @@ function qcMountInteract(id){
  const account=typeof qc15Remote==='function'&&qc15Remote()?qc15Acting:null,ride=qcMountForPlayer(account);
  if(ride){if(sneakDown()||id!==QC_CARROT_STICK)qcMountDismount(ride,account);else if(ride.kind==='pig')ride.qcMountBoost=1.6;return true}
  const m=aimMob(Math.min(3.5,ray()?.dist??3.5));if(!qcMountable(m)||m.qcBaby>0||m.dead||m.hp<=0)return false;
+ if(m.kind==='horse'&&sneakDown()&&m.tame&&m.qcHorseArmor){
+  if(m.qcMountRider)return true;
+  const armor=m.qcHorseArmor;qcMountApplyGear(m,{qcSaddle:m.qcSaddle,qcHorseArmor:0});
+  if(!giveToHotbar(armor,1))spawnDrop(m.x,m.y+.45,m.z,armor,0,1.1,0,.16,1);
+  dirty=true;renderBar();sfx('click');return true;
+ }
  if(m.kind==='horse'&&id===15){
   if(m.qcMountRider)return true;
   if(m.tame)return qcFeedBreeding(m,id);
@@ -127,7 +159,7 @@ function qcMountInteract(id){
   qcMobConsume(id);m.tame=true;m.hp=Math.min(QC_TYPES.horse.hp,m.hp+4);spawnParticles(m.x-.5,m.y+1,m.z-.5,'#f55d65',12);return true;
  }
  if(id===QC_SADDLE||m.kind==='horse'&&QC_HORSE_ARMOR.has(id)){
-  if(m.kind==='horse'&&!m.tame)return true;
+  if(m.qcMountRider||m.kind==='horse'&&!m.tame)return true;
   if(id===QC_SADDLE?!m.qcSaddle:m.qcHorseArmor!==id){
    if(gameMode==='survival'&&!(P.inv[id]>0))return true;
    if(id!==QC_SADDLE&&m.qcHorseArmor&&gameMode==='survival')spawnDrop(m.x,m.y+.5,m.z,m.qcHorseArmor,0,.8,0,.18,1);
@@ -138,26 +170,53 @@ function qcMountInteract(id){
  if(!m.qcSaddle||m.qcMountRider||qcTransportMobSeat(m)||m.kind==='horse'&&!m.tame||sneakDown()||id===QC_CARROT)return false;
  const y=m.y+qcMountSeatHeight(m);if(collides(m.x,y,m.z,STAND_HEIGHT))return true;
  if(typeof qcLeadRelease==='function')qcLeadRelease(m);
- m.qcMountRider=account?account.netId:'local';m.qcMountInput=null;m.qcMountJumpHeld=false;
+ m.qcMountRider=account?account.netId:'local';m.qcMountInput=null;m.qcMountJumpHeld=false;m.qcMountJumpCharge=0;
  if(account)account.qcRidingMount=m;else{qcRidingMount=m;P.fly=false}
  qcSetTravelPoint([m.x,y,m.z]);sfx('click');return true;
 }
 function qcMountLocalStep(dt,f,s){
- const m=qcMountForPlayer();if(!m)return false;
- const guest=typeof qc15Guest==='function'&&qc15Guest(),now=performance.now(),jump=qcHeld('jump')||jumping;
- if(guest){
-  if(now-qcMountNetTick>90){qcMountNetTick=now;qc15Action('use',{mountMotion:[clamp(f,-1,1,0),clamp(s,-1,1,0),jump],mountExit:sneakDown()})}
+ const m=qcMountForPlayer();if(!m){qcMountNetJump=qcMountNetActive=false;qcMountJumpPreview=0;return false}
+ const guest=typeof qc15Guest==='function'&&qc15Guest(),now=performance.now(),jump=m.kind==='horse'&&(qcHeld('jump')||jumping);
+ if(gameMode==='spectator'&&!guest){qcMountDismount(m);qcClearMount(m);return false}
+ if(!qcLiveInput()||document.hidden)qcMountCancelLocalCharge();
+ else if(guest){
+  qcMountJumpPreview=jump&&collides(m.x,m.y-.09,m.z,1.93)?Math.min(2,qcMountJumpPreview+dt):0;
+  if(now-qcMountNetTick>90||jump!==qcMountNetJump&&now-qcMountNetTick>=38){
+   qcMountNetTick=now;qcMountNetJump=jump;qcMountNetActive=true;
+   qc15Action('use',{mountMotion:[clamp(f,-1,1,0),clamp(s,-1,1,0),jump],mountExit:sneakDown()});
+  }
  }else{
-  if(sneakDown()){qcMountDismount(m);return true}
+  if(sneakDown()&&qcMountDismount(m))return true;
   m.qcMountInput={f,s,jump,steer:[qcHandItem(false),qcHandItem(true)].includes(QC_CARROT_STICK),yaw:P.yaw};
  }
  P.x=m.x;P.y=m.y+qcMountSeatHeight(m);P.z=m.z;P.vx=P.vy=P.vz=0;P.ground=false;P.fallPeak=null;
  return true;
 }
+function qcMountCancelLocalCharge(){
+ const m=qcMountForPlayer();
+ if(m&&qcMountNetActive&&typeof qc15Guest==='function'&&qc15Guest())qc15Action('use',{mountCancel:true});
+ qcMountJumpPreview=0;qcMountNetJump=qcMountNetActive=false;
+ if(m){m.qcMountJumpCharge=0;m.qcMountJumpHeld=false;m.qcMountInput=null}
+}
+function qcMountJumpHUD(enabled){
+ if(!enabled&&(!playing||qcChatOpen()||document.hidden))qcMountCancelLocalCharge();
+ const hud=$('qc-horse-jump');if(!hud)return;
+ const m=enabled&&qcMountForPlayer(),guest=typeof qc15Guest==='function'&&qc15Guest();
+ const held=m?.kind==='horse'&&(guest?qcMountJumpPreview:m.qcMountJumpCharge)||0;
+ hud.hidden=!(held>0);
+ if(!hud.hidden){
+  const power=qcHorseCharge(held),peak=power>=.999;
+  hud.firstElementChild.value=power;
+  hud.classList.toggle('charged',peak);
+  const label=qc13Text('Horse jump','Прыжок лошади','Стрибок коня','Salto del caballo');
+  if(hud.firstElementChild.getAttribute('aria-label')!==label)hud.firstElementChild.setAttribute('aria-label',label);
+ }
+}
 function qcMountGuestControl(account,intent){
  const m=qcMountForPlayer(account);
  if(!m)return;
- if(intent.mountExit===true){qcMountDismount(m,account);return}
+ if(intent.mountCancel===true){m.qcMountJumpCharge=0;m.qcMountJumpHeld=false;m.qcMountInput=null;return}
+ if(intent.mountExit===true&&qcMountDismount(m,account))return;
  const v=intent.mountMotion;if(!Array.isArray(v)||v.length!==3||!v.slice(0,2).every(Number.isFinite))return;
  m.qcMountInput={f:clamp(v[0],-1,1,0),s:clamp(v[1],-1,1,0),jump:v[2]===true,yaw:P.yaw,
   steer:[qcHandItem(false),qcHandItem(true)].includes(QC_CARROT_STICK),expiry:performance.now()+300};
@@ -167,7 +226,7 @@ function qcMountStepMob(m,dt){
  const horse=m.kind==='horse';
  if(m.qcMountRider&&m.qcMountRider!=='local'){
   const account=typeof qc15Room!=='undefined'?qc15Room?.accounts?.get(m.qcMountRider):null;
-  if(!account||account.hp<=0||account.qcRidingMount!==m)qcClearMount(m,account);
+  if(!account||account.hp<=0||account.qcRidingMount!==m||qc15AccountMode(account)==='spectator')qcClearMount(m,account);
  }
  if(!m.qcMountRider){
   if(!horse){
@@ -182,27 +241,38 @@ function qcMountStepMob(m,dt){
   if(m.target)qcMoveMob(m,...m.target,1.35,dt);
   m.qcMountStride=(m.qcMountStride||0)+Math.hypot(m.x-before[0],m.z-before[1])*6;
  }else{
+  if(m.qcMountRider==='local'&&(!qcLiveInput()||document.hidden))qcMountCancelLocalCharge();
   const q=m.qcMountInput,active=q&&(!q.expiry||q.expiry>performance.now()),control=active&&(horse||q.steer);
   if(m.qcMountRider==='local'&&P.hp<=0){qcClearMount(m);return true}
   if(control){
    const f=clamp(q.f,-1,1,0),s=clamp(q.s,-1,1,0),n=Math.max(1,Math.hypot(f,s));
    const speed=horse?6.9:(m.qcMountBoost>0?6.2:4.1),d=dt*speed/n;
    const dx=(Math.cos(q.yaw)*s-Math.sin(q.yaw)*f)*d,dz=(-Math.sin(q.yaw)*s-Math.cos(q.yaw)*f)*d;
-   const can=(x,z)=>!collides(x,m.y+.04,z,horse?1.93:.92)&&!collides(x,m.y+qcMountSeatHeight(m),z,STAND_HEIGHT)&&!qcFenceStopsMob(x,m.y,z);
    if(Math.hypot(dx,dz)>.001){
-    if(can(m.x+dx,m.z))m.x+=dx;
-    if(can(m.x,m.z+dz))m.z+=dz;
-    m.yaw=Math.atan2(dx,dz);m.qcMountStride=(m.qcMountStride||0)+Math.hypot(dx,dz)*6;
+    const x=m.x,z=m.z;qcMountMoveAxis(m,'x',dx);qcMountMoveAxis(m,'z',dz);
+    const moved=Math.hypot(m.x-x,m.z-z);
+    if(moved>.001){m.yaw=Math.atan2(m.x-x,m.z-z);m.qcMountStride=(m.qcMountStride||0)+moved*6}
    }
-   const ground=collides(m.x,m.y-.09,m.z,horse?1.93:.92);
-   if(horse&&ground&&q.jump&&!m.qcMountJumpHeld)m.vy=6.7;
-   m.qcMountJumpHeld=q.jump;
-  }else m.qcMountJumpHeld=false;
+   if(horse){
+    const ground=m.vy<=0&&collides(m.x,m.y-.09,m.z,1.93);
+    if(q.jump)m.qcMountJumpCharge=ground?Math.min(2,(m.qcMountJumpCharge||0)+dt):0;
+    else if(m.qcMountJumpHeld){
+     if(ground&&m.qcMountJumpCharge>0)m.vy=5.7+5.9*qcHorseCharge(m.qcMountJumpCharge);
+     m.qcMountJumpCharge=0;
+    }
+    m.qcMountJumpHeld=q.jump;
+   }
+  }else{m.qcMountJumpHeld=false;m.qcMountJumpCharge=0}
  }
  m.qcMountBoost=Math.max(0,(m.qcMountBoost||0)-dt);
- m.vy=Math.max(-12,m.vy-19*dt);const ny=m.y+m.vy*dt,hh=horse?1.93:.92;
- if(!collides(m.x,ny,m.z,hh)&&(!m.qcMountRider||!collides(m.x,ny+qcMountSeatHeight(m),m.z,STAND_HEIGHT)))m.y=ny;
- else if(m.vy<0){for(let step=0;step<4;step++){if(collides(m.x,m.y-.025,m.z,hh))break;m.y-=.025}m.vy=0}
+ m.vy=Math.max(-12,m.vy-19*dt);const ny=m.y+m.vy*dt;
+ if(!qcMountBlocked(m,m.x,ny,m.z))m.y=ny;
+ else if(m.vy<0){
+  // Find the lowest clear point within this frame's fall, including the rider.
+  let low=ny,high=m.y;
+  for(let i=0;i<6;i++){const at=(low+high)*.5;if(qcMountBlocked(m,m.x,at,m.z))low=at;else high=at}
+  m.y=high;m.vy=0;
+ }
  else m.vy=0;
  if(m.y<MIN_Y+1){qcClearMount(m);m.hp=0;m.dead=.45}
  m.mesh.position.set(m.x,m.y,m.z);m.mesh.rotation.y=m.yaw;

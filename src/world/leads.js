@@ -27,7 +27,7 @@ function qcLeadAnchor(fence){
   [fence[0]+.5,fence[1]+.83,fence[2]+.5]:null;
 }
 function qcLeadEnd(m,boat){
- if(boat)return [m.x+Math.sin(-m.yaw)*.53,m.y+.21,m.z-Math.cos(m.yaw)*.53];
+ if(boat)return [m.x+Math.sin(-m.yaw)*(QC_BOAT_HALF_L-.04),m.y+.24,m.z-Math.cos(m.yaw)*(QC_BOAT_HALF_L-.04)];
  const scale=qcMobAgeScale(m),height=QC_TYPES[m.qcType]?.h??(m.kind==='chicken'?.66:1.10);
  return [m.x,m.y+Math.max(.20,height*scale*.65),m.z];
 }
@@ -100,7 +100,7 @@ function qcLeadBegin(){
 function qcLeadMove(m,boat,x,z){
  if(boat){
   const surf=qcBoatSurface(x,z,m.y,.55,1.09),y=Math.max(m.y,surf?.y??m.y);
-  if(!surf||!qcBoatClear(x,y,z,m.yaw)||qcBoats.some(o=>o!==m&&Math.hypot(o.x-x,o.y-y,o.z-z)<.89))return false;
+  if(!surf||!qcBoatClear(x,y,z,m.yaw,false,m.seats,m)||qcBoatOverlap(x,y,z,m.yaw,m))return false;
   m.x=x;m.y=y;m.z=z;m.floor=surf;qcShadeBoat(m);
  }else{
   const h=Math.max(.36,(QC_TYPES[m.qcType]?.h??(m.kind==='chicken'?.66:1.08))*qcMobAgeScale(m));

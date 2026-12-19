@@ -46,7 +46,7 @@ function qcCBParse(input){
  const trimmed=input.trim();if(!trimmed)return {raw:'',head:''};
  const raw=trimmed.startsWith('/')?trimmed:'/'+trimmed;
  const entry=QCCommandSyntax.parse(raw,QC_CB_MAX);
- if(!entry||!QCCommandSyntax.known.has(entry.head)||['op','unop','dimension','me'].includes(entry.head))return null;
+ if(!entry||!QCCommandSyntax.known.has(entry.head)||['op','unop','dimension','me','tick'].includes(entry.head))return null;
  return entry;
 }
 function qcCBClean(input){return qcCBParse(input)?input.trim():null}
@@ -124,7 +124,7 @@ function qcCBTick(){
  }
  qcCBCursor=(start+1)%rows.length;
 }
-function qcCBEditor(config,saveFn,currentFn,title,{modes=true}={}){
+function qcCBEditor(config,saveFn,currentFn,title,{modes=true,kind=null}={}){
  if(qcCBDialog||!qcCBCanEdit()||!currentFn())return false;
  const restart=playing,labels=qc13Text(['Command','Always active','Conditional','Previous output','Done','Cancel','Invalid command or configuration limit reached. Room operator changes, dimension travel and add-on commands cannot run here.'],
   ['Команда','Всегда активен','Условный','Предыдущий результат','Готово','Отмена','Недопустимая команда или достигнут лимит блоков.'],
@@ -141,6 +141,16 @@ function qcCBEditor(config,saveFn,currentFn,title,{modes=true}={}){
  input.setAttribute('aria-label',labels[0]);field.append(input);
  const options=(label,value)=>{const wrap=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=!!value;wrap.append(check,' '+label);return [wrap,check]};
  const [active,always]=options(labels[1],config.always),[condition,conditional]=options(labels[2],config.conditional);
+ const typeLabel=document.createElement('label'),select=document.createElement('select');
+ typeLabel.textContent=qc13Text('Block type','Тип блока','Тип блока','Tipo de bloque')+' ';
+ select.setAttribute('aria-label',typeLabel.textContent.trim());
+ select.style.cssText='max-width:100%;font:inherit;padding:5px;background:#243653;color:white;border:1px solid #758ba8;border-radius:6px';
+ if(modes&&QC_CB_KINDS.includes(kind)){
+  for(const [i,base] of QC_CB_IDS.entries()){
+   const option=document.createElement('option');option.value=QC_CB_KINDS[i];option.textContent=tr().items[base]||QC_CB_NAMES[i][0];select.append(option);
+  }
+  select.value=kind;typeLabel.append(select);
+ }
  const previous=document.createElement('output');previous.textContent=labels[3]+': '+(config.output||'');previous.style.cssText='overflow-wrap:anywhere;max-height:18dvh;overflow:auto';
  const status=document.createElement('span');status.setAttribute('aria-live','polite');
  const buttons=document.createElement('div');buttons.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:8px';
@@ -153,10 +163,10 @@ function qcCBEditor(config,saveFn,currentFn,title,{modes=true}={}){
   e.preventDefault();
   if(!qcCBCanEdit()||!currentFn()){close();return}
   const command=qcCBClean(input.value);
-  if(command===null||saveFn({command,always:always.checked,conditional:conditional.checked})===false){status.textContent=labels[6];return}
+  if(command===null||saveFn({command,always:always.checked,conditional:conditional.checked,...(select.value?{kind:select.value}:{})})===false){status.textContent=labels[6];return}
   dirty=true;save();close();
  };
- buttons.append(done,cancel);form.append(heading,field);if(modes)form.append(active,condition);form.append(previous,status,buttons);cover.append(form);
+ buttons.append(done,cancel);form.append(heading);if(select.value)form.append(typeLabel);form.append(field);if(modes)form.append(active,condition);form.append(previous,status,buttons);cover.append(form);
  document.body.append(cover);qcCBDialog=cover;input.focus();return true;
 }
 function qcCBUse(p,id){
@@ -168,7 +178,9 @@ function qcCBUse(p,id){
  const key=idx(...p),world=data,initial=qcCBRows.get(key)||qcCBEmpty(form.kind);
  qcCBEditor(initial,row=>{
   if(!qcCBRows.has(key)&&qcCBRows.size>=QC_CB_MAX_BLOCKS)return false;
-  qcCBRows.set(key,{...initial,...row,powered:false,ok:false});return true;
- },()=>world===data&&get(...p)===id&&Math.hypot(P.x-p[0]-.5,P.y+eyeOffset-p[1]-.5,P.z-p[2]-.5)<=7,tr().items[form.base]);
+  const {kind,...config}=row,base=QC_CB_IDS[QC_CB_KINDS.indexOf(kind)]??form.base,next=base+form.dir;
+  if(next!==id){setBlock(...p,next,true);if(get(...p)!==next)return false}
+  qcCBRows.set(key,{...initial,...config,powered:false,ok:false});return true;
+ },()=>world===data&&get(...p)===id&&Math.hypot(P.x-p[0]-.5,P.y+eyeOffset-p[1]-.5,P.z-p[2]-.5)<=7,tr().items[form.base],{kind:form.kind});
  return true;
 }

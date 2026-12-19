@@ -3,7 +3,7 @@
  const aliases=Object.freeze({teleport:'tp',gm:'gamemode'});
  const modes=Object.freeze({s:'survival',survival:'survival','0':'survival',c:'creative',creative:'creative','1':'creative',a:'adventure',adventure:'adventure',sp:'spectator',spectator:'spectator','2':'spectator','3':'spectator'});
  const readOnly=new Set(['list','help','seed','say','me']);
- const known=new Set(['help','list','seed','say','me','tp','setworldspawn','spawnpoint','gamerule','time','weather','give','clear','summon','kill','effect','gamemode','setblock','fill','difficulty','locate','dimension','enchant','op','unop']);
+ const known=new Set(['help','list','seed','say','me','tp','setworldspawn','spawnpoint','gamerule','time','weather','give','clear','summon','kill','effect','tick','gamemode','setblock','fill','difficulty','locate','dimension','enchant','op','unop']);
  function parse(input,limit=512){
   if(typeof input!=='string'||input.length>Math.min(4097,limit)||/[\u0000-\u001f\u007f]/u.test(input))return null;
   const pattern=/^\/([a-z][a-z0-9_-]*(?::[a-z][a-z0-9_-]*)?)(?: +([\s\S]*))?$/iu,raw=input.trim(),lead=pattern.exec(raw);

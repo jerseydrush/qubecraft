@@ -158,6 +158,7 @@ const QC_MOB_VOICES={
  endermite:[['triangle',388,685,.072],['sine',1180,720,.091,.059,.52],['n',1940,1130,.061,.108,.47]],
  pig:[['triangle',157,217,.17],['square',173,119,.11,.075,.32]],
  cow:[['triangle',134,81,.60],['sine',270,166,.49,.052,.30]],
+ horse:[['n',1020,410,.17,0,.39],['triangle',297,429,.18,.044,.61],['sine',621,848,.20,.061,.23],['triangle',428,299,.19,.21,.55],['triangle',316,174,.25,.37,.44],['n',870,303,.19,.40,.27]],
  sheep:[['triangle',330,250,.23],['triangle',311,208,.20,.16]],
  chicken:[['triangle',614,293,.072],['sine',735,427,.083,.10],['triangle',560,287,.078,.196]],
  panda:[['n',550,290,.23],['triangle',128,93,.32,.05]],
@@ -186,6 +187,9 @@ const QC_MOB_VOICES={
  dragon:[['sawtooth',88,48,.71,0,.46],['n',331,114,.58,.12,.82],['sine',128,53,.68,.10,.77]]
 };
 const QC_EXTRA_FOLEY_CAPTIONS={
+ horse:['Horse whinnies','Лошадь ржёт','Кінь ірже','Relincha el caballo'],
+ 'horse-hurt':['Horse cries out','Лошадь вскрикивает','Кінь скрикує','El caballo se queja'],
+ 'horse-hooves':['Horse hooves','Стук копыт','Стукіт копит','Cascos de caballo'],
  'mob-hurt':['Creature takes damage','Существо получает урон','Істота зазнає шкоди','Una criatura recibe daño'],
  'tnt-blast':['TNT detonates','Взрывается динамит','Вибухає динаміт','Explota la dinamita'],
  villager:['Villager murmurs','Житель бормочет','Житель бурмоче','Murmura el aldeano'],
@@ -309,6 +313,7 @@ function qcVillagerTradeSound(){
 // Some creatures have material/bespoke reactions; other species use
 // a short, higher-energy articulation of their own original voice.
 const QC_MOB_HURT_EXTRAS={
+ horse:[['triangle',434,582,.09],['sine',762,454,.12,.04,.30],['triangle',580,224,.23,.082,.65],['n',1650,530,.15,.08,.41]],
  iron_golem:[['triangle',641,188,.12],['sine',1429,829,.20,.02,.47],['n',2104,562,.10,.012,.32]],
  snow_golem:[['n',1940,890,.10],['sine',470,320,.13,.01,.60]],
  'zombie-villager':[['triangle',195,111,.22],['n',850,310,.13,.035,.57]],
@@ -329,7 +334,7 @@ function qcMobHurtSound(m){
  qcMobHurtAt.set(m,now+270+Math.random()*160);
  qcFoleyMobLast.set(m,Math.max(qcFoleyMobLast.get(m)||0,now+1900));
  const key='mob-'+kind+'-hurt',v=cfg.vol*(1-dist/range)**.9;
- qcCaption('mob-hurt',m);
+ qcCaption(kind==='horse'?'horse-hurt':'mob-hurt',m);
  if(qcPackFx([key,'mob-hurt'],v))return;
  const custom=QC_MOB_HURT_EXTRAS[kind],idle=QC_MOB_VOICES[kind];
  const wave=custom||(idle?idle.slice(0,3).map(([shape,a,b,span,delay=0,w=1])=>[shape,a*1.34,b*.94,Math.max(.052,span*.63),delay*.64,w]):[['triangle',238,106,.12],['n',667,224,.10,.018,.48]]);
@@ -354,8 +359,42 @@ function qcMobAttackSound(m,action='melee'){
  if(voice)qcFoleyVoice(voice.map(([type,a,b,span,delay=0,w=1])=>[type,a*1.12,b*.87,span*.58,delay*.55,w]),.105*volume);
  qcFoleyVoice(QC_ATTACK_FOLEY[action]||QC_ATTACK_FOLEY.melee,.095*volume);
 }
+let qcHorseHoofClock=0,qcHorseHoofRows=new WeakMap();
+function qcHorseHooves(dt){
+ if((qcHorseHoofClock-=dt)>0)return;
+ qcHorseHoofClock=.065;
+ const now=performance.now(),near=[];
+ for(const m of mobs){
+  if(m.kind!=='horse'||m.dead||m.hp<=0)continue;
+  const dist=Math.hypot(P.x-m.x,P.y-m.y,P.z-m.z);
+  if(dist>=13)continue;
+  const under=get(Math.floor(m.x),Math.floor(m.y-.09),Math.floor(m.z));
+  const grounded=qcSolid(under)&&!isWater(get(Math.floor(m.x),Math.floor(m.y+.04),Math.floor(m.z)));
+  const previous=qcHorseHoofRows.get(m);
+  const step=previous?Math.hypot(m.x-previous.x,m.z-previous.z):0;
+  const elapsed=previous?(now-previous.at)/1000:0;
+  const recent=elapsed>0&&elapsed<.30&&step<1.9;
+  const land=grounded&&recent&&!previous.grounded&&m.y<previous.y-.06;
+  const speed=recent?step/elapsed:0,threshold=speed>3.6?1.35:.73;
+  const moved=grounded&&recent&&previous.grounded&&step>.013;
+  const stride=moved?previous.stride+step:0;
+  const due=land||stride>=threshold;
+  qcHorseHoofRows.set(m,{x:m.x,y:m.y,z:m.z,at:now,grounded,stride:due?0:stride,caption:previous?.caption||0});
+  if(due)near.push({m,dist,land,material:qcFootMaterial(under)});
+ }
+ near.sort((a,b)=>a.dist-b.dist);
+ for(const {m,dist,land,material} of near.slice(0,2)){
+  const v=(1-dist/13)**1.25*cfg.vol,row=qcHorseHoofRows.get(m);
+  if(cfg.captions&&now>=row.caption){qcCaption('horse-hooves',m);row.caption=now+1700}
+  if(qcPackFx(['mob-horse-hoof-'+material,'mob-horse-hoof'],v))continue;
+  const [freq]=qcFootSounds[material]||qcFootSounds.stone;
+  qcFoleyVoice([['sine',land?145:194,76,.075,0,.75],['n',freq*.74,freq*.39,.080,.004,.76],
+   ['triangle',219,92,.05,land?.065:.09,.46],['n',freq*.89,freq*.45,.06,land?.075:.10,.45]],(land?.17:.105)*v);
+ }
+}
 function qcMobFoley(dt,inMenu){
- if(inMenu||!qcWorldAudioLive()||(!cfg.snd&&!cfg.captions)){qcFoleyMobNext=qcFoleyVillagerNext=0;return}
+ if(inMenu||!qcWorldAudioLive()||(!cfg.snd&&!cfg.captions)){if(qcHorseHoofClock){qcHorseHoofClock=0;qcHorseHoofRows=new WeakMap()}qcFoleyMobNext=qcFoleyVillagerNext=0;return}
+ qcHorseHooves(dt);
  const creatureDue=(qcFoleyMobNext-=dt)<=0,residentDue=(qcFoleyVillagerNext-=dt)<=0;
  if(!creatureDue&&!residentDue)return;
  if(creatureDue)qcFoleyMobNext=1.3+Math.random()*2.5;

@@ -328,7 +328,7 @@ function qcRSGateParts(id){
  }
  return parts;
 }
-const qcRSFacePreview=id=>['piston','observer','dropper','dispenser'].includes(qcRSForm(id)?.kind);
+const qcRSFacePreview=id=>['piston','observer','dropper','dispenser','commandBlock'].includes(qcRSForm(id)?.kind);
 function qcRSBoxes(x,y,z,id){
  const f=qcRSForm(id);if(!f)return null;
  if(f.kind==='wire'){

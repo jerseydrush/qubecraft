@@ -233,11 +233,15 @@ function qc15DrawAvatars(dt){
   const d=Math.hypot(a.root.position.x-x,a.root.position.z-z);
   const smoothing=d>8?1:1-Math.exp(-Math.max(dt,0)*17);
   a.root.position.lerp(new THREE.Vector3(x,y,z),smoothing);a.root.rotation.y=yaw;
-  const mount=mobs.find(m=>m.qcMountRider===id&&!m.dead),riding=mount||qcBoatForNetId(id)?.[0];if(riding)a.root.rotation.y=riding.yaw;
-  a.pose.rotation.x=a.bed?Math.PI/2:0;a.pose.position.set(0,a.bed?.2:0,a.bed?-.85:0);
-  a.root.children[1].position.y=a.bed?.75:2.15;a.head.rotation.x=a.bed?0:pitch;
+  const mount=mobs.find(m=>m.qcMountRider===id&&!m.dead),boatSeat=qcBoatForNetId(id),boat=!mount&&boatSeat?.[0],riding=mount||boat;
+  if(riding)a.root.rotation.y=mount?qcMountRiderYaw(mount):boat.yaw;
+  if(boat)a.root.position.fromArray(qcBoatSeatPoint(boat,boatSeat[1]));
+  a.pose.rotation.x=a.bed?Math.PI/2:0;a.pose.position.set(0,a.bed?.2:boat?-.58:0,a.bed?-.85:boat?.10:0);
+  a.root.children[1].position.y=a.bed?.75:boat?1.55:2.15;a.head.rotation.x=a.bed?0:pitch;
   a.walking+=dt*9;
-  for(const [i,[joint]] of a.limbs.entries())joint.rotation.x=a.bed?0:riding?(i>=2?mount?-.65:-1.45:-.44):Math.sin(a.walking)*(i===0||i===3?1:-1)*Math.min(.6,d*2.5);
+  for(const [i,[joint]] of a.limbs.entries())joint.rotation.x=a.bed?0:riding?
+   (i>=2?mount?-.65:-1.45:boat?(boatSeat[1]===0?-.52+(boat.paddles[i]?.rotation.x??.15)*.57:-.24):-.44):
+   Math.sin(a.walking)*(i===0||i===3?1:-1)*Math.min(.6,d*2.5);
   const light=qcEntityLight(x,y,z);a.pose.traverse(o=>{if(!o.isMesh)return;if(Array.isArray(o.material))for(const material of o.material)material.color.setScalar(light);else o.material.color.setScalar(light);});
  }
 }
@@ -267,9 +271,15 @@ function qc15GuestTrampleCandidate(r,a,q,mode){
 function qc15PoseRequest(r,id,p){
  const a=r.accounts.get(id);if(!a||!Array.isArray(p)||p.length!==5||!p.every(Number.isFinite))return;
  const now=performance.now(),dt=Math.min(.55,Math.max(.05,(now-(a.lastMove||now-100))/1000));a.lastMove=now;
- const mode=qc15AccountMode(a,r),[x,y,z,yaw,pitch]=p,maxSpeed=mode==='spectator'?38:mode==='creative'?22:12;
+ const mode=qc15AccountMode(a,r),[x,y,z,yaw,pitch]=p,maxSpeed=(mode==='spectator'?38:mode==='creative'?22:12)*Math.max(1,qcTickRate/QC_TICK_DEFAULT);
  let q=[Math.max(.31,Math.min(N-.31,x)),Math.max(MIN_Y+.05,Math.min(H+64,y)),Math.max(.31,Math.min(N-.31,z)),yaw%6.28318531,Math.max(-1.55,Math.min(1.55,pitch))];
  const d=Math.hypot(q[0]-a.p[0],q[1]-a.p[1],q[2]-a.p[2]);
+ if(qcTickFrozen){
+  q=[...a.p.slice(0,3),...q.slice(3)];a.p=q;
+  if(d>.01)qc15Send({type:'move',to:id,data:q},r);
+  qc15MoveAvatar(id,a.bed?.pose||q,!!a.bed);
+  qc15Send({type:'accepted-pose',id,p:a.bed?.pose||q,held:a.hotbar?.[a.activeSlot]||0},r);return;
+ }
  const boat=qcBoatForRider(a),mount=qcMountForPlayer(a),seat=mount?{x:mount.x,y:mount.y+qcMountSeatHeight(mount),z:mount.z}:boat&&qcBoatPose(boat,a);
  if(seat)q=[seat.x,seat.y,seat.z,...q.slice(3)];
  else if(a.bed)q=[...a.p.slice(0,3),...q.slice(3)];
@@ -295,8 +305,12 @@ function qc15Action(action,data={}){
  }
  return true;
 }
-function qc15GuardUse(source){
+function qc15GuardUse(source,holdThrow){
  if(!qc15Guest())return false;
+ if(qcStandAim()){
+  if(qc15Room?.ready)qc15Send({type:'pose',p:[P.x,P.y,P.z,P.yaw,P.pitch],held:hotbar[activeSlot]},qc15Room);
+  qc15Action('use');return true;
+ }
  if(qcMountForPlayer()||qc15Room.ready&&qcMountable(aimMob(Math.min(3.5,ray()?.dist??3.5)))&&!qcFrameTarget()){
   qc15Send({type:'pose',p:[P.x,P.y,P.z,P.yaw,P.pitch],held:hotbar[activeSlot]},qc15Room);
   qc15Action('use');return true;
@@ -326,7 +340,12 @@ function qc15GuardUse(source){
  // can still point at the previous angle on a quick touch or click.
  if(qc15Room.ready&&(qcHandItem(false)===QC_ROD||qcHandItem(true)===QC_ROD))
   qc15Send({type:'pose',p:[P.x,P.y,P.z,P.yaw,P.pitch],held:hotbar[activeSlot]},qc15Room);
- qc15Action('use');return true;
+ const throwable=qcThrowHand(false)||qcThrowHand(true);
+ if(throwable&&qc15Room.ready){
+  qc15Send({type:'pose',p:[P.x,P.y,P.z,P.yaw,P.pitch],held:hotbar[activeSlot]},qc15Room);
+  qc15Action('use',{throwStart:true});holdThrow?.(throwable);
+ }else qc15Action('use');
+ return true;
 }
 function qc15CraftRecipe(i,fuel){
  const r=RECIPES[i];if(!r)return;
@@ -542,6 +561,7 @@ function qc15RemoteAction(r,{id,action,data}){
  }
  if(action==='village-trade'){qc15RemoteVillageTrade(r,id,a,data);return}
  if(action==='villager-cure'){qc15RemoteVillagerCure(r,id,a,data);return}
+ if(action==='use'&&data.mountCancel===true){qcMountGuestControl(a,data);return}
  if(!Number.isInteger(data.slot)||data.slot<0||data.slot>8)return;
  a.activeSlot=data.slot;
  if(action==='use'&&Object.hasOwn(data,'villageVerb')){qc15RemoteVillagerUse(r,id,a,data);return}
@@ -575,6 +595,17 @@ function qc15RemoteAction(r,{id,action,data}){
     if(h&&mine?.key===h.c.join('/')&&mine.id===target&&mine.held===held&&now-mine.at>=digTime(target,held)*1000-130){a.mine=null;act(false,true)}
    }else{a.mine=h?{key:h.c.join('/'),id:target,held:hotbar[activeSlot],at:now}:null;act(false,false)}
   }else if(action==='use'){
+   if(data.throwRepeat===true){
+    const hold=a.throwHold,hand=qcThrowHand(data.throwOff===true);
+    if(qcSameThrowHand(hand,hold)&&data.throwId===hand.id&&data.throwIndex===hand.index&&
+       performance.now()-hold.last<1700&&!a.draw&&!qcMountForPlayer(a)&&!qcBoatForRider(a)){
+     hold.last=performance.now();qcWithOffHand(hand.off,()=>qcTryHeldThrow(hand.id));
+     const next=qcThrowHand(hand.off);
+     a.throwHold=next&&next.id===hand.id&&next.slot===hand.slot?{...next,last:hold.last}:null;
+    }
+    return;
+   }
+   a.throwHold=null;
    if(data.mountExit===true||Object.hasOwn(data,'mountMotion')){qcMountGuestControl(a,data);return}
    if(qcMountForPlayer(a)){withGuestSneak(data.sneak,()=>qcMountInteract(qcHandItem(false)));return}
    if(data.boatExit===true||Object.hasOwn(data,'boatInput')){qcBoatGuestControl(a,data);return}
@@ -585,6 +616,7 @@ function qc15RemoteAction(r,{id,action,data}){
     qcUseBoat(true,held);return;
    }
    if(data.boatMount===true)return;
+   if(qcStandAim()){withGuestSneak(data.sneak,()=>{const off=!qcHandItem(false)&&!!qcHandItem(true);qcWithOffHand(off,()=>act(true,false));});return}
    if(target===48||target===116){qc15UseBed(h.c,target);return}
    if(target===220&&!qcFrameTarget()){act(true,false);return}
    // Menus that move shared stacks must never run against the host's UI state.
@@ -599,8 +631,10 @@ function qc15RemoteAction(r,{id,action,data}){
    if([92,QC_TRIDENT].includes(primary)&&!qcFrameTarget()){a.draw={id:primary,off:false,at:now};return}
    if(!primary&&[92,QC_TRIDENT].includes(secondary)&&!qcFrameTarget()){a.draw={id:secondary,off:true,at:now};return}
    withGuestSneak(data.sneak,()=>{
-    const result=act(true,false);
-    const usedOff=!result&&secondary&&!qcFrameTarget()&&qcWithOffHand(true,()=>act(true,false,true));
+    const main=qcProbeThrowable(()=>act(true,false)),result=main.result;
+    const off=!result&&secondary&&!qcFrameTarget()?qcProbeThrowable(()=>qcWithOffHand(true,()=>act(true,false,true))):null;
+    const usedOff=off?.result,thrown=main.hand||off?.hand;
+    if(data.throwStart===true&&thrown)a.throwHold={...thrown,last:performance.now()};
     if(!result&&!usedOff){
      if(secondary===92||secondary===QC_TRIDENT)a.draw={id:secondary,off:true,at:now};
      const off=primary!==QC_SHIELD&&secondary===QC_SHIELD;
@@ -854,12 +888,14 @@ async function qc15Receive(r,m){
   if(m.type==='actors'){qc15ApplyActors(d);return}
   if(m.type==='objects'){qc15ApplyObjects(d);return}
   if(m.type==='clock'&&Array.isArray(d)){
-   [worldTime,isNight,isRaining,isThunder,weatherTimer]=d;return;
+   [worldTime,isNight,isRaining,isThunder,weatherTimer]=d;
+   if(d.length>=7&&typeof d[6]==='boolean')qcTickRestore(d[5],d[6]);
+   return;
   }
  }
  if(m.type==='pose'&&m.id!==r.id&&r.ready)qc15MoveAvatar(m.id,m.p,m.bed);
 }
-function qc15NetTick(dt){
+function qc15NetTick(dt,simDt=qcTickDuration(dt)){
  const r=qc15Room;if(!r||!worldLoaded||qcWorldLoading)return;
  qc15DrawAvatars(dt);
  const now=Date.now();
@@ -871,10 +907,10 @@ function qc15NetTick(dt){
   qc15Send({type:'pose',p:r.host&&s?[s.x,s.y,s.z,s.yaw,0]:[P.x,P.y,P.z,P.yaw,P.pitch],held:hotbar[activeSlot],bed:!!s},r);
  }
  if(!r.host)return;
- qc15VoteReadySleep(r);
- qc15FlushPvP(r);
+ if(!qcTickFrozen){qc15VoteReadySleep(r);qc15FlushPvP(r)}
+ r.tickPending=qcTickFrozen?0:Math.min(.85,(r.tickPending||0)+simDt);
  if(r.lastData!==data){
-  r.lastData=data;r.dim=qcDimension();r.patch.clear();
+  r.tickPending=0;r.lastData=data;r.dim=qcDimension();r.patch.clear();
   qc15ClearRemote();
   for(const a of r.accounts.values()){a.p=[...findDrySpawn(),0,-.2];a.bed=null;a.chest=null;a.chestVersion=null}
   for(const row of qc15Roster)if(row.id!==r.id)r.snapshotIds.add(row.id);
@@ -883,13 +919,16 @@ function qc15NetTick(dt){
   for(const id of r.snapshotIds)if(qc15Roster.some(p=>p.id===id))qc15Snapshot(r,id);
   r.snapshotIds.clear();
  }
- if(now<r.dataAt)return;r.dataAt=now+170;
+ if(now<r.dataAt)return;r.dataAt=now+170;const simulated=r.tickPending;r.tickPending=0;
  if(!qc15Roster.some(m=>m.id!==r.id)){r.patch.clear();return;}
  for(const member of qc15Roster){
   if(member.id===r.id||!member.ready)continue;
   const a=r.accounts.get(member.id);if(!a||a.hp<=0||a.bed)continue;
   if(qc15AccountMode(a,r)==='spectator')continue;
-  a.netId=member.id;qc15ChestState(a,member.id);qc15TickGuest(member.id,a,.17);if(a.hp<=0)continue;qc15GuestBolts(r,a);
+    a.netId=member.id;qc15ChestState(a,member.id);
+  if(!simulated)continue;
+  qcTickSubsteps(simulated,step=>{qc15TickGuest(member.id,a,step);return a.hp>0},18);
+  if(a.hp<=0)continue;qc15GuestBolts(r,a);
   if(drops.some(d=>d.delay<=0&&Math.hypot(a.p[0]-d.x,a.p[1]+.6-d.y,a.p[2]-d.z)<QC_DROP_PICKUP_RADIUS)){
    qc15WithPlayer(a,()=>{for(let i=drops.length-1;i>=0;i--)qcCollectDrop(i)});
    qc15SendInventory(member.id,a);
@@ -897,7 +936,7 @@ function qc15NetTick(dt){
  }
  if(r.patch.size){qc15Send({type:'patch',data:qc15PatchRows(r)},r);r.patch.clear()}
  qc15Send({type:'drops',data:qc15DropFrame()},r);qc15Send({type:'actors',data:qc15ActorFrame(r)},r);qc15Send({type:'objects',data:qc15ObjectFrame(r)},r);
- if(now>=(r.clockAt||0)){r.clockAt=now+700;qc15Send({type:'clock',data:[worldTime,isNight,isRaining,isThunder,weatherTimer]},r)}
+ if(now>=(r.clockAt||0)){r.clockAt=now+700;qc15Send({type:'clock',data:[worldTime,isNight,isRaining,isThunder,weatherTimer,qcTickRate,qcTickFrozen]},r)}
 }
 window.addEventListener('qc-offhand-request',e=>{if(qc15Action('offhand'))e.preventDefault()});
 window.addEventListener('qc15-skin-change',e=>{if(qc15Room)qc15Send({type:'skin',skin:e.detail})});
@@ -1022,13 +1061,14 @@ function qc15ObjectFrame(r){
   if(!qc15ObjectKeys.has(q))qc15ObjectKeys.set(q,++qc15ObjectSerial);
   spikes.push([qc15ObjectKeys.get(q),q.id,q.m.position.toArray()]);if(spikes.length>=128)break;
  }
- return {bolts,spikes,leads:qcLeadFrame(),boats:qcBoatNetFrame(r),carts:qcTransportFrame(),frames:[...qcFrames.values()].map(({k,face,item,wear,glow,copied,turn})=>[k,face,item,wear,!!glow,!!copied,turn||0]),
+ return {bolts,spikes,leads:qcLeadFrame(),boats:qcBoatNetFrame(r),carts:qcTransportFrame(),stands:qcStandVisualRows(),frames:[...qcFrames.values()].map(({k,face,item,wear,glow,copied,turn})=>[k,face,item,wear,!!glow,!!copied,turn||0]),
   lecterns:[...qc15Lecterns],furnaces:[...qc15Furnaces].map(([k,f])=>[k,{fuel:f.fuel,job:f.job?{...f.job,spent:[]}:null}])};
 }
 function qc15ApplyObjects(d){
  qcLeadReceive(d?.leads);
  if(d&&Object.hasOwn(d,'boats'))qcBoatApplyFrame(d.boats,qc15Room?.id);
  if(d&&Object.hasOwn(d,"carts"))qcTransportGuestFrame(d.carts);
+ if(d&&Object.hasOwn(d,"stands"))qcStandReplica(d.stands);
  const seen=new Set();
  for(const [id,type,p,quat,enchanted] of d?.bolts||[]){
   if(!p.every(Number.isFinite)||!quat.every(Number.isFinite))continue;seen.add(id);

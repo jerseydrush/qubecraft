@@ -56,7 +56,7 @@ try {
   };
   await cdp('Page.navigate',{url:base},sessionId);
   await poll(()=>run('typeof THREE==="object" && typeof P!=="undefined" && !!P && typeof qc15NetTick==="function" && typeof qc15Translate==="function" && !!document.getElementById("qc15-tab")'));
-  return run;
+  run.sessionId=sessionId;return run;
  }
 
 
@@ -76,14 +76,42 @@ try {
   }
   const m=qcAddMob('horse',[x+.5,y,z+.5],{tame:true,qcSaddle:true,qcHorseArmor:13444,egg:QC_HORSE_EGG,hp:22});
   if(!m)throw Error('No host horse');
+  m.wander=60;m.target=null; // Hold still while the test client lines up the initial interaction.
   const a=[...qc15Room.accounts.values()][0];
   a.p=[x+.5,y,z+2.6,0,0];
   qc15Send({type:'move',to:a.netId,data:a.p});
  });
- await poll(()=>guest("mobs.some(m=>m.kind==='horse'&&m.qcSaddle&&m.qcHorseArmor===13444&&m.tame)&&Math.abs(P.x-61.5)<.15"));
- await guest("P.yaw=0;P.pitch=-.21;qc15GuardUse('horse')");
- await poll(()=>host("qcMountForPlayer([...qc15Room.accounts.values()][0])?.kind==='horse'"));
+ await poll(()=>guest("mobs.some(m=>m.kind==='horse'&&m.qcSaddle&&m.qcHorseArmor===13444&&m.tame)&&Math.abs(P.x-61.5)<.15&&Math.abs(P.z-68.6)<.22"));
+ await poll(async()=>{
+  if(await host("qcMountForPlayer([...qc15Room.accounts.values()][0])?.kind==='horse'"))return true;
+  await guest("P.yaw=0;P.pitch=-.21;if(qcMountable(aimMob(3.5)))qc15GuardUse('horse')");
+ },9000).catch(async error=>{
+  console.error('guest:',await guest("[P.x,P.y,P.z,P.yaw,P.pitch,aimMob(3.5)?.kind,ray()?.dist,playing,qc15Room.ready]"));
+  console.error('host:',await host("(()=>{const a=[...qc15Room.accounts.values()][0];return [a.p,a.hp,a.lastAction,...mobs.filter(m=>m.kind==='horse').map(m=>[m.x,m.y,m.z,m.qcMountRider,m.qcSaddle])]})()"));
+  throw error;
+ });
  await poll(()=>guest("qcMountForPlayer()?.kind==='horse'&&P.y>31.8"));
+ const facing="(()=>{const m=qcMountForPlayer([...qc15Room.accounts.values()][0]),a=qc15Avatars.get(m?.qcMountRider);return m&&a&&Math.cos(a.root.rotation.y-m.yaw)<-.99})()";
+ await poll(()=>host(facing));
+ await guest("qcViewMode=1");
+ await poll(()=>guest("qcWorldAvatar.visible&&Math.cos(qcWorldAvatar.rotation.y-qcMountForPlayer().yaw)<-.99"));
+ const space=type=>cdp('Input.dispatchKeyEvent',{type,key:' ',code:'Space',windowsVirtualKeyCode:32},guest.sessionId);
+ await space('keyDown');
+ try{
+  await poll(()=>guest("!$('qc-horse-jump').hidden&&$('qc-horse-jump').firstElementChild.value>.14"),8000);
+  await poll(()=>host("qcMountForPlayer([...qc15Room.accounts.values()][0])?.qcMountJumpCharge>.57"),8000);
+  assert(await host("Math.abs(qcMountForPlayer([...qc15Room.accounts.values()][0]).y-31)<.08"));
+ }finally{await space('keyUp')}
+ await poll(()=>host("qcMountForPlayer([...qc15Room.accounts.values()][0])?.y>33"),8000);
+ await poll(()=>host("qcMountForPlayer([...qc15Room.accounts.values()][0])?.y<31.08"),8000);
+ await space('keyDown');
+ try{
+  await poll(()=>host("qcMountForPlayer([...qc15Room.accounts.values()][0])?.qcMountJumpCharge>.1"),8000);
+  await guest("dispatchEvent(new Event('blur'))");
+ }finally{await space('keyUp')}
+ await poll(()=>host("(()=>{const m=qcMountForPlayer([...qc15Room.accounts.values()][0]);return m&&m.qcMountJumpCharge===0&&m.y<31.1})()"),8000);
+ await pause(140);
+ assert(await host("qcMountForPlayer([...qc15Room.accounts.values()][0]).y<31.1"),'focus loss launched stale guest jump');
  const before=await host("qcMountForPlayer([...qc15Room.accounts.values()][0]).z");
  await guest('keys[cfg.hotkeys.forward]=true');
  try{await poll(()=>host('qcMountForPlayer([...qc15Room.accounts.values()][0])?.z<'+(before-.3)),14000);}
@@ -92,7 +120,7 @@ try {
  await poll(()=>host("!qcMountForPlayer([...qc15Room.accounts.values()][0])"));
  await poll(()=>guest("!qcMountForPlayer()"));
  assert.deepEqual(log,[]);
- console.log('PASS two LAN browsers replicate equipped horse; guest can mount, move through host authority and dismount');
+ console.log('PASS two LAN browsers replicate equipped horse; guest can mount, move through host authority, correct F5/remote facing, charge and release Space, and dismount');
 }finally{
  ws?.close();child.kill();await game.close();
  await rm(root,{recursive:true,force:true,maxRetries:7,retryDelay:200});

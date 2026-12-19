@@ -8,16 +8,16 @@ import { createGameServer } from '../server.mjs';
 import WebSocket from 'ws';
 const mode=process.env.QC_BOAT_NET_MODE||'lan';
 const relay=process.env.QC_BOAT_NET_RELAY||'';
-const three=process.env.QC_BOAT_NET_THREE_FILE?await readFile(process.env.QC_DRIP_THREE_FILE):null;
+const three=process.env.QC_BOAT_NET_THREE_FILE?await readFile(process.env.QC_BOAT_NET_THREE_FILE):null;
 const disk=mode==='private'?await mkdtemp(join(tmpdir(),'qubecraft-boat-disk-')):null;
 const game=mode==='private'?(await import('../server/standalone.mjs')).createStandaloneServer({dataDir:disk,worldSeed:47402,lan:false}):createGameServer({lan:mode==='lan'});
 await game.ready;
-game.server.listen(Number(process.env.QC_DRIP_HTTP_PORT)||0,'127.0.0.1');
+game.server.listen(Number(process.env.QC_BOAT_NET_HTTP_PORT)||0,'127.0.0.1');
 await once(game.server,'listening');
 const base='http://127.0.0.1:'+game.server.address().port;
 const log=[];
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-async function poll(fn,ms=30000){
+async function poll(fn,ms=55000){
  const until=Date.now()+ms;let error;
  do{try{const v=await fn();if(v)return v}catch(e){error=e}await pause(85)}while(Date.now()<until);
  throw error||new Error('Timed out waiting for browser state');
@@ -59,6 +59,51 @@ try {
   return run;
  }
 
+ const geometryFixture=()=>{
+  for(let x=50;x<62;x++)for(let z=61;z<72;z++){
+   setBlock(x,30,z,3,true);for(let y=31;y<35;y++)setBlock(x,y,z,0,true);
+  }
+  const egg=EGG_ID.get('cow');
+  const fit=qcCreateBoat(58.5,31.026,66.5,0,QC_BOAT);
+  const made=[];
+  for(let i=0;i<3;i++){
+   if(!spawnEggMob(egg,fit.x+(i===2?.1:0),fit.y,fit.z+(i===2?.08:0)))throw Error('cannot spawn dual-cow fixture');
+   made.push(mobs.at(-1));
+  }
+  const m1=qcBoatStepMob(made[0]),m2=qcBoatStepMob(made[1]),m3=qcBoatStepMob(made[2]);
+  const gap=Math.hypot(...qcBoatSeatPoint(fit,0).map((value,i)=>value-qcBoatSeatPoint(fit,1)[i]));
+  const box1=new THREE.Box3().setFromObject(made[0].mesh),box2=new THREE.Box3().setFromObject(made[1].mesh);
+  const twoMobs=m1&&m2&&!m3&&fit.seats[1]===made[0]&&fit.seats[0]===made[1]&&gap>=1.32&&!box1.intersectsBox(box2)&&[box1,box2].every(box=>box.min.z>=fit.z-QC_BOAT_HALF_L&&box.max.z<=fit.z+QC_BOAT_HALF_L);
+  // Compare solid hull dimensions, not the paddles; old inventory/hand model must stay compact.
+  const [wo,,lo]=Object.values(qcBoatModel(QC_BOAT).mesh.children[0].geometry.parameters),[wn,,ln]=Object.values(fit.mesh.children[0].geometry.parameters);
+  const enlarged=wn>wo*1.30&&ln>lo*1.60&&gap>=1.10;
+  const wall=[58,31,65];setBlock(...wall,3);
+  const frontBlocked=!qcBoatClear(fit.x,fit.y,fit.z,fit.yaw);
+  setBlock(...wall,0);
+  const overlap=qcBoatOverlap(fit.x,fit.y,fit.z+QC_BOAT_HALF_L*2-.2,0)&&!qcBoatOverlap(fit.x,fit.y,fit.z+QC_BOAT_HALF_L*2+.2,0);
+  // Aim at the bow farther from the center than the old hit sphere.
+  Object.assign(P,{x:fit.x-2,y:fit.y,z:fit.z-.94,yaw:-Math.PI/2,pitch:Math.atan2(.20-eyeOffset,2)});
+  const bowAim=qcAimBoat()===fit;
+  for(const m of made){m.x=48;m.mesh.position.x=48}
+  qcRemoveBoat(fit);
+  const dck=qcCreateBoat(55.52,31.026,66.5,0,QC_BOAT);
+  for(let z=64;z<=68;z++)setBlock(54,31,z,3,true);
+  const oldDockStranded=!qcBoatClear(dck.x,dck.y,dck.z,dck.yaw);
+  const repress=!qcBoatClear(dck.x-.06,dck.y,dck.z,dck.yaw,false,dck.seats,dck);
+  const moved=qcBoatRecoverDock(dck,.025)&&dck.x>55.52;
+  for(let i=0;i<8&&!qcBoatClear(dck.x,dck.y,dck.z,dck.yaw);i++)qcBoatRecoverDock(dck,.025);
+  const escapedDock=oldDockStranded&&repress&&moved&&qcBoatClear(dck.x,dck.y,dck.z,dck.yaw);
+  qcRemoveBoat(dck);
+  return {twoMobs,enlarged,frontBlocked,overlap,bowAim,escapedDock,boxes:twoMobs?null:[box1.min.toArray(),box1.max.toArray(),box2.min.toArray(),box2.max.toArray()]};
+ };
+ const checkHull=async client=>assert.deepEqual(await client(geometryFixture),{twoMobs:true,enlarged:true,frontBlocked:true,overlap:true,bowAim:true,escapedDock:true,boxes:null});
+ if(process.env.QC_BOAT_SOLO==='1'){
+  const local=await page();
+  assert(await local(async()=>qcEnterWorld([true,null,47402,'survival',{type:'flat',biome:'Plains',difficulty:'peaceful',structures:false}],'overworld')));
+  await checkHull(local);
+  assert.deepEqual(log,[]);
+  console.log('PASS larger hull, full side and bow collision, two cow meshes fit, small item model retained');
+ }else{
  const host=await page(),guest=await page();
  const open=(handle,nick,hosting,code='')=>handle("qc15ShowNet();qc15SetMode("+JSON.stringify(mode)+");qc15Nick.value="+JSON.stringify(nick)+";qc15Code.value="+JSON.stringify(code)+";qc15Direct.value=location.host;qc15PrivateUrl.value=location.origin.replace('http','ws');qc15RelayUrl.value="+JSON.stringify(relay)+"||location.origin.replace('http','ws');void qc15ConnectUI("+hosting+")");
  await host(async()=>await start(true,null,47402,'survival',{type:'flat',biome:'Plains',difficulty:'peaceful',structures:false}));
@@ -86,6 +131,12 @@ try {
  await guest('qc15GuardUse("boat-fixture")');
  await poll(()=>host('qcBoats.find(b=>b.key==='+key+').seats[1]?.netId'));
  await poll(()=>guest('qcRidingBoat?.seats[1]==="local"'));
+ assert(await host(()=>{
+  const a=qcRidingBoat.seats[1],avatar=qc15Avatars.get(a.netId);
+  if(!avatar)return false;
+  qc15DrawAvatars(.1);
+  return avatar.root.position.distanceTo(new THREE.Vector3(...qcBoatSeatPoint(qcRidingBoat,1)))<.001&&avatar.pose.position.y<-.55;
+ }));
  assert(await host('qcRidingBoat.seats[0]==="local"&&qcRidingBoat.seats[1]?.hp>0'));
  await guest("qc15Action('use',{boatInput:[1,1]})");
  await pause(230);
@@ -133,7 +184,9 @@ try {
  try{await poll(()=>host('qcBoats.find(b=>b.key==='+key+').z<'+(before-.22)),8000);}
  finally{await guest('delete keys[cfg.hotkeys.forward]');}
  assert.deepEqual(log,[]);
- console.log('PASS two LAN players, front-only steering from both host and guest, mob seat cap, safe dismount and unchanged snow layers');
+ await checkHull(host);
+ console.log('PASS two LAN players, front-only steering from both host and guest, larger hull swept clearance, bow targeting, two separate mob seats, safe dismount and unchanged snow layers');
+ }
 }finally{
  ws?.close();child.kill();await game.close();
  await rm(root,{recursive:true,force:true,maxRetries:7,retryDelay:200});

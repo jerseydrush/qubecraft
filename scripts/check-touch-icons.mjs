@@ -134,6 +134,26 @@ try {
   await dispatch('touchEnd',[]);
   await poll(()=>run('joy.x===0 && joy.y===0 && !qcSprintLens'));
  }
+ const horseJump=await run(()=>{
+  qcResetJoyForward();const m=qcAddMob('horse',[18.5,31,19.5],{tame:true,qcSaddle:true,hp:22,egg:QC_HORSE_EGG});
+  if(!m)throw Error('horse fixture');
+  for(let x=17;x<=20;x++)for(let z=18;z<=23;z++){
+   setBlock(x,30,z,3);
+   for(let y=31;y<=35;y++)setBlock(x,y,z,0);
+  }
+  qcSetTravelPoint([m.x,31,m.z+2]);
+  P.yaw=0;eyeOffset=STAND_HEIGHT-.2;P.pitch=Math.atan2(1.1-eyeOffset,2);
+  activeSlot=8;qcSetHotStack(8,0,0);
+  if(!act(true,false)||qcMountForPlayer()!==m)throw Error('mobile mount action failed');
+  const r=$('jump').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};
+ });
+ await dispatch('touchStart',[horseJump]);
+ try{
+  await poll(()=>run("jumping&&qcMountForPlayer()?.qcMountJumpCharge>.55&&!$('qc-horse-jump').hidden"));
+  assert(await run('!P.fly&&Math.abs(qcMountForPlayer().y-31)<.08'));
+ }finally{await dispatch('touchEnd',[])}
+ await poll(()=>run("!jumping&&qcMountForPlayer()?.y>33&&$('qc-horse-jump').hidden"));
+ console.log('PASS real mobile touch jump holds to charge and launches the horse on release');
  assert.deepEqual(log,[]);
  console.log('PASS mobile SVG controls, localized accessible label, live text option and preview, persisted mode, real touch jump, and compact sprint toggle, gradual walk, full forward sprint and no sideways/backward auto-sprint in both orientations');
 } finally {

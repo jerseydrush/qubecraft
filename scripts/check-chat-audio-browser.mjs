@@ -94,6 +94,38 @@ try {
  await poll(()=>host("qc15Roster.some(p=>p.nick==='AudioGuest'&&p.ready)"));
  const readyAudio=handle=>handle("cfg.captureMouse=false;cfg.snd=true;cfg.amb=.7;qcAudioGesture=true;qcStartSound();audio.resume().then(()=>Boolean(audio))");
  await readyAudio(host);await readyAudio(guest);
+ const horseSounds=await host(()=>{
+  const horse=qcAddMob('horse',[15.5,28,15.5],{hp:20,egg:QC_HORSE_EGG,coat:2});
+  if(!horse)throw Error('horse fixture failed');
+  for(let x=14;x<=20;x++){setBlock(x,27,15,3,true);setBlock(x,28,15,0,true);}
+  const oldPack=qcPackFx,oldOscillator=audio.createOscillator,oldPosition=[P.x,P.y,P.z];
+  const shadow=Object.getOwnPropertyDescriptor(performance,'now'),events=[];
+  let time=performance.now()+80000,nodes=0;
+  Object.defineProperty(performance,'now',{value:()=>time,configurable:true});
+  qcPackFx=(ids,...args)=>{if(Array.isArray(ids)&&ids[0]?.startsWith('mob-horse'))events.push(ids.at(-1));return false};
+  audio.createOscillator=function(...args){nodes++;return oldOscillator.apply(this,args)};
+  try{
+   Object.assign(P,{x:horse.x,y:horse.y,z:horse.z});
+   qcMobVoice(horse);qcMobHurtSound(horse);
+   for(let i=0;i<11;i++){time+=100;if(i)horse.x+=.23;qcHorseHooves(.10);}
+   const first=events.slice(),made=nodes;
+   // A stationary or airborne horse should not create another hoof beat.
+   for(let i=0;i<9;i++){time+=100;qcHorseHooves(.10);}
+   horse.y=33;
+   for(let i=0;i<9;i++){time+=100;horse.x+=.12;qcHorseHooves(.10);}
+   const quiet=events.length===first.length;
+   qcMobFoley(.10,true);
+   return {ambient:first.includes('mob'),hurt:first.includes('mob-hurt'),hoof:first.filter(x=>x==='mob-horse-hoof').length,nodes:made,quiet};
+  }finally{
+   if(shadow)Object.defineProperty(performance,'now',shadow);else delete performance.now;
+   qcPackFx=oldPack;audio.createOscillator=oldOscillator;
+   [P.x,P.y,P.z]=oldPosition;
+   horse.dead=true;
+   const i=mobs.indexOf(horse);if(i>=0)mobs.splice(i,1);disposeMesh(horse.mesh);
+  }
+ });
+ assert(horseSounds.ambient&&horseSounds.hurt&&horseSounds.hoof===2&&horseSounds.nodes>=8&&horseSounds.quiet,JSON.stringify(horseSounds));
+ console.log('PASS original horse whinny, hurt cry, and ground-only hoofbeat cadence schedule real WebAudio nodes');
  await host(`cfg.music=.7;P.y=40;isRaining=true;isThunder=true;weatherTimer=120;wetView=1;gamerules.doWeatherCycle=false;
    const renderBeforeTitle=renderer.render.bind(renderer);
    window.qcTitleFrames=[];renderer.render=(scene,camera)=>{

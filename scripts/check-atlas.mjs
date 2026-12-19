@@ -80,6 +80,7 @@ try{
  assert.equal(canvas.engine,'canvas');
  assert.deepEqual(canvas.ids,worker.ids);assert.deepEqual(canvas.rgba,worker.rgba);
  assert.deepEqual(canvas.colors,worker.colors);assert.equal(worker.prepared,'undefined');
+ if(process.env.QC_COMMAND_BLOCKS_ONLY!=='1'){
  const surfaces=await tab.run("(()=>{\n const rgba=(context,x,y)=>Array.from(context.getImageData(x,y,1,1).data);\n const icon=id=>{const c=document.createElement('canvas');c.width=c.height=32;return c.getContext('2d')};\n const ids=[58,59,60,113],door=ids.map(id=>T[id][1]),doorOpen=ids.map(id=>T[DOOR_OPEN.get(id)][1]);\n const carve=qcFruitFacings.get(5514).face,jack=qcFruitFacings.get(5518).face;\n const pumpkinIcon=icon(),lanternIcon=icon(),spruceIcon=icon(),jungleIcon=icon();\n qcFarmItemIcon(pumpkinIcon,5514);qcFarmItemIcon(lanternIcon,5518);\n qcPanelPaintIcon(spruceIcon,60);qcPanelPaintIcon(jungleIcon,113);\n const uv=(id,drop)=>{const group=qcHeldVoxel(id,drop),tiles=new Set();let invalid=false;group.traverse(obj=>{\n  const a=obj.geometry?.attributes.uv;if(!a)return;\n  for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i);if(!Number.isFinite(x)||x<0||x>1||!Number.isFinite(y)||y<0||y>1)invalid=true;tiles.add(Math.floor(x*TILES));}\n  obj.geometry.dispose();\n });return {tiles:[...tiles],invalid}};\n const rotations=[5514,5515,5516,5517,5518,5519,5520,5521].map(id=>{\n  const f=qcFruitFacings.get(id),direction=qcStairDirs[f.dir];\n  return [id,faceTile(id,1,1,1,[direction[0],0,direction[1]]),faceTile(id,1,1,1,[-direction[0],0,-direction[1]])];\n });\n const helmet=qcPumpkinHelmet.material[5].map.image.getContext('2d');\n const latchTile=door.map(tile=>rgba(cx,tile*16+12,9));\n const tall=(ctx)=>{const a=ctx.getImageData(0,0,32,32).data;let xMin=32,yMin=32,xMax=0,yMax=0;\n  for(let y=0;y<32;y++)for(let x=0;x<32;x++)if(a[(y*32+x)*4+3]){xMin=Math.min(xMin,x);xMax=Math.max(xMax,x);yMin=Math.min(yMin,y);yMax=Math.max(yMax,y)}\n  return yMax-yMin>xMax-xMin;\n };\n return {door,doorOpen,carve,jack,latchTile,rotations,tall:[tall(spruceIcon),tall(jungleIcon)],\n  eyes:[rgba(cx,carve*16+4,4),rgba(cx,jack*16+4,4),rgba(pumpkinIcon,9,9),rgba(lanternIcon,9,9),rgba(helmet,4,4)],\n  held:[uv(5514,false),uv(5518,true)],diagnostic:qcAtlasDiagnostics()};\n})()");
  assert.deepEqual(surfaces.door,[328,329,313,323]);assert.deepEqual(surfaces.doorOpen,surfaces.door);
  assert.deepEqual([surfaces.carve,surfaces.jack],[392,393]);assert.deepEqual(surfaces.tall,[true,true]);
@@ -225,7 +226,8 @@ console.log('PASS Magenta Dye belongs to Wool & dyes and uses the standard dye s
    const remote=qc15Avatar("skin-test",[4,20,4,.7,.3]);
    const materials=remote.head.children[0].material,remoteMaps=materials.map(m=>m.map.image);
    const disposal=[0,0];
-   for(const m of materials){m.addEventListener("dispose",()=>disposal[0]++);m.map.addEventListener("dispose",()=>disposal[1]++);}
+   const remoteOuter=remote.head.children[0].userData.qcSkinOuter.material;
+   for(const m of [...materials,...remoteOuter]){m.addEventListener("dispose",()=>disposal[0]++);m.map.addEventListener("dispose",()=>disposal[1]++);}
    qc15DrawAvatars(.1);
    const aim=remote.root.rotation.y===.7&&remote.head.rotation.x===.3;
    let sleeping=true;
@@ -246,16 +248,19 @@ console.log('PASS Magenta Dye belongs to Wool & dyes and uses the standard dye s
   // Imported player PNGs still use their supplied front and transparent overlays.
   const custom=qcSkinNew(64,64),c=custom.getContext("2d");
   c.fillStyle="#112233";c.fillRect(8,8,8,8);c.fillStyle="#ff0088";c.fillRect(40,8,1,1);
-  qcApplySkin(custom);const customFace=qcAvatarHead.children.find(child=>Array.isArray(child.material)&&child.material[0].map.image.width===8).material[5].map.image;
-  const imported=[rectBytes(customFace,[0,0,1,1]),rectBytes(customFace,[1,0,1,1])];
+  qcApplySkin(custom);
+  const head=qcAvatarHead.children.find(child=>Array.isArray(child.material)&&child.material[0].map.image.width===8);
+  const face=head.material[5].map.image,overlay=head.userData.qcSkinOuter.material[5].map.image;
+  const imported={base:[rectBytes(face,[0,0,1,1]),rectBytes(face,[1,0,1,1])],
+   overlay:[rectBytes(overlay,[0,0,1,1]),rectBytes(overlay,[1,0,1,1])]};
   qc15ChooseSkin("explorer");return {results,imported};
  })()`);
  assert.deepEqual(skins.results.map(row=>row.id),['explorer','ranger','miner','diver']);
  for(const row of skins.results){
   assert(row.unique>=5&&row.allOpaque&&row.local&&row.remote&&row.preview&&row.aim&&row.sleeping,JSON.stringify(row));
-  assert.deepEqual(row.disposal,[6,6]);
+  assert.deepEqual(row.disposal,[12,12]);
  }
- assert.deepEqual(skins.imported,[[255,0,136,255],[17,34,51,255]]);
+ assert.deepEqual(skins.imported,{base:[[17,34,51,255],[17,34,51,255]],overlay:[[255,0,136,255],[0,0,0,0]]});
  console.log('PASS preset heads in selection menu, local third-person and remote avatars, disposal and imported PNG overlay');
  if(process.env.QC_PARTIAL_LIGHT==='1'){
   const lit=await tab.run(`(async()=>{
@@ -379,7 +384,8 @@ console.log('PASS Magenta Dye belongs to Wool & dyes and uses the standard dye s
   await poll(()=>reopened.run("typeof renderPanorama==='function'&&previewClouds.length>0&&cfg.showClouds===false&&!$('qc-show-clouds').checked&&previewClouds.every(([c])=>!c.visible)"));
   console.log('PASS clouds can be disabled and re-enabled in world and title, absent in Nether, and persist across page loads');
  }
- if(process.env.QC_COMMAND_BLOCKS==='1'){
+ }
+ if(process.env.QC_COMMAND_BLOCKS==='1'||process.env.QC_COMMAND_BLOCKS_ONLY==='1'){
   const blocks=await tab.run('('+async function(){
    const enter=(s=null)=>qcEnterWorld(s?[false,s]:[true,null,67321,'creative',{type:'flat',structures:false,allowCheats:true}],'overworld');
    if(!await enter())throw Error('fixture load');
@@ -423,7 +429,41 @@ console.log('PASS Magenta Dye belongs to Wool & dyes and uses the standard dye s
    worldConfig.allowCheats=true;
    const forbidden=['/op test','/unop test','/dimension nether','/test:addon','/me says this'].every(v=>qcCBClean(v)===null)&&qcCBClean('/gamemode creative')!==null;
    const bounded=qcCBClean('say '+'x'.repeat(4093))===null;
-   return {inCatalogue,clicked,accepted,wrote,long:out.ok&&out.output.length>3000,quiet,unpowered,didRun,edgeOnly,failedChain,rule,persisted,survival,disabled,forbidden,bounded};
+   cfg.lang='en';applyLang();show(true);
+   const beforeFace=qcRSFace(get(...a),QC_RS_DIR[3]);
+   const switchTo=kind=>{
+    qcCBUse(a,get(...a));const dialog=$('qc-cb-dialog'),select=dialog?.querySelector('select');
+    if(!select||select.options.length!==3)throw Error('No command block type selector');
+    select.value=kind;dialog.querySelector('form').requestSubmit();
+    return !document.getElementById('qc-cb-dialog');
+   };
+   qcCBRows.set(at(a),row('say switched',false,true));
+   const switchedChain=switchTo('chain')&&get(...a)===chain+3&&qcRSFace(get(...a),QC_RS_DIR[3])!==beforeFace&&
+    qcCBRows.get(at(a)).command==='say switched'&&qcCBRows.get(at(a)).conditional===true&&qcCBRows.get(at(a)).always===false;
+   const switchedRepeat=switchTo('repeating')&&get(...a)===repeat+3&&qcCBRows.get(at(a)).command==='say switched';
+   const switchedImpulse=switchTo('impulse')&&get(...a)===impulse+3&&qcRSFace(get(...a),QC_RS_DIR[3])===beforeFace;
+   const signature=canvas=>{
+    if(!canvas)return null;
+    const rgba=canvas.getContext('2d').getImageData(0,0,32,32).data,rgb=[0,0,0];let solid=0;
+    for(let i=0;i<rgba.length;i+=4)if(rgba[i+3]===255){solid++;for(let j=0;j<3;j++)rgb[j]+=rgba[i+j]}
+    return {solid,rgb};
+   };
+   openInv(false,false);const search=$('inv-search');search.value='command block';search.dispatchEvent(new Event('input'));
+   const icons=QC_CB_IDS.map(id=>signature($('inv-grid').querySelector('[data-qc-inv-item="'+id+'"] canvas')));
+   const tint=icons.every(icon=>icon?.solid>450)&&icons[0].rgb[0]>icons[0].rgb[1]&&icons[1].rgb[1]>icons[1].rgb[0]&&icons[2].rgb[2]>icons[2].rgb[0];
+   const lightSpecial=signature(qcMakeItemIcon(QC_LIGHT_BASE+8));
+   const notSpecial=icons.every(icon=>JSON.stringify(icon)!==JSON.stringify(lightSpecial));
+   const slots=QC_CB_IDS.map((id,i)=>{if(!qcCreativeAcquire(id,1,true)||!qcSetHotStack(i,id,0))throw Error('Failed to bind command-block slot');return i});
+   renderBar();
+   const offset=Number(touch||Boolean(qcOffHand)),hot=slots.map(i=>signature($('bar').children[i+offset]?.querySelector('canvas')));
+   const hotbarIcons=JSON.stringify(hot)===JSON.stringify(icons);
+   const held=QC_CB_IDS.every(id=>{
+    const mesh=qcMakeHeld(id).children.find(child=>child.geometry?.userData.qcPackUV);
+    const front=qcRSFace(id,[0,0,1]);
+    return mesh?.geometry.userData.qcPackUV.rows.some(row=>row[2]===front);
+   });
+   return {inCatalogue,clicked,accepted,wrote,long:out.ok&&out.output.length>3000,quiet,unpowered,didRun,edgeOnly,failedChain,rule,persisted,survival,disabled,forbidden,bounded,
+    switchedChain,switchedRepeat,switchedImpulse,tint,notSpecial,hotbarIcons,held};
   }.toString()+')()');
   assert(Object.values(blocks).every(Boolean),JSON.stringify(blocks));
   console.log('PASS command block editor, three variants, 4096-char local commands, redstone edge, repeating, conditional chain, gamerule, save/reload and edit permissions');

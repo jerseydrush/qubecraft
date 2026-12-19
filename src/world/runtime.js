@@ -222,7 +222,7 @@ function qcBrewUse(put,id){
   }
   return true;
  }
- if(id===QC_XP_BOTTLE||QC_SPLASH_POTIONS.has(id)||QC16_LINGERING.has(id)){qcThrowSplash(id);return true}
+ if(id===QC_XP_BOTTLE||QC_SPLASH_POTIONS.has(id)||QC16_LINGERING.has(id))return qcTryHeldThrow(id);
  if(id!==QC_WATER_FLASK&&id!==QC_PEARL_FLASK&&!QC_SPLASH_BY_BASE.has(id))return false;
  qcApplyPotion(id);
  if(gameMode==='survival')qcExchangeBottle(id,QC_BOTTLE);
@@ -1054,8 +1054,8 @@ function qcStepPlayerImpact(dt){
  const decay=Math.exp(-6*dt),distance=(1-decay)/6;
  for(const [axis,v,key] of [['x',vx,'qcImpactX'],['z',vz,'qcImpactZ']]){
   if(Math.abs(v)<.045){P[key]=0;continue}
-  const prev=P[axis];move(axis,v*distance,true);
-  P[key]=P[axis]===prev?0:v*decay;
+  const prev=P[axis],arrived=move(axis,v*distance,true);
+  P[key]=!arrived||P[axis]===prev?0:v*decay;
  }
 }
 const QC_PICK_BLOCKS=new Set([3,6,7,11,23,24,25,26,30,56,88,197,199,200,207,213,214,215,216,217,218,219,226,227,228,245,246,247,248,250,254]);
@@ -2583,7 +2583,7 @@ function qcCreativeLightAt(x,y,z){
  return level;
 }
 function qcPaintSpecial(c,id){
- if(!qcCreativeOnly(id))return false;
+ if(!qcIsLightTool(id)&&id!==QC_BARRIER)return false;
  c.save();c.lineJoin='round';c.lineCap='round';
  if(id===QC_BARRIER){
   c.beginPath();c.arc(16,16,11.5,0,Math.PI*2);c.fillStyle='#2c1423';c.fill();c.lineWidth=5;c.strokeStyle='#ff5972';c.stroke();
@@ -4455,7 +4455,7 @@ async function qcTravelWorld(to,respawning=false,options={}){
  const next={
   ...landing,v:current.v,seed,generatorVersion,dimension:to,qcNetherLayout:to==='nether'?(landing?landing.qcNetherLayout:2):undefined,qcEndLayout:to==='end'?(landing?landing.qcEndLayout===2?2:1:2):undefined,qcSiftLayout:to==='sift'?(landing?landing.qcSiftLayout:QC_SIFT_SEEDED_LAYOUT):undefined,qcFlatTerrain:landing?landing.qcFlatTerrain===true:worldConfig.type==='flat',qcSiftCoralsEnabled:to==='sift'&&(!landing||landing.qcSiftCoralsEnabled===true),dimensions:visits,qcGatePeers:current.qcGatePeers,qcPortalMobQueue,dimensionProgress:qcProgress,
   worldConfig:current.worldConfig,qcGateLayouts:current.qcGateLayouts,qcDeepSurfaceClassic:current.qcDeepSurfaceClassic,qcOceanRuinsEnabled:current.qcOceanRuinsEnabled,qcOceanRuinClusters:current.qcOceanRuinClusters,qcWarmOceansEnabled:current.qcWarmOceansEnabled,qcSparseCaveLavaEnabled:current.qcSparseCaveLavaEnabled,qcDirtPocketsEnabled:current.qcDirtPocketsEnabled,qcFancyOakEnabled:current.qcFancyOakEnabled,qcMountainOresEnabled:current.qcMountainOresEnabled,qcDeepPowderEnabled:current.qcDeepPowderEnabled,edits:landing?.edits||{},p:respawning?null:target?[...target,P.yaw,P.pitch]:options.portal||to==='nether'?null:landing?.p||spawn,sp:landing?.sp||spawn,
-  inv:current.inv,ar:current.ar,hotbar:current.hotbar,invStacks:current.invStacks,hotStacks:current.hotStacks,qcOffHand:current.qcOffHand,qcCompassSpawn:current.qcCompassSpawn,qcWorldSpawn:current.qcWorldSpawn,qcPlayerSpawn:current.qcPlayerSpawn,qcWorldAge:current.qcWorldAge,qcWorldDay:current.qcWorldDay,activeSlot:current.activeSlot,mode:current.mode,hardcore:current.hardcore,hardcoreDead:current.hardcoreDead,
+  inv:current.inv,ar:current.ar,hotbar:current.hotbar,invStacks:current.invStacks,hotStacks:current.hotStacks,qcOffHand:current.qcOffHand,qcCompassSpawn:current.qcCompassSpawn,qcWorldSpawn:current.qcWorldSpawn,qcPlayerSpawn:current.qcPlayerSpawn,qcWorldAge:current.qcWorldAge,qcWorldDay:current.qcWorldDay,qcTickRate:current.qcTickRate,qcTickFrozen:current.qcTickFrozen,activeSlot:current.activeSlot,mode:current.mode,hardcore:current.hardcore,hardcoreDead:current.hardcoreDead,
   hp:respawning?20:current.hp,hg:respawning?20:current.hg,qcSat:respawning?0:current.qcSat,gamerules:current.gamerules,xp:current.xp,experience:current.experience,qcXp:current.qcXp,qcBossFlags:current.qcBossFlags,qcTags:current.qcTags,
   enderChest:current.enderChest,qcGolden:respawning?null:current.qcGolden,qcPoison:respawning?null:current.qcPoison,qcBurn:respawning?null:current.qcBurn,qcElixirs:respawning?null:current.qcElixirs,posture:current.posture,invWear:current.invWear,armorWear:current.armorWear
  };
@@ -10852,7 +10852,8 @@ function qcSizeBreedingMob(m){
 function qcRestoreBreedState(m,s,allowChance=false){
  const now=Date.now();
  let until=0;
- if(Number.isFinite(s?.qcBabyUntil))until=Math.min(s.qcBabyUntil,now+QC_BABY_SECONDS*1000);
+  if(qcTickFrozen&&Number.isFinite(s?.qcBaby))until=s.qcBaby>0?now+Math.min(s.qcBaby,QC_BABY_SECONDS)*1000:0;
+ else if(Number.isFinite(s?.qcBabyUntil))until=Math.min(s.qcBabyUntil,now+QC_BABY_SECONDS*1000);
  else if(s?.qcBaby>0)until=now+QC_BABY_SECONDS*1000;
  else if(allowChance&&s?.qcBaby!==0&&Math.random()<(m.kind==='zombie'?.10:.08))until=now+QC_BABY_SECONDS*1000;
  m.qcBabyUntil=Math.max(0,until);
@@ -10866,7 +10867,8 @@ function qcRestoreBreedState(m,s,allowChance=false){
 }
 function qcStepBreedState(m,dt){
  if(m.qcBaby>0){
-  m.qcBaby=Math.max(0,(m.qcBabyUntil-Date.now())/1000);
+  m.qcBaby=Math.max(0,m.qcBaby-dt);
+  if(m.qcBaby)m.qcBabyUntil=Date.now()+m.qcBaby*1000;
   if(!m.qcBaby){m.qcBabyUntil=0;dirty=true}
   qcSizeBreedingMob(m);
  }

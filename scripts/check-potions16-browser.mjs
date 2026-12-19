@@ -42,7 +42,7 @@ try {
   else if(m.method==='Fetch.requestPaused')void cdp('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/javascript'}],body:three.toString('base64')},m.sessionId);
   else if(m.method==='Runtime.exceptionThrown')log.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);
  });
- async function page(){
+ async function page(mobile=false){
   const {browserContextId}=await cdp('Target.createBrowserContext');
   const {targetId}=await cdp('Target.createTarget',{url:'about:blank',browserContextId});
   const {sessionId}=await cdp('Target.attachToTarget',{targetId,flatten:true});
@@ -54,8 +54,19 @@ try {
    if(m.exceptionDetails)throw Error([m.exceptionDetails.exception?.description||m.exceptionDetails.text,...log].join("\n"));
    return m.result.value;
   };
+  if(mobile){
+   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true},sessionId);
+   await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:3},sessionId);
+  }
   await cdp('Page.navigate',{url:base},sessionId);
   await poll(()=>run('typeof THREE==="object" && !!P && typeof qc15NetTick==="function" && typeof qc15Translate==="function" && !!document.getElementById("qc15-tab")'));
+  run.mouse=async type=>{
+   const {x,y}=await run("(()=>{const r=document.querySelector('canvas').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+   await cdp('Input.dispatchMouseEvent',{type,x,y,button:'right',buttons:type==='mousePressed'?2:0,clickCount:1},sessionId);
+  };
+  run.press=(type,touchPoints)=>cdp('Input.dispatchTouchEvent',{type,touchPoints},sessionId);
+  run.close=()=>cdp('Target.disposeBrowserContext',{browserContextId});
+  run.front=()=>cdp('Page.bringToFront',{},sessionId);
   return run;
  }
 
@@ -145,7 +156,7 @@ try {
   const totals=[];
   for(const mode of ['survival','creative']){
    gameMode=mode;
-   const initial=P.inv[id];assert(act(true,false),'throw not handled');
+   qcLocalThrowClock.other=-Infinity;const initial=P.inv[id];assert(act(true,false),'throw not handled');
    assert(P.inv[id]===initial-(mode==='survival'?1:0),'wrong bottle consumption');
    for(let i=0;i<60&&qcSplashShots.length;i++)qcStepSplashes(.022);
    assert(!qcSplashShots.length&&qcXpOrbs.length>0,'throw did not break into orbs');
@@ -193,14 +204,70 @@ try {
  });
  console.log('PASS filled buckets and bottles use single slots, empty and XP containers stack, exchanges work, oversized legacy inventory and chests retain all contents');
 
+ const setupThrow=(id,count=4)=>{
+  cfg.captureMouse=false;
+  const x=Math.floor(P.x),y=Math.floor(P.y),z=Math.floor(P.z);
+  setBlock(x,y-1,z,3);setBlock(x,y,z,0);setBlock(x,y+1,z,0);
+  Object.assign(P,{x:x+.5,y,z:z+.5,pitch:-1.55,yaw:0});qcLocalThrowClock.other=qcLocalThrowClock.pearl=-Infinity;
+  P.inv={};hotbar=Array(9).fill(0);qcLoadStacks(null);activeSlot=0;
+  giveToHotbar(id,count);activeSlot=hotbar.indexOf(id);renderBar();
+ };
+ for(const key of ['84','85','QC_TABLE_EGG','QC_XP_BOTTLE','6406','QC16_LINGERING_BY_SPLASH.get(6406).potion']){
+  const id=await host(key);
+  await evalWith(host,setupThrow,id,3);
+  await host.mouse('mousePressed');
+  try{await poll(()=>host('!P.inv['+id+']&&!qcHeldThrow'),7000)}
+  catch(error){throw Error('Hold '+key+': '+JSON.stringify(await host("({qty:P.inv["+id+"],hand:hotbar[activeSlot],hold:!!qcHeldThrow,playing,desktop:qcDesktopPointer,mode:gameMode,target:document.elementFromPoint(innerWidth/2,innerHeight/2)?.id,log:qcChatOpen()})")),{cause:error})}
+  await host.mouse('mouseReleased');
+ }
+ await evalWith(host,setupThrow,300,5);
+ const pearlStart=await host('performance.now()');
+ async function rightTap(handle){await handle.mouse('mousePressed');await handle.mouse('mouseReleased')}
+ await rightTap(host);await rightTap(host);
+ assert.equal(await host('P.inv[300]'),4);
+ assert(await host('performance.now()')-pearlStart<1000,'rapid pearl clicks exceeded test window');
+ await pause(1060);
+ await rightTap(host);assert.equal(await host('P.inv[300]'),3);
+ await host.mouse('mousePressed');await poll(()=>host('P.inv[300]===2'),6000);await host.mouse('mouseReleased');
+ await pause(350);assert.equal(await host('P.inv[300]'),2);
+ await evalWith(host,setupThrow,84,6);
+ await host.mouse('mousePressed');await poll(()=>host('P.inv[84]===5'));
+ await host('toggleChat(true,false)');await pause(350);
+ assert.equal(await host('P.inv[84]'),5);assert.equal(await host('qcHeldThrow'),null);
+ await host('toggleChat(false,false)');await pause(280);assert.equal(await host('P.inv[84]'),5);
+ await host.mouse('mouseReleased');
+ await evalWith(host,setupThrow,84,6);
+ await host.mouse('mousePressed');await poll(()=>host('P.inv[84]===5'));
+ await host('activeSlot=1;renderBar()');await pause(320);assert.equal(await host('P.inv[84]'),5);
+ await host.mouse('mouseReleased');
+ console.log('PASS real right-button hold for potions, XP bottles, snowballs, ice shards and eggs, per-pearl 1s cooldown, chat and stack stop');
+
+ const mobile=await page(true);
+ await mobile(async()=>{await start(true,null,59104,'creative',{type:'flat',biome:'Plains',difficulty:'peaceful',allowCheats:true,structures:false});
+  show(true);hasStarted=true;for(const id of ['worlds','world-create','qc-profile-screen','qc-language-screen'])$(id).classList.add('hide');
+  globalThis.qcTestThrows=0;
+  const prev=qcThrowSplash;qcThrowSplash=(...a)=>{if(a[0]===QC_XP_BOTTLE)qcTestThrows++;return prev(...a)};
+ });
+ const xpId=await mobile('QC_XP_BOTTLE');
+ await evalWith(mobile,setupThrow,xpId,4);
+ const point=await mobile(()=>{const r=$('place').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});
+ await mobile.press('touchStart',[point]);
+ await poll(()=>mobile('qcTestThrows>=3'),12000);
+ await mobile.press('touchEnd',[]);
+ const mobileCount=await mobile('qcTestThrows');
+ await pause(320);
+ assert.equal(await mobile('qcTestThrows'),mobileCount);assert.equal(await mobile('P.inv[QC_XP_BOTTLE]'),4);
+ console.log('PASS real mobile Use hold repeats in Creative without consuming, and release stops');
+ await mobile.close();
+
  const guest=await page();
  const open=(h,nick,create,code='')=>evalWith(h,(nick,create,code)=>{
   qc15ShowNet();qc15SetMode('private');qc15Nick.value=nick;qc15Code.value=code;
   qc15PrivateUrl.value=location.origin.replace('http','ws');void qc15ConnectUI(create);
  },nick,create,code);
  const ready=handle=>poll(()=>handle('worldLoaded&&qc15Room?.ready'),90000);
- await open(host,'PotionHost',true);await ready(host);
- await open(guest,'PotionGuest',false,await host('qc15Room.code'));await ready(guest);
+ await host.front();await open(host,'PotionHost',true);await ready(host);
+ await guest.front();await open(guest,'PotionGuest',false,await host('qc15Room.code'));await ready(guest);
  await poll(()=>host("qc15Roster.some(p=>p.nick==='PotionGuest'&&p.ready)"));
  await evalWith(host,([potion])=>{
   gamerules.pvp=true;
@@ -232,6 +299,39 @@ try {
  await poll(()=>guest('P.inv[QC_XP_BOTTLE]===1&&qcMobXp>=3&&qcMobXp<=11&&testXpFx===1'));
  assert.equal(await host('qcMobXp'),fixture);
  console.log('PASS two clients: guest bottle throw consumes one, replicates impact, awards 3–11 guest XP without crediting host');
+ await host(()=>{
+  const a=qc15Room.accounts.get(qc15Roster.find(p=>p.nick==='PotionGuest').id);
+  a.inv[84]=5;a.hotbar[0]=84;a.activeSlot=0;a.invStacks=null;a.hotStacks=null;qc15SendInventory(a.netId,a);
+ });
+ await poll(()=>guest('P.inv[84]===5&&hotbar[0]===84'));
+ await guest('cfg.captureMouse=false');
+ await guest.mouse('mousePressed');
+ await poll(()=>guest('P.inv[84]<=2'),12000);
+ await guest.mouse('mouseReleased');const heldRemaining=await guest('P.inv[84]||0');
+ await pause(400);
+ assert(Math.abs(heldRemaining-(await guest('P.inv[84]||0')))<=1,'network throws continued after release');
+ console.log('PASS real guest hold sends only authenticated throwable actions and release stops on host');
+ const pearlNetwork=await host(()=>{
+  const a=qc15Room.accounts.get(qc15Roster.find(p=>p.nick==='PotionGuest').id),x=Math.floor(P.x),y=Math.floor(P.y),z=Math.floor(P.z)+7;
+  for(let dx=-1;dx<=1;dx++)for(let dz=-5;dz<=1;dz++){
+   setBlock(x+dx,y-1,z+dz,3);
+   setBlock(x+dx,y,z+dz,dz===-4?3:0);setBlock(x+dx,y+1,z+dz,dz===-4?3:0);
+  }
+  a.p=[x+.5,y,z+.5,0,-.12];a.inv[300]=3;a.hotbar[0]=300;a.activeSlot=0;a.invStacks=null;a.hotStacks=null;
+  qc15Send({type:'move',to:a.netId,data:a.p});qc15SendInventory(a.netId,a);
+  return {host:[P.x,P.z],guestZ:a.p[2]};
+ });
+ await poll(()=>guest('P.inv[300]===3&&hotbar[activeSlot]===300&&Math.abs(P.pitch+.12)<.02'));
+ await rightTap(guest);await rightTap(guest);
+ try{await poll(()=>guest('P.inv[300]===2&&P.z<'+(pearlNetwork.guestZ-1.5)),8000)}
+ catch(error){
+  const g=await guest('({qty:P.inv[300],p:[P.x,P.y,P.z],pitch:P.pitch,slot:hotbar[activeSlot]})');
+  const h=await host('(()=>{const a=qc15Room.accounts.get(qc15Roster.find(p=>p.nick==="PotionGuest").id);return {p:[P.x,P.y,P.z],guest:a.p,qty:a.inv[300],clock:a.throwClock?.pearl,pearls:qcPearls.map(q=>q.mesh.position.toArray())}})()');
+  throw Error('Peer pearl: '+JSON.stringify({fixture:pearlNetwork,g,h}),{cause:error});
+ }
+ const currentHost=await host('[P.x,P.z]');
+ assert(Math.hypot(currentHost[0]-pearlNetwork.host[0],currentHost[1]-pearlNetwork.host[1])<.7);
+ console.log('PASS guest pearl cooldown and authoritative teleport apply to thrower, not host');
 } finally {
  if(ws?.readyState===1)ws.send(JSON.stringify({id:99999999,method:'Browser.close'}));
  if(child.exitCode===null)await Promise.race([once(child,'exit'),pause(1500)]).catch(()=>{});

@@ -6,7 +6,7 @@ let qcPackAudioBuffers=new Map();
 const qcPackAudioTracks=new Map(),qcPackAudioShots=new Set();
 function qcPackAudioKeys(){
  return ['menu',...Object.keys(QC_SONGS).map(id=>'record-'+id),'click','brk','plc','jump','hurt','eat','hit','step','hiss','craft','mob','thunder',
-  'portal-nether','portal-end','portal-sift','rabbit','rabbit-hop','blab','blab-pet','bow','throw','step-water','step-soft','step-stone','land',
+  'portal-nether','portal-end','portal-sift','mob-horse-hoof',...Object.keys(qcFootSounds).map(x=>'mob-horse-hoof-'+x),'rabbit','rabbit-hop','blab','blab-pet','bow','throw','step-water','step-soft','step-stone','land',
   ...Object.keys(qcFootSounds).map(x=>'step-'+x),...Object.keys(QC_BLOCK_TONES).flatMap(x=>['break-'+x,'place-'+x]),
   ...Object.keys(QC_MOB_VOICES).map(x=>'mob-'+x),...Object.keys({...QC_MOB_VOICES,...QC_MOB_HURT_EXTRAS}).filter(x=>x!=='villager').map(x=>'mob-'+x+'-hurt'),'mob-hurt','villager-hurt','villager-death','villager-trade','villager-greet','village-bell','tnt-blast','crystal-blast','fire-crackle','fire-soul','fluid-water','fluid-pearl','fluid-lava'].filter((k,i,a)=>a.indexOf(k)===i);
 }

@@ -52,6 +52,7 @@ try{
  await poll(()=>run("typeof qcMountRegister==='function'&&typeof qc15NetTick==='function'"));
  const result=await run('('+async function(){
   if(!await qcEnterWorld([true,null,14592,'survival',{type:'flat',structures:false}],'overworld'))throw Error('world start');
+  show(true);for(const id of ['worlds','world-create','qc-profile-screen','qc-language-screen','qc15-network'])$(id)?.classList.add('hide');
   for(let x=8;x<=27;x++)for(let z=8;z<=27;z++)for(let y=24;y<=29;y++)setBlock(x,y,z,y===24?3:0,true);
   const horse=qcAddMob('horse',[12.5,25,12.5],{hp:20,coat:3,egg:QC_HORSE_EGG});
   if(!horse)throw Error('horse does not spawn');
@@ -69,20 +70,60 @@ try{
   const cached=worldPayload().qcSpecialMobs.find(m=>m.type==='horse');
   use(horse,1.1,0);
   const seated=qcMountForPlayer()===horse&&P.y>horse.y+1;
+  const point=horse.y,charge=(frames)=>{
+   keys[cfg.hotkeys.jump]=true;
+   for(let i=0;i<frames;i++){qcMountLocalStep(.02,0,0);qcMountStepMob(horse,.02)}
+   qcMountJumpHUD(true);
+   const hud=$('qc-horse-jump'),pressed={still:Math.abs(horse.y-point)<.06,visible:!hud.hidden,fill:hud.firstElementChild.value,charged:hud.classList.contains('charged')};
+   delete keys[cfg.hotkeys.jump];
+   qcMountLocalStep(.02,0,0);qcMountStepMob(horse,.02);qcMountJumpHUD(true);
+   const velocity=horse.vy;let top=horse.y;
+   for(let i=0;i<65;i++){qcMountLocalStep(.02,0,0);qcMountStepMob(horse,.02);top=Math.max(top,horse.y)}
+   return {pressed,velocity,height:top-point,hidden:hud.hidden};
+  };
+  const tap=charge(4),charged=charge(37);
+  const timedJump=tap.pressed.still&&charged.pressed.still&&tap.pressed.visible&&charged.pressed.visible&&charged.pressed.charged&&!tap.pressed.charged&&charged.height>2.9&&charged.height>tap.height+1.7&&charged.hidden;
   const z=horse.z;
   for(let i=0;i<10;i++){qcMountLocalStep(.025,1,0);qcMountStepMob(horse,.025)}
   const move=z-horse.z;
+  // Raise and lower a one-block step, then show that a wall can still be backed away from.
+  Object.assign(horse,{x:23.5,y:25,z:23.5,vy:0});P.yaw=0;
+  for(let x=22;x<=24;x++)for(let z=20;z<=22;z++)setBlock(x,25,z,3,true);
+  for(let i=0;i<15;i++){qcMountLocalStep(.02,1,0);qcMountStepMob(horse,.02)}
+  const steps=horse.z<21.55&&horse.y>25.9;
+  for(let x=22;x<=24;x++)for(let y=25;y<=29;y++)setBlock(x,y,20,3,true);
+  for(let i=0;i<12;i++){qcMountLocalStep(.02,1,0);qcMountStepMob(horse,.02)}
+  const wall=horse.z>20.9,atWall=horse.z;
+  for(let i=0;i<14;i++){qcMountLocalStep(.02,-1,0);qcMountStepMob(horse,.02)}
+  const resumed=horse.z>atWall+.5;
+  Object.assign(horse,{x:14.5,y:25,z:14.5,vy:0});
+  keys[cfg.hotkeys.jump]=true;
+  for(let i=0;i<22;i++){qcMountLocalStep(.02,1,0);qcMountStepMob(horse,.02)}
+  const charging=horse.qcMountJumpCharge>.25;
+  // Return to level terrain without allowing this fixture to walk outside its patch.
+  Object.assign(horse,{x:14.5,y:25,z:14.5,vy:0});
+  dispatchEvent(new Event('blur'));
+  for(let i=0;i<13;i++)qcMountStepMob(horse,.02);
+  const focusRecovery=charging&&!qcHeld('jump')&&horse.qcMountJumpCharge===0&&horse.y<25.1&&Math.abs(horse.z-14.5)<.01;
+  for(let i=0;i<5;i++){qcMountLocalStep(.02,1,0);qcMountStepMob(horse,.02)}
+  const canMoveAfterBlur=horse.z<14.2;
   const gate=[14,25,14];setBlock(...gate,239,true);horse.x=14.5;horse.y=25;horse.z=14.5;qcMountLocalStep(0,0,0);
   if(!await qcTravel('sift',false,{portal:true,portalCell:gate}))throw Error('horse portal rejected');
   const sift=mobs.find(m=>m.kind==='horse');
   const outbound=!!sift&&sift.tame&&sift.qcSaddle&&sift.qcHorseArmor===13446&&sift.hp===24&&qcMountForPlayer()===sift;
   const exit=[N/2,24,N/2-4];
   if(!await qcTravel('overworld',false,{portal:true,portalCell:exit}))throw Error('horse return rejected');
+  show(true);
   const back=mobs.filter(m=>m.kind==='horse');
   const roundTrip=back.length===1&&back[0].hp===24&&back[0].qcSaddle&&back[0].qcHorseArmor===13446&&qcMountForPlayer()===back[0];
   if(!qcMountDismount(back[0]))throw Error('horse dismount rejected');
+  aim(back[0],1.1);equip(0);keys[cfg.hotkeys.crouch]=true;const strip=act(true,false);
+  delete keys[cfg.hotkeys.crouch];
+  const armorRemoval=strip&&!back[0].qcHorseArmor&&back[0].qcSaddle&&P.inv[13446]===1;
+  aim(back[0],1.1);activeSlot=qcHotStackRefs.findIndex(ref=>ref?.[0]===13446);
+  if(activeSlot<0||!act(true,false)||back[0].qcHorseArmor!==13446)throw Error('reattach armor');
   const pen='pig',pigEgg=EGG_ID.get(pen);
-  if(!spawnEggMob(pigEgg,22.5,25,22.5,{hp:7}))throw Error('pig does not spawn');
+  if(!spawnEggMob(pigEgg,24.5,25,15.5,{hp:7}))throw Error('pig does not spawn');
   const pig=mobs.at(-1);
   use(pig,.55,QC_SADDLE);use(pig,.55,0);
   const pigSeat=qcMountForPlayer()===pig;
@@ -112,13 +153,13 @@ try{
   const persistence=mobs.some(m=>m.kind==='horse'&&m.qcHorseArmor===13446&&m.tame&&m.qcSaddle)&&count()===1&&distant;
   if(!await qcEnterWorld([true,null,94812,'creative',{type:'single',biome:'Plains',structures:false}],'overworld'))throw Error('generating Plains');
   const native=mobs.filter(m=>m.kind==='horse'&&!m.placedEgg).length;
-  return {tame,gear,seated,move,outbound,roundTrip,pigSeat,noSteer,pigSteer,saved,recipe,cached:cached?.qcHorseArmor,armorMaterials,breeding,cooldown,persistence,native};
+  return {tame,gear,seated,move,outbound,roundTrip,pigSeat,noSteer,pigSteer,saved,recipe,cached:cached?.qcHorseArmor,armorMaterials,breeding,cooldown,persistence,native,timedJump,armorRemoval,charged,tap,steps,wall,resumed,focusRecovery,canMoveAfterBlur};
  }.toString()+')()');
  console.log(result);
  assert.equal(result.cached,13446);
  assert(result.move>1.25);
  assert(result.native>0&&result.native<=4,'No naturally generated horses');
- for(const k of ['tame','gear','seated','outbound','roundTrip','pigSeat','noSteer','pigSteer','saved','recipe','armorMaterials','breeding','cooldown','persistence'])assert.equal(result[k],true,k);
+ for(const k of ['tame','gear','seated','outbound','roundTrip','pigSeat','noSteer','pigSteer','saved','recipe','armorMaterials','breeding','cooldown','persistence','timedJump','armorRemoval','steps','wall','resumed','focusRecovery','canMoveAfterBlur'])assert.equal(result[k],true,k);
  assert.deepEqual(log,[]);
  console.log('PASS natural horses, taming and breeding, nine armors, save persistence, Sift round trip and carrot-steered pig');
 }finally{
