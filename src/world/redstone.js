@@ -511,7 +511,7 @@ function qcRSMovable(p,id){
  if(!inside(...p)||p[1]<=MIN_Y||!id||isLava(id)||isWater(id))return false;
  if(id===11||id===OBSIDIAN_ID||id===QC_REINFORCED_DEEPSLATE||id===239||qcLegacySiftFrame(p,id)||qcProtectedPortalBlock(id))return false;
  const key=idx(...p);
- if(SHAPED.has(id)||qcRSForm(id)||qcOrdinaryChest(p)||id===451||id===479||id===452||id===221||id===QC_BREWER||
+ if(SHAPED.has(id)&&!SLAB_VARIANTS.has(id)||qcRSForm(id)||qcOrdinaryChest(p)||id===451||id===479||id===452||id===221||id===QC_BREWER||
    typeof qcHopperId==='function'&&qcHopperId(id)||qc15IsFurnace(id)||id===QC15_LECTERN||QC_PORTAL_BLOCKS.has(id)||
    qcWorldChests.has(key)||qcBedColors.has(key)||qc15DoubleSlabs.has(key)||qcWaterUnderBlocks.has(key)||
    qcNotePitches.has(key)||qcHives.has(key)||id===78&&fuses.some(f=>f.x===p[0]&&f.y===p[1]&&f.z===p[2]))return false;
@@ -820,11 +820,11 @@ function qcRSUse(p,id){
  if(f.kind==='comparator'){qcRSChange(p,f.base+f.dir+(1-f.mode)*4+(f.on?8:0));sfx('click');return true}
  return false;
 }
-function qcRSPlacement(id,p,h){
- const f=qcRSForm(id);
- if(id===QC_REDSTONE_DUST)return qcRSSupport(p)&&!get(...p)?QC_RS_WIRE:-1;
+function qcRSPlacement(id,p,h,replaceSnow=false){
+ const f=qcRSForm(id),occupied=!replaceSnow&&get(...p);
+ if(id===QC_REDSTONE_DUST)return qcRSSupport(p)&&!occupied?QC_RS_WIRE:-1;
  if(!f)return id;
- if(f.dir==null)return (qcRSAttachable(id)||qcRSPlate(id))&&(!qcRSAttachmentOK(p,qcRSAttachable(id)?qcRSMount(p,h):0)||get(...p))?-1:id;
+ if(f.dir==null)return (qcRSAttachable(id)||qcRSPlate(id))&&(!qcRSAttachmentOK(p,qcRSAttachable(id)?qcRSMount(p,h):0)||occupied)?-1:id;
  if((f.kind==='repeater'||f.kind==='comparator')&&!qcRSSupport(p))return -1;
  let dir=((Math.round(P.yaw/(Math.PI/2))%4)+4)%4;
  const forward=['repeater','comparator','observer','commandBlock'].includes(f.kind);

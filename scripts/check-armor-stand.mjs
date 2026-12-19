@@ -99,6 +99,89 @@ try{
  for(const [name,value] of Object.entries(tested))assert.equal(value,true,name+' '+JSON.stringify(tested));
  console.log('PASS 3D armor stand placement, four armor slots, trophy/turtle switching, sword and shield; light/glint, save/replica, and Survival loot with exact metadata');
 
+ const physicsAndHands=await run('('+function(){
+  qcStandClear();playing=false;gameMode='survival';const y=29,z=55.5,x=59.5,bx=Math.floor(x),bz=Math.floor(z);
+  for(let i=bx-3;i<=bx+3;i++)for(let j=bz-2;j<=bz+3;j++){
+   setBlock(i,y-3,j,3);
+   for(let k=y-2;k<=y+3;k++)setBlock(i,k,j,0);
+  }
+  const buy=id=>{giveToHotbar(id,1,undefined,false);qcSetHotStack(0,id,0);activeSlot=0;};
+  const at=(side,height,dist=2.3)=>Object.assign(P,{x:x+side,y,z:z+dist,yaw:0,pitch:Math.atan2(height-eyeOffset,dist-.29),hp:20});
+  setBlock(bx,y-1,bz,3);
+  const s=qcStandCreate([x,y,z],0),spawnBefore=mobs.length;
+  at(.351,1.03);const right=qcStandAim()?.slot===4;
+  const egg=EGG_ID.get('cow');buy(egg);
+  const beforeEgg=P.inv[egg];
+  qcUsePress('test');const eggHeld=s.slots[4]?.[0]===egg&&mobs.length===spawnBefore&&(P.inv[egg]||0)===beforeEgg-1;
+  at(-.351,1.03);const left=qcStandAim()?.slot===5;
+  buy(QC_ARMOR_STAND);const beforeStand=P.inv[QC_ARMOR_STAND];
+  qcUsePress('test');const itemHeld=s.slots[5]?.[0]===QC_ARMOR_STAND&&qcArmorStands.size===1&&(P.inv[QC_ARMOR_STAND]||0)===beforeStand-1;
+  const plate=[...SLAB_VARIANTS].find(([,v])=>v.block===3&&!v.top)?.[0]??[...SLAB_VARIANTS].find(([,v])=>!v.top)?.[0];
+  const dir=QC_RS_DIR.findIndex(d=>d[0]===1),piston=QC_RS_PISTON+dir;
+  setBlock(bx-2,y,bz,piston);setBlock(bx-1,y,bz,plate);
+  qcRSPiston([bx-2,y,bz],qcRSForm(piston),true);
+  for(let i=0;i<15;i++)qcStandPhysics(.04);
+  const slab=get(bx,y,bz)===plate&&s.p[1]===y&&s.slots[5]?.[0]===QC_ARMOR_STAND;
+  setBlock(bx,y,bz,0);setBlock(bx,y-1,bz,0);
+  qcStandPhysics(.06);const slipping=s.p[1]<y&&s.p[1]>y-1;
+  for(let i=0;i<26;i++)qcStandPhysics(.04);
+  const landed=s.p[1]===y-2&&s.vy===0&&s.slots[4]?.[0]===egg&&s.mesh.position.y===s.p[1]&&qcArmorStands.size===1;
+  qcStandClear();
+  setBlock(bx,y-1,bz,3);setBlock(bx,y,bz,SNOW_LAYERS[1]);
+  const raised=y+snowDepth(SNOW_LAYERS[1])/8;
+  buy(QC_ARMOR_STAND);at(0,raised-y);
+  P.pitch=-Math.atan2(P.y+eyeOffset-raised,2.3);
+  qcUsePress('test');
+  const snowy=[...qcArmorStands.values()][0],onSnow=snowy?.p[1]===raised&&get(bx,y,bz)===SNOW_LAYERS[1];
+  for(let i=0;i<10;i++)qcStandPhysics(.025);
+  const stable=snowy?.p[1]===raised;
+  return {right,left,eggHeld,itemHeld,slab,slipping,landed,onSnow,stable,diag:{ray:ray()?.c,p:snowy?.p,raised}};
+ }.toString()+')()');
+ for(const [name,value] of Object.entries(physicsAndHands))if(name!=='diag')assert.equal(value,true,name+' '+JSON.stringify(physicsAndHands));
+ console.log('PASS precise hands use without spawning, piston lower slab embeds, support removal drops exact equipped stand, and snow layer placement is stable');
+ const swap=await run('('+function(){
+  qcStandClear();playing=false;gameMode='creative';const [x,y,z]=[59.5,29,55.5];
+  setBlock(Math.floor(x),y,Math.floor(z),0);
+  const s=qcStandCreate([x,y,z],0),sword=QC_TOOL_IDS.sword[2],shield=QC_SHIELD;
+  const sourceWear={r:19,e:{sharp:2}},oldShield=41,dropsBefore=drops.length;
+  const equipment=(inv,wear={})=>{
+   P.inv={...inv};hotbar=Array(9).fill(0);qcInvWear=Object.assign(Object.create(null),wear);
+   qcLoadStacks({});activeSlot=3;
+  };
+  const aim=()=>Object.assign(P,{x:x+.35,y,z:z+2.3,yaw:0,pitch:Math.atan2(1.03-eyeOffset,2.01),hp:20});
+  const old=(id,wear,copied=false)=>{s.slots[4]=[id,wear,copied];qcStandSync(s);};
+  const use=()=>{aim();if(qcStandAim()?.slot!==4)throw Error('hand aim');qcUsePress('test');};
+  equipment({[sword]:1,[shield]:1,3:64*34},{[sword]:[sourceWear],[shield]:[113]});
+  qcSetHotStack(0,shield,0);qcSetHotStack(activeSlot,sword,0);old(shield,oldShield,true);
+  const startsFull=qcInventoryUsed()===QC_INVENTORY_CAP;
+  use();
+  const itemWear=(id,index)=>qcWearValue(id,qcInvWear[id]?.[qcStackOffset(id,index)]);
+  const exact=hotbar[3]===shield&&itemWear(shield,qcHeldStack(shield))===oldShield&&hotbar[0]===shield&&
+   itemWear(shield,qcHotStackRefs[0][1])===113&&!P.inv[sword]&&P.inv[shield]===2&&qcInventoryUsed()===QC_INVENTORY_CAP&&
+   s.slots[4][0]===sword&&s.slots[4][1]?.r===19&&s.slots[4][1]?.e?.sharp===2&&s.slots[4][2]===false;
+  if(!exact)throw Error(JSON.stringify({bar:hotbar,refs:qcHotStackRefs,inv:P.inv,gear:qcInvWear,stand:s.slots[4],used:qcInventoryUsed(),sword,shield,activeSlot,held:qcHeldStack(shield)}));
+  const saved=worldPayload(),stored=saved.qcArmorStands.find(row=>row[0]===s.key);
+  const persisted=stored?.[3][4]?.[1]?.e?.sharp===2&&saved.hotStacks[3][0]===shield&&saved.invWear[shield].length===2;
+
+  equipment({2:64*34,3:16,4:63});qcSetHotStack(3,3,0);qcSetHotStack(7,4,0);old(4,null);
+  use();
+  const remainder=hotbar[3]===4&&P.inv[4]===64&&P.inv[3]===15&&hotbar[7]===3&&s.slots[4][0]===3&&qcInventoryUsed()===QC_INVENTORY_CAP;
+
+  equipment({3:64*36});qcSetHotStack(3,3,0);old(shield,oldShield);
+  const frozen=JSON.stringify([worldPayload().invStacks,qcHotStackRefs,s.slots[4]]);
+  use();
+  const refused=frozen===JSON.stringify([worldPayload().invStacks,qcHotStackRefs,s.slots[4]])&&
+   $('item-toast').textContent.length>0&&P.inv[3]===64*36&&hotbar[3]===3;
+  s.slots[4]=null;qcStandSync(s);use();
+  const emptyUnchanged=P.inv[3]===64*36&&s.slots[4][0]===3&&s.slots[4][2]===true;
+
+  equipment({[sword]:1},{[sword]:[sourceWear]});qcOffHand=[sword,0];old(shield,oldShield);use();
+  const offhand=hotbar[3]===shield&&!qcOffHand&&s.slots[4][0]===sword&&itemWear(shield,qcHeldStack(shield))===oldShield;
+  return {startsFull,exact,persisted,remainder,refused,emptyUnchanged,offhand,noDrops:drops.length===dropsBefore};
+ }.toString()+')()');
+ assert.deepEqual(swap,{startsFull:true,exact:true,persisted:true,remainder:true,refused:true,emptyUnchanged:true,offhand:true,noDrops:true});
+ console.log('PASS Creative hand swap binds exact returned gear to the active slot; metadata, full bag, partial and refused stacks, empty slot and offhand are safe');
+
 }finally{
  const exited=child.exitCode!==null||child.signalCode!==null?Promise.resolve():once(child,'exit').catch(()=>{});
  if(closeBrowser)await Promise.race([closeBrowser().catch(()=>{}),pause(500)]);

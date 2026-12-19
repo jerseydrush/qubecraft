@@ -112,4 +112,12 @@ Download the example from Settings → Resource pack. Old texture-only packs sti
 - World boats have larger hulls and wider bench spacing for two passengers. Only the front player steers.
 - Mounted horses can step up one block if the rider has headroom. Losing focus clears held steering and jump input.
 - Rapid crouching during knockback no longer causes a player to slip through the floor; crouching remains supported at block and slab edges.
+- Armor stands fall when their support is removed, can be placed on thin snow, and survive a slab pushed into their base. Aim at a hand to give it an item without using it.
+- F3+B also shows hitboxes for armor stands, boats, minecarts, item frames and End crystals.
+- The `@n` selector chooses the nearest matching entity. Use `/tp` to move stands, boats and minecarts; carts need a free rail and item frames cannot teleport. `/kill` also recognizes frames, stands, boats and carts.
+- Leads pull horses over steps. During Creative flight, leashed mobs can rise, hover and descend gently without fall damage when landing.
+- Torches and other partial blocks can replace thin snow layers. Matching slabs form a double slab, which still drops two slabs instead of the full material block. Block light of 11 or more melts regular ice and snow layers; daylight and redstone torches do not.
+- In Creative, replacing equipment on an armor stand swaps it with the selected item while preserving durability and enchantments.
+- Shields have a full 3D model in the player's and armor stand's hands. Axes bypass shielding. Unbreaking reduces shield wear, and Mending repairs eligible items in either hand.
+- Melee hits while falling after a jump deal 1.5x damage and emit critical particles. Thorns I–III can retaliate against attacking mobs; enchanted books can be found as dungeon loot.
 - The startup message shows game release 1.6.1 separately from the unchanged WebSocket protocol 1.5.

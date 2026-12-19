@@ -103,6 +103,63 @@ try {
  });
  assert.deepEqual(solo,{malformedUnaffected:true,exactIdOnly:true,specific:true,variant:true,noEggType:true,itemOnly:true,cleared:true,playerAndWorldSafe:true,suggested:true,sharedSurvived:true});
  console.log('PASS type/namespaced/variant/non-egg mobs, invalid syntax, ID, items, boat and bare @e; player and voxel untouched');
+ const fixtures=await host(()=>{
+  const x=Math.floor(P.x),y=Math.floor(P.y),z=Math.floor(P.z),home=[P.x,P.y,P.z];
+  const frame=(dx,glow)=>{
+   const p=[x+dx,y,z],k=idx(...p),face=5,key=k*6+face,row={k,face,item:31,wear:[],glow,copied:false};
+   setBlock(...p,3);qcFrames.set(key,row);qcFrameRender(key,row);return key;
+  };
+  const normal=frame(2,false),glow=frame(4,true);
+  const near=qcStandCreate([x+.5,y,z+1.5],.4),far=qcStandCreate([x+.5,y,z+4.5],.7);
+  near.slots[5]=[31,null,false];qcStandSync(near);
+  const itemMesh=near.gear[5],sameStand=qcArmorStands.get(near.key)===near;
+  runCmd('/tp @n[type=item_frame] '+[x+8.5,y,z+3.5].join(' '));
+  const anchored=qcFrames.has(normal)&&qcFrames.has(glow);
+  const target=[x-3.5,y,z-2.5];
+  runCmd('/tp @n[type=armor_stand] '+target.join(' '));
+  const standMoved=JSON.stringify(near.p)===JSON.stringify(target)&&near.mesh.position.toArray().join()===target.join()&&
+   near.gear[5]===itemMesh&&near.slots[5][0]===31&&near.yaw===.4&&far.p[2]===z+4.5&&sameStand;
+  const boat=qcCreateBoat(x+.5,y+.025,z+8.5,0,1660),other=qcCreateBoat(x+.5,y+.025,z+11.5,0,1662);
+  qcBoatAttach(boat,'local');
+  const boatTarget=[x+4.5,y,z+8.5];
+  runCmd('/tp @n[type=birch_boat] '+boatTarget.join(' '));
+  const boatMoved=boat.x===boatTarget[0]&&boat.z===boatTarget[2]&&qcRidingBoat===boat&&boat.seats[0]==='local'&&P.x===boat.x&&other.x===x+.5;
+  qcBoatDetach(boat,'local');qcSetTravelPoint(home);
+  const rails=[[x+10,y,z+2],[x+11,y,z+2],[x+12,y,z+2]];
+  for(const p of rails){setBlock(p[0],p[1]-1,p[2],3);setBlock(...p,QC_RAIL)}
+  const cart=qcTransportNewCart(QC_CHEST_CART,rails[0]),tnt=qcTransportNewCart(QC_TNT_CART,rails[2]);
+  cart.slots[0]=[31,3,null];tnt.fuse=2;
+  runCmd('/tp @n[type=chest_minecart] '+rails[2].join(' '));const occupied=cart.p.join()===rails[0].join();
+  runCmd('/tp @n[type=chest_minecart] '+rails[1].join(' '));
+  const cartMoved=cart.p.join()===rails[1].join()&&cart.slots[0][0]===31&&cart.slots[0][1]===3&&tnt.fuse===2;
+  P.yaw=Math.PI/2;
+  qcSetTravelPoint([rails[1][0]+.5,y,rails[1][2]+1.5]);
+  runCmd('/tp @n[type=chest_minecart] @s');
+  const cartTurn=cart.qcRouteHint?.join()===rails[0].join()&&Math.abs(cart.yaw+Math.PI/2)<1e-6;
+  cart.speed=1;qcTransportStep(.025);
+  const followsRail=cart.to?.join()===rails[0].join()&&cart.qcRouteHint===null;
+  qcSetTravelPoint(home);
+  runCmd('/tp @n[type=birch_boat] @s');
+  const boatTurn=Math.abs(boat.yaw-P.yaw)<1e-6&&boat.mesh.rotation.y===boat.yaw;
+  const rabbit=qcAddMob('rabbit',[x+9.5,y,z+9.5],{hp:6,egg:EGG_ID.get('rabbit'),yaw:0});
+  runCmd('/tp @n[type=rabbit] @s');
+  const mobTurn=!!rabbit&&Math.abs(rabbit.yaw-(P.yaw+Math.PI))<1e-6&&rabbit.mesh.rotation.y===rabbit.yaw;
+  const hints=qcCommandMoreSuggestions('/tp @n[type=armor_s').includes('/tp @n[type=armor_stand]')&&
+   qcCommandMoreSuggestions('/kill @e[type=glow_i').includes('/kill @e[type=glow_item_frame]');
+  const dropsBefore=drops.length,held=P.inv[31]||0,player=P.hp;
+  runCmd('/kill @n[type=glow_item_frame]');
+  const glowOnly=!qcFrames.has(glow)&&qcFrames.has(normal)&&!qcFrameMeshes.has(glow);
+  runCmd('/kill @n[type=armor_stand]');
+  const nearestKilled=[near,far].filter(v=>!qcArmorStands.has(v.key)).length===1;
+  runCmd('/kill @e[type=boat]');runCmd('/kill @e[type=minecart]');runCmd('/kill @e');
+  const saved=worldPayload();
+  return {anchored,standMoved,boatMoved,occupied,cartMoved,cartTurn,followsRail,boatTurn,mobTurn,hints,glowOnly,nearestKilled,
+   clean:qcFrames.size===0&&qcFrameMeshes.size===0&&qcArmorStands.size===0&&qcBoats.length===0&&qcTransportCarts.size===0,
+   noDup:drops.length===0&&dropsBefore===0&&(P.inv[31]||0)===held&&P.hp===player,
+   saved:saved.qcFrames.length===0&&saved.qcTransport.c.length===0&&qcStandRows().length===0};
+ });
+ assert.deepEqual(fixtures,{anchored:true,standMoved:true,boatMoved:true,occupied:true,cartMoved:true,cartTurn:true,followsRail:true,boatTurn:true,mobTurn:true,hints:true,glowOnly:true,nearestKilled:true,clean:true,noDup:true,saved:true});
+ console.log('PASS @n selects nearest; equipped stand and boat rider move intact; free rails required; no duplicate items, frame meshes or stale saved entries');
  const open=(h,nick,create,code='')=>evalWith(h,(mode,relay,nick,create,code)=>{
   qc15ShowNet();qc15SetMode(mode);qc15Nick.value=nick;qc15Code.value=code;
   qc15Direct.value=location.host;qc15PrivateUrl.value=location.origin.replace('http','ws');
@@ -115,6 +172,24 @@ try {
  await poll(()=>host("qc15Roster.some(p=>p.nick==='KillGuest'&&p.ready)"));
  await guest("cfg.lang='en'");await host("cfg.lang='en'");
  const command=(handle,line)=>evalWith(handle,line=>runCmd(line),line);
+ const standKey=await host(()=>{
+  const x=Math.floor(P.x),y=Math.floor(P.y),z=Math.floor(P.z);
+  const s=qcStandCreate([x+5.5,y,z+6.5],.5);s.slots[5]=[31,null,false];qcStandSync(s);
+  const a=[x+6,y,z],k=idx(...a),face=5,row={k,face,item:31,wear:[],glow:false,copied:false};
+  setBlock(...a,3);qcFrames.set(k*6+face,row);qcFrameRender(k*6+face,row);
+  return s.key;
+ });
+ await poll(()=>guest('qcArmorStands.has('+standKey+')&&qcFrames.size===1'));
+ const standBefore=await guest('qcArmorStands.get('+standKey+').p');
+ await guest('P.yaw=.77');
+ await poll(()=>host("Math.abs(qc15Room.accounts.get(qc15Roster.find(p=>p.nick==='KillGuest').id).p[3]-.77)<.001"));
+ await command(host,'/tp @n[type=armor_stand] KillGuest');
+ await poll(()=>guest('JSON.stringify(qcArmorStands.get('+standKey+')?.p)!=='+JSON.stringify(JSON.stringify(standBefore))));
+ const replicated=await guest('(()=>{const s=qcArmorStands.get('+standKey+');return !!s.gear[5]&&Math.hypot(s.p[0]-P.x,s.p[2]-P.z)<5&&Math.abs(s.yaw-.77)<.001&&s.mesh.rotation.y===s.yaw})()');
+ assert(replicated);
+ await command(host,'/kill @e[type=armor_stand]');await command(host,'/kill @e[type=item_frame]');
+ await poll(()=>guest('qcArmorStands.size===0&&qcFrames.size===0&&qcFrameMeshes.size===0'));
+ console.log('PASS LAN exact-nickname destination for nearest stand, gear intact, then authoritative removal without ghost frame or stand');
  await guest("qc15Action('operator-command',{line:'/kill @a',operator:true})");
  await poll(()=>guest("qcChatLog.some(s=>s.includes('Only the host or an operator'))"));
  assert.equal(await host('P.hp'),20);assert.equal(await guest('P.hp'),20);

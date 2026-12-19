@@ -115,9 +115,67 @@ try {
   qcRemoveBoat(boat);check(!qcLeads.has(boat)&&drops.filter(d=>d.id===QC_LEAD).length===2,'boat removal releases its lead once');
   qcLeadReceive([frame.leads[0],Array(6).fill(Infinity)]);
   check(qcLeadRemoteRows.length===1,'guest validates received rope data');
+  const horse=qcAddMob('horse',[26.5,y,17.5],{hp:26,egg:QC_HORSE_EGG});
+  check(!!horse,'spawn adult horse for leash');
+  giveToHotbar(QC_LEAD,1);check(qcSetHotStack(activeSlot,QC_LEAD,0),'hold fresh lead');
+  aim(horse.x,horse.y+1.05,horse.z);
+  check(aimMob(4)===horse&&act(true,false)&&qcLeads.has(horse)&&!horse.qcMountRider,'real horse interaction attaches lead instead of mounting');
+  horse.wander=90;horse.target=null;P.yaw=Math.PI;P.pitch=0;
+  const forward=cfg.hotkeys.forward,step=()=>{qcLeadBegin();physics(.025);updateMobs(.025);qcLeadStep(.025)};
+  const from=horse.z;
+  try{keys[forward]=true;for(let i=0;i<42;i++)step()}finally{delete keys[forward]}
+  check(horse.z>from+2.4&&Math.hypot(P.x-horse.x,P.z-horse.z)<4.7,'walking visibly tows a horse in the real simulation');
+  gameMode='creative';P.fly=true;
+  const baseline=horse.y;
+  try{jumping=true;for(let i=0;i<48;i++)step()}finally{jumping=false}
+  check(horse.y>baseline+2.4&&qcLeads.has(horse),'creative flight lifts attached horse');
+  for(let i=0;i<30;i++)step();
+  const midair=horse.y;
+  for(let i=0;i<20;i++)step();
+  check(Math.abs(horse.y-midair)<.55&&horse.y>baseline+3.9,'horse stays suspended rather than falling between updates');
+  const hp=horse.hp;
+  try{touchCrouch=true;for(let i=0;i<38;i++)step()}finally{touchCrouch=false}
+  check(horse.y<midair-2&&horse.y>baseline-.03,'descending follows lower target without falling through ground');
+  P.fly=false;for(let i=0;i<70;i++)step();
+  check(horse.hp===hp&&horse.y>baseline-.03&&horse.y<baseline+.18,'controlled landing is gentle and releases support on the ground');
+  const wallZ=Math.floor(horse.z)+2,wallX=Math.floor(horse.x);
+  for(let xx=wallX-2;xx<=wallX+2;xx++)for(let yy=y;yy<y+4;yy++)setBlock(xx,yy,wallZ,3,true);
+  Object.assign(P,{x:horse.x,y,z:wallZ+4,fly:false,vx:0,vy:0,vz:0});
+  for(let i=0;i<32;i++)step();
+  check(horse.z<wallZ-.39,'horizontal lead stops at walls with horse-sized clearance');
+  for(let xx=wallX-2;xx<=wallX+2;xx++)for(let yy=y+1;yy<y+4;yy++)setBlock(xx,yy,wallZ,0,true);
+  // A low step should be crossed (keep a broad top under the full body).
+  for(let xx=wallX-2;xx<=wallX+2;xx++)for(let zz=wallZ;zz<=wallZ+3;zz++)setBlock(xx,y,zz,3,true);
+  P.y=y+1;P.z=wallZ+4.0;let peak=horse.y;
+  for(let i=0;i<64;i++){step();peak=Math.max(peak,horse.y)}
+  check(horse.z>wallZ+.5&&peak>y+.96,'towed horse climbs a one-block step instead of stalling');
+  qcLeadRelease(horse,false);
+  // Unlike horses, ordinary pigs have normal fall damage. Confirm the slow
+  // landing also works on that path, and separation restores ordinary gravity.
+  check(spawnEggMob(pigEgg,30.5,y,18.5),'spawn ordinary pig');
+  const flyer=mobs.at(-1);
+  giveToHotbar(QC_LEAD,1);check(qcSetHotStack(activeSlot,QC_LEAD,0),'hold lead for second passenger');
+  aim(flyer.x,flyer.y+.3,flyer.z);
+  check(act(true,false)&&qcLeads.has(flyer),'normal interaction leashes a second mob');
+  const xx=Math.floor(flyer.x),zz=Math.floor(flyer.z);
+  for(let a=xx-2;a<=xx+2;a++)for(let z=zz-2;z<=zz+3;z++)setBlock(a,y+2,z,3,true);
+  P.fly=true;P.y=y+5;
+  for(let i=0;i<42;i++)step();
+  check(flyer.y<y+1.70,'leash never pulls a mob through a ceiling');
+  for(let a=xx-2;a<=xx+2;a++)for(let z=zz-2;z<=zz+3;z++)setBlock(a,y+2,z,0,true);
+  P.y=y+7.6;for(let i=0;i<55;i++)step();
+  check(flyer.y>y+5.0&&qcLeadControlsAir(flyer),'small mob can also hover on a lead');
+  const safe=flyer.hp;P.y=y+1.2;
+  for(let i=0;i<78;i++)step();
+  check(flyer.y<y+.17&&flyer.hp===safe&&!qcLeadControlsAir(flyer),'ordinary mob lands without normal fall damage');
+  P.y=y+5.5;for(let i=0;i<42;i++)step();
+  const airborne=flyer.y;qcLeadRelease(flyer,false);
+  for(let i=0;i<20;i++)step();
+  check(!qcLeadControlsAir(flyer)&&flyer.y<airborne-1,'detaching immediately restores gravity');
   return {loot:loot.length,light:hostLight};
  });
  assert.ok(report.loot&&report.light>0);
+ console.log('PASS local horse follows walking and lifts, hovers, lowers, and lands; walls, steps, ceiling, pig landing and detach');
  assert.ok(await run(async()=>{
   if(!await qcEnterWorld([false,qcLeadSavedFixture],'overworld'))throw Error('saved world reload');
   return [...qcLeads].some(([mob,record])=>mobs.includes(mob)&&mob.kind==='pig'&&record.paid&&record.fence.join(',')===qcLeadSavedFixture.qcLeads[0].f.join(','));
@@ -149,6 +207,28 @@ try {
  });
  await poll(()=>guest("qcLeadRemoteRows.length===1&&qcLeadVisuals[0]?.visible&&!P.inv[QC_LEAD]&&!qcRidingBoat"));
  console.log('PASS real LAN guest leashes a boat through normal use rather than mounting, spends the item and renders the host-owned rope');
+ await host(()=>{
+  qcLeadRelease(qcLeadTestBoat,false);
+  for(let x=106;x<111;x++)for(let z=96;z<107;z++)setBlock(x,29,z,3,true);
+  const a=[...qc15Room.accounts.values()][0];
+  const horse=qcAddMob('horse',[108.5,30,98.5],{hp:26,egg:QC_HORSE_EGG});
+  if(!horse)throw Error('LAN horse does not spawn');
+  horse.wander=90;horse.target=null;globalThis.qcLeadTestHorse=horse;
+  a.mode='creative';a.p=[108.5,30,101.2,0,Math.atan2(31.07-31.62,2.7)];
+  a.inv={ [QC_LEAD]:1 };a.invStacks=[[QC_LEAD,[1]]];a.hotbar.fill(0);a.hotbar[0]=QC_LEAD;a.hotStacks=[[QC_LEAD,0]];a.activeSlot=0;
+  qc15SendInventory(a.netId,a);qc15Send({type:'move',to:a.netId,data:a.p});
+ });
+ await poll(()=>guest("gameMode==='creative'&&P.inv[QC_LEAD]===1&&Math.abs(P.x-108.5)<.08&&mobs.some(m=>m.kind==='horse'&&Math.abs(m.x-108.5)<.12)"));
+ await guest("P.yaw=0;P.pitch=Math.atan2(31.07-(P.y+eyeOffset),P.z-98.5);qc15Send({type:'pose',p:[P.x,P.y,P.z,P.yaw,P.pitch],held:QC_LEAD},qc15Room)");
+ await poll(()=>host(()=>{const a=[...qc15Room.accounts.values()][0];return qc15WithPlayer(a,()=>aimMob(4)===qcLeadTestHorse&&qcHandItem(false)===QC_LEAD)}));
+ await guest("qc15GuardUse('mouse')");
+ await poll(()=>host("qcLeads.get(qcLeadTestHorse)?.owner===Array.from(qc15Room.accounts.keys())[0]"));
+ try{
+  await guest("P.fly=true;keys[cfg.hotkeys.jump]=true");
+  await poll(()=>host("qcLeadTestHorse.y>32.3&&qcLeadControlsAir(qcLeadTestHorse)"),12000);
+ }finally{await guest("delete keys[cfg.hotkeys.jump]")}
+ await poll(()=>guest("mobs.some(m=>m.kind==='horse'&&Math.abs(m.x-108.5)<.18&&m.y>32.3)"));
+ console.log('PASS real Creative LAN guest lifts a horse; host infers sustained flight from accepted poses and guest receives the raised horse');
  assert.deepEqual(log,[]);
  console.log('PASS lead recipe, loot and pixel art; real mob/boat interactions, towing, fence restraint, save restore, break refunds and lit relay rope');
 } finally {

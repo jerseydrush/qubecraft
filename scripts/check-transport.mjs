@@ -114,7 +114,7 @@ try{
   }
   const cases=[];
   gameMode='survival';hasStarted=true;show(true);
-  for(const [i,id] of [...QC_CART_TYPES].entries()){
+  for(const [i,id] of [...QC_CART_TYPES,QC_COMMAND_CART].entries()){
    const dir=i%2?-1:1,c=qcTransportNewCart(id,[x,y,z]);
    Object.assign(P,{x:x+.5-dir*1.10,y,z:z+.5,yaw:-dir*Math.PI/2,pitch:0,ground:true,fly:false,vx:0,vy:0,vz:0,hp:20});
    keys[key]=true;
@@ -153,7 +153,7 @@ try{
   return {carts:cases.every(Boolean),idle,rider,guest,railMining:miningCases.every(t=>t.aimed&&t.survived&&t.bare&&t.hand===.85&&t.pick<t.hand&&t.harvest),miningCases};
  }.toString()+')()');
  for(const [key,value] of Object.entries(bodyPush).filter(([key])=>key!=='miningCases'))assert.equal(value,true,key+' '+JSON.stringify(bodyPush.miningCases));
- console.log('PASS walking pushes all cart variants along rails, accepted guest movement pushes on host, and each rail breaks slower by hand');
+ console.log('PASS walking pushes all cart variants along rails (including command minecart from both ends), accepted guest movement pushes on host, and each rail breaks slower by hand');
  const mobPush=await run('('+function(){
   qcTransportClear();
   const y=28,z=66,px=54.5,pz=z+.5,key=cfg.hotkeys.forward;

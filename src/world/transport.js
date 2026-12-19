@@ -585,7 +585,8 @@ function qcTransportStep(dt){
   if(c.speed>.02){
    if(!c.to){
     const choices=qcRailLinks(c.p),before=c.from;
-    c.to=choices.find(q=>!before||qcTransportDist(q,before)>.1)||null;
+    c.to=(c.qcRouteHint&&choices.find(q=>qcTransportDist(q,c.qcRouteHint)<.1))||choices.find(q=>!before||qcTransportDist(q,before)>.1)||null;
+    c.qcRouteHint=null;
     if(!c.to){c.speed=0;c.from=null;}
    }
    if(c.to){
@@ -625,11 +626,12 @@ function qcTransportStep(dt){
   if(qcHopperId(get(...below))&&!qcTransportPower(below))qcTransportDrain(c.slots,below,c.p);
  }
 }
+const QC_CART_TARGET_HEIGHT=.28,QC_CART_TARGET_RADIUS=.49;
 function qcTransportAim(limit=Math.min(5,ray()?.dist??5),hit=null){
  const o=qcEyeOrigin(),d=qcEyeDirection();let nearest=limit,best=null;
  for(const c of qcTransportCarts.values()){
-  const [a,b,z]=c.pos,x=a-o.x,y=b+.28-o.y,tz=z-o.z,t=x*d.x+y*d.y+tz*d.z;
-  if(t>.12&&t<nearest&&(x-t*d.x)**2+(y-t*d.y)**2+(tz-t*d.z)**2<.49**2){best=c;nearest=t;}
+  const [a,b,z]=c.pos,x=a-o.x,y=b+QC_CART_TARGET_HEIGHT-o.y,tz=z-o.z,t=x*d.x+y*d.y+tz*d.z;
+  if(t>.12&&t<nearest&&(x-t*d.x)**2+(y-t*d.y)**2+(tz-t*d.z)**2<QC_CART_TARGET_RADIUS**2){best=c;nearest=t;}
  }
  if(hit&&best)hit.dist=nearest;
  return best;
@@ -664,8 +666,8 @@ function qcTransportUse(put,item,done=false){
   if(!QC_RAIL_TYPES.has(get(...h.c))||qcTransportCarts.size>=64||[...qcTransportCarts.values()].some(c=>qcTransportDist(c.p,h.c)<.1))return true;
   if(qcTransportNewCart(item,h.c)){qcTransportConsume(item);dirty=true;}return true;
  }
- const p=h.prev;
- if(!p||!inside(...p)||get(...p))return true;
+ const p=qcSnowReplaceable(get(...h.c))?h.c:h.placePrev||h.prev;
+ if(!p||!inside(...p)||get(...p)&&!qcSnowReplaceable(get(...p)))return true;
  if(QC_RAIL_TYPES.has(item)){if(p[1]<=MIN_Y||!qcSolid(get(p[0],p[1]-1,p[2])))return true;}
  if(item===QC_HOPPER){
   if(qcTransportHoppers.size>=512)return true;

@@ -2550,6 +2550,7 @@ function qcLightSet(x,y,z,level,restore=false){
   let row=qcLightChunks.get(ck);if(!row)qcLightChunks.set(ck,row=new Map());row.set(k,value);
  }
  qcSpecialRevision++;
+ if(level>=QC_MELT_LIGHT||before?.level>=QC_MELT_LIGHT)qcQueueThawArea(k);
  if(!restore){if(level||before?.level)qcLightInvalidate(x,z);dirty=true}
  return true;
 }
@@ -5634,7 +5635,7 @@ function markFurnaceArea(x,z){
 }
 function lightFurnace(pos){
  if(!pos||!qc15IsFurnace(get(...pos)))return;
- const [x,y,z]=pos,k=idx(x,y,z);if(!furnaceGlow.has(k))markFurnaceArea(x,z);
+ const [x,y,z]=pos,k=idx(x,y,z);if(!furnaceGlow.has(k)){markFurnaceArea(x,z);qcQueueThawArea(k)}
  furnaceGlow.set(k,{x,y,z,remain:4.5});
 }
 function stepFurnaces(dt){
@@ -5653,9 +5654,10 @@ function qcSetNetherLight(x,y,z,id){
  else if(a){a.delete(n);if(!a.size)qcNetherLights.delete(k)}
 }
 function rebuildTorches(){
+ qcResetBlockThaw();
  torchSet.clear();qcSoftTorchBins.clear();qcLanterns.clear();qcLanternIndex?.reset(N);qcNetherLights.clear();qcCampfireLitKeys.clear();
  for(let i=0;i<data.length;i++){
-  const id=data[i];if(qcIsTorch(id)){torchSet.add(i);qcSoftTorchSet(i,i%N,qcIndexY(i),(i/N|0)%N,true)}
+  const id=data[i];if(qcBlockMeltDelay(id)&&qcThawSeed.size<QC_THAW_QUEUE_MAX)qcThawSeed.add(i);if(qcIsTorch(id)){torchSet.add(i);qcSoftTorchSet(i,i%N,qcIndexY(i),(i/N|0)%N,true)}
   if(QC_LANTERNS.has(id))qcTrackLantern(i,true);
   if(qcCampfireLit(id))qcCampfireLitKeys.add(i);
   if(qcNetherLight(id))qcSetNetherLight(i%N,qcIndexY(i),(i/N|0)%N,id);
@@ -6730,59 +6732,101 @@ function qcStepLavaThaw(dt){
   if(Math.hypot(P.x-x,P.y-y,P.z-z)<16){spawnParticles(x,y,z,'#bde8ff',4);sfx('hiss',{x:x+.5,y:y+.5,z:z+.5})}
  }
 }
-const icicleHeat=new Map();
-function warmIcicles(elapsed){
- const hot=new Set();
- for(const k of torchSet){
-  const x=k%N,y=qcIndexY(k),z=(k/N|0)%N;
-  // Heat travels up to three blocks through open space.
-  for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)for(let h=-1;h<=3;h++){
-   if(a*a+b*b+h*h>9||QC_SPIKES.get(get(x+a,y+h,z+b))?.[0]!==219)continue;
-   const steps=Math.max(Math.abs(a),Math.abs(b),Math.abs(h));
-   let open=true;
-   for(let j=1;j<steps;j++)if(!soft(get(x+Math.round(a*j/steps),y+Math.round(h*j/steps),z+Math.round(b*j/steps)))){open=false;break}
-   if(open)hot.add(idx(x+a,y+h,z+b));
+// Block light is integer emission minus path length. Only 11+ can thaw,
+// independent of graphics mode, daylight, or an item someone is holding.
+const QC_MELT_LIGHT=11,QC_THAW_REACH=15-QC_MELT_LIGHT,QC_THAW_QUEUE_MAX=32768;
+const qcThawSeed=new Set(),qcThawAreas=new Set(),qcThawUrgent=new Set(),iceHeat=new Map();
+let iceHeatTick=0,qcThawClock=0;
+const QC_THAW_SIZE=QC_THAW_REACH*2+1,QC_THAW_PLANE=QC_THAW_SIZE**2;
+const qcThawSeen=new Uint8Array(QC_THAW_SIZE**3),qcThawQueue=new Uint16Array(qcThawSeen.length);
+const QC_THAW_CENTER=QC_THAW_REACH*(1+QC_THAW_SIZE+QC_THAW_PLANE);
+const QC_THAW_STEPS=[-1,1,-QC_THAW_SIZE,QC_THAW_SIZE,-QC_THAW_PLANE,QC_THAW_PLANE];
+const qcThawOffsets=[];
+for(let dx=-QC_THAW_REACH;dx<=QC_THAW_REACH;dx++)for(let dy=-QC_THAW_REACH;dy<=QC_THAW_REACH;dy++)
+ for(let dz=-QC_THAW_REACH;dz<=QC_THAW_REACH;dz++)if(Math.abs(dx)+Math.abs(dy)+Math.abs(dz)<=QC_THAW_REACH)qcThawOffsets.push([dx,dy,dz]);
+function qcThermalEmitter(id,key=-1){
+ if(isLava(id)||id===QC_FIRE||id===467||id===468||id===222||id===223||
+    qcRSLampLit(id)||qcCampfireLit(id)&&id!==QC_SOUL_CAMPFIRE||
+    qcFruitFacings.get(id)?.base===QC_JACK_O_LANTERN)return 15;
+ if(id===35||id===QC_COPPER_TORCH||qcEndRod(id))return 14;
+ if(key>=0&&furnaceGlow.has(key)&&qc15IsFurnace(id))return 13;
+ if(qcCoralGlow(id))return 6;
+ if(id===QC_SOUL_TORCH||id===224||id===225||id===QC_SOUL_CAMPFIRE||id===QC_SOUL_FIRE)return 10;
+ if(id===QC_REDSTONE_TORCH)return 7;
+ return 0;
+}
+function qcBlockMeltDelay(id){
+ return id===56?8:isSnowLayer(id)?2.5:qcIceCrystal(id)?4:0;
+}
+function qcMeltLightAt(x,y,z){
+ let head=0,tail=1,best=0;
+ qcThawSeen.fill(255);qcThawSeen[QC_THAW_CENTER]=0;qcThawQueue[0]=QC_THAW_CENTER;
+ while(head<tail){
+  const n=qcThawQueue[head++],d=qcThawSeen[n],a=x+n%QC_THAW_SIZE-QC_THAW_REACH,
+   b=y+Math.floor(n/QC_THAW_SIZE)%QC_THAW_SIZE-QC_THAW_REACH,c=z+Math.floor(n/QC_THAW_PLANE)-QC_THAW_REACH;
+  if(!inside(a,b,c))continue;
+  const k=idx(a,b,c),id=data[k],light=Math.max(qcThermalEmitter(id,k),qcLightRows.get(k)?.level||0)-d;
+  if(light>best)best=light;
+  // An opaque emitter can shine out of its own cell, but a different lamp
+  // cannot shine through it. Ice, water, and non-full shapes pass light.
+  if(d===QC_THAW_REACH||best>=14-d||d>0&&qcAmbientSolid(id))continue;
+  for(const delta of QC_THAW_STEPS){
+   const next=n+delta;if(qcThawSeen[next]!==255)continue;
+   qcThawSeen[next]=d+1;qcThawQueue[tail++]=next;
   }
  }
- for(const k of icicleHeat.keys())if(!hot.has(k))icicleHeat.delete(k);
- for(const k of hot){
-  const x=k%N,y=qcIndexY(k),z=(k/N|0)%N,t=(icicleHeat.get(k)||0)+elapsed;
-  if(t<4){
-   icicleHeat.set(k,t);
-   if(t>1&&particles.length<100&&Math.hypot(P.x-x,P.y-y,P.z-z)<16){
-    qcParticleEffect(2,x+.5,y+.1,z+.5,'#92ddff');
-   }
-  }else{
-   const id=get(x,y,z);setBlock(x,y,z,0);qcDropIcicle(x,y,z,id);
+ return best;
+}
+function qcQueueThawArea(key){if(qcThawAreas.size<QC_THAW_QUEUE_MAX)qcThawAreas.add(key)}
+function qcResetBlockThaw(){
+ qcThawSeed.clear();qcThawAreas.clear();qcThawUrgent.clear();iceHeat.clear();iceHeatTick=qcThawClock=0;
+}
+function qcChangedBlockHeat(x,y,z,k,was,id){
+ if(was===id)return;
+ if(qcBlockMeltDelay(was)){iceHeat.delete(k);qcThawSeed.delete(k);qcThawUrgent.delete(k)}
+ if(qcBlockMeltDelay(id))qcThawUrgent.add(k);
+ if(qcThermalEmitter(was)>=QC_MELT_LIGHT||qcThermalEmitter(id)>=QC_MELT_LIGHT||
+    qcAmbientSolid(was)!==qcAmbientSolid(id))qcQueueThawArea(k);
+}
+function qcRefreshThawAreas(){
+ let budget=48;
+ for(const k of qcThawAreas){
+  if(!budget--)break;qcThawAreas.delete(k);
+  const x=k%N,y=qcIndexY(k),z=(k/N|0)%N;
+  for(const [a,b,c] of qcThawOffsets){
+   const xx=x+a,yy=y+b,zz=z+c;
+   if(inside(xx,yy,zz)&&qcBlockMeltDelay(get(xx,yy,zz)))qcThawUrgent.add(idx(xx,yy,zz));
   }
  }
 }
-const iceHeat=new Map();let iceHeatTick=0;
+function qcCheckBlockThaw(k){
+ qcThawUrgent.delete(k);qcThawSeed.delete(k);
+ const id=data[k],delay=qcBlockMeltDelay(id),x=k%N,y=qcIndexY(k),z=(k/N|0)%N,previous=iceHeat.get(k);
+ iceHeat.delete(k);
+ if(!delay||id===56&&qcFrostWalkIce.has(k)||qcMeltLightAt(x,y,z)<QC_MELT_LIGHT)return;
+ const start=previous?.id===id?previous.start:qcThawClock;
+ if(qcThawClock-start<delay){iceHeat.set(k,{id,start});return}
+ if(id===56&&qcDimension()!=='nether')qcPourWaterSource(x,y,z,9);
+ else setBlock(x,y,z,0,true);
+ if(qcIceCrystal(id))qcDropIcicle(x,y,z,id);
+ if(Math.hypot(P.x-x,P.y-y,P.z-z)<16){
+  spawnParticles(x,y,z,'#bde8ff',4);sfx('hiss',{x:x+.5,y:y+.5,z:z+.5});
+ }
+}
 function stepIceHeat(dt){
- if(!gamerules.randomTickSpeed)return;
- if(!torchSet.size&&!qcLavaWarmCells.size){iceHeat.clear();icicleHeat.clear();iceHeatTick=0;return}
- iceHeatTick+=dt;if(iceHeatTick<.30)return;
- const elapsed=iceHeatTick;iceHeatTick=0;
+ const rate=gamerules.randomTickSpeed;
+ if(!rate||qc15Guest())return;
+ if(!qcThawAreas.size&&!qcThawUrgent.size&&!qcThawSeed.size&&!iceHeat.size&&!qcLavaWarmCells.size){iceHeatTick=0;return}
+ iceHeatTick+=dt*rate;if(iceHeatTick<.30)return;
+ const elapsed=iceHeatTick;iceHeatTick=0;qcThawClock+=elapsed;
  if(qcLavaWarmCells.size)qcStepLavaThaw(elapsed);
- if(!torchSet.size){iceHeat.clear();icicleHeat.clear();return}
- warmIcicles(elapsed);
- const warm=new Map(),directions=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
- for(const k of torchSet){
-  const x=k%N,y=qcIndexY(k),z=(k/N|0)%N;
-  for(const [a,b,c] of directions)if(get(x+a,y+b,z+c)===56&&!qcFrostWalkIce.has(idx(x+a,y+b,z+c))&&!warm.has(idx(x+a,y+b,z+c)))warm.set(idx(x+a,y+b,z+c),k);
- }
- for(const k of iceHeat.keys())if(!warm.has(k))iceHeat.delete(k);
- for(const [k,source] of warm){
-  const previous=iceHeat.get(k),elapsedWarm=(previous?.source===source?previous.seconds:0)+elapsed;
-  if(elapsedWarm<8){iceHeat.set(k,{source,seconds:elapsedWarm});continue}
-  const x=k%N,y=qcIndexY(k),z=(k/N|0)%N;
-  const tx=source%N,ty=qcIndexY(source),tz=(source/N|0)%N;
-  const lit=get(tx,ty,tz);if(get(x,y,z)===56&&qcIsTorch(lit)){
-   setBlock(tx,ty,tz,0);setBlock(x,y,z,9);wl.set(k,0);
-   if(Math.hypot(P.x-x,P.y-y,P.z-z)<16){spawnParticles(x,y,z,'#bde8ff',4);sfx('hiss')}
-  }
-  iceHeat.delete(k);
- }
+ qcRefreshThawAreas();
+ // Progress is by world time; each batch has a fixed work budget. Active
+ // targets rotate to the end and local edits are checked before native seeds.
+ for(const k of [...iceHeat.keys()].slice(0,128))qcCheckBlockThaw(k);
+ let budget=128;
+ for(const k of qcThawUrgent){if(!budget--)return;qcCheckBlockThaw(k)}
+ for(const k of qcThawSeed){if(!budget--)return;qcCheckBlockThaw(k)}
 }
 
 /* Water flow physics */
@@ -8567,7 +8611,7 @@ function updateMobs(dt){
   try{
   qcPowderMobContact(m,dt);qcStepUndeadConversion(m,dt);qcStepMobElixirs(m,dt);if(m.dead>0)continue;
   qcBurningMob(m,dt);if(m.dead>0)continue;
-  if(cartRide||qcMountStepMob(m,dt)||qcBoatStepMob(m))continue;
+  if(cartRide||qcLeadControlsAir(m)||qcMountStepMob(m,dt)||qcBoatStepMob(m))continue;
   if(m.qcType){qcUpdateMob(m,dt*(m.qcFrozen>0?.75:1));continue}
   if(qcMobDim()==='overworld')sunburnMob(m,dt);if(m.dead>0)continue;qcApplyKnock(m,dt);
   if(qcIsDrowned(m)&&qcDrownedSwim(m,dt))continue;
@@ -10646,8 +10690,9 @@ function qcBreakCrystal(c,burst,write=true,mobTriggered=false){
  if(typeof qc16NetworkCrystalEvent==='function')qc16NetworkCrystalEvent(c.p,burst?'burst':'remove');
  if(write)save();
 }
+const QC_CRYSTAL_MELEE_HALF=.49,QC_CRYSTAL_MELEE_MIN_Y=-.02,QC_CRYSTAL_MELEE_MAX_Y=1.32;
 function qcCrystalContains(c,x,y,z,r=0){
- const [a,b,d]=c.p;return Math.abs(x-a-.5)<.49+r&&Math.abs(z-d-.5)<.49+r&&y>b-.02-r&&y<b+1.32+r;
+ const [a,b,d]=c.p;return Math.abs(x-a-.5)<QC_CRYSTAL_MELEE_HALF+r&&Math.abs(z-d-.5)<QC_CRYSTAL_MELEE_HALF+r&&y>b+QC_CRYSTAL_MELEE_MIN_Y-r&&y<b+QC_CRYSTAL_MELEE_MAX_Y+r;
 }
 function qcCrystalMelee(){
  if(!qcCrystals.length)return false;

@@ -268,6 +268,34 @@ function qc15GuestTrampleCandidate(r,a,q,mode){
  if(!support){a.qcTramplePeak=Math.max(y,peak??y);return null}
  return peak!==null&&peak-y>=QC_FARM_TRAMPLE_FALL&&a.p[1]-y>.025?qcTrampleFarmland(x,y,z):null;
 }
+function qc15TrackMeleeJump(r,a,id,q,mode,seat,corrected,now){
+ const [x,y,z]=q,factor=Math.max(1,qcTickRate/QC_TICK_DEFAULT),prev=a.qcMeleeMotion;
+ a.qcMeleeMotion=null;
+ // Creative clients may fly; their positions alone cannot distinguish descent from flight.
+ if(!r.ready||r.lastData!==data||a.hp<=0||a.bed||seat||corrected||
+    (mode!=='survival'&&mode!=='adventure')||qcMeleeCritMedium(x,y,z))return;
+ const grounded=collides(x,y-.09,z,CROUCH_HEIGHT);
+ const m={x,y,z,at:now,grounded,start:null,peak:null,fallAt:null};
+ a.qcMeleeMotion=m;
+ if(grounded||!prev||now-prev.at>350||Math.hypot(x-prev.x,z-prev.z)>4)return;
+ const dy=y-prev.y,seconds=Math.max(.016,(now-prev.at)/1000);
+ if(Math.abs(dy)>(dy>0?16:18)*seconds*factor+.25)return;
+ if(prev.grounded&&dy>.06&&dy<1.65){
+  for(const cart of qcTransportCarts.values())if(cart.rider===id)return;
+  m.start=now;m.peak=y;return;
+ }
+ if(prev.start===null||now-prev.start>1800||dy>.12&&prev.fallAt!==null)return;
+ m.start=prev.start;m.peak=Math.max(prev.peak,y);
+ m.fallAt=dy<-.025&&m.peak-y>.045?now:prev.fallAt;
+}
+function qc15GuestMeleeCritical(a){
+ const r=qc15Room,m=a.qcMeleeMotion;
+ if(!r?.ready||r.lastData!==data||!m||m.grounded||m.fallAt===null||performance.now()-m.fallAt>220||
+    m.x!==P.x||m.y!==P.y||m.z!==P.z||a.bed||qcBoatForRider(a)||qcMountForPlayer(a)||
+    gameMode!=='survival'||qcMeleeCritMedium(P.x,P.y,P.z)||collides(P.x,P.y-.09,P.z,CROUCH_HEIGHT))return false;
+ for(const cart of qcTransportCarts.values())if(cart.rider===a.netId)return false;
+ return true;
+}
 function qc15PoseRequest(r,id,p){
  const a=r.accounts.get(id);if(!a||!Array.isArray(p)||p.length!==5||!p.every(Number.isFinite))return;
  const now=performance.now(),dt=Math.min(.55,Math.max(.05,(now-(a.lastMove||now-100))/1000));a.lastMove=now;
@@ -275,16 +303,17 @@ function qc15PoseRequest(r,id,p){
  let q=[Math.max(.31,Math.min(N-.31,x)),Math.max(MIN_Y+.05,Math.min(H+64,y)),Math.max(.31,Math.min(N-.31,z)),yaw%6.28318531,Math.max(-1.55,Math.min(1.55,pitch))];
  const d=Math.hypot(q[0]-a.p[0],q[1]-a.p[1],q[2]-a.p[2]);
  if(qcTickFrozen){
-  q=[...a.p.slice(0,3),...q.slice(3)];a.p=q;
+  a.qcMeleeMotion=null;q=[...a.p.slice(0,3),...q.slice(3)];a.p=q;
   if(d>.01)qc15Send({type:'move',to:id,data:q},r);
   qc15MoveAvatar(id,a.bed?.pose||q,!!a.bed);
   qc15Send({type:'accepted-pose',id,p:a.bed?.pose||q,held:a.hotbar?.[a.activeSlot]||0},r);return;
  }
  const boat=qcBoatForRider(a),mount=qcMountForPlayer(a),seat=mount?{x:mount.x,y:mount.y+qcMountSeatHeight(mount),z:mount.z}:boat&&qcBoatPose(boat,a);
+ let corrected=false;
  if(seat)q=[seat.x,seat.y,seat.z,...q.slice(3)];
  else if(a.bed)q=[...a.p.slice(0,3),...q.slice(3)];
  else if(d>maxSpeed*dt+.55||mode!=='spectator'&&collides(...q.slice(0,3),CROUCH_HEIGHT)){
-  q=[...a.p.slice(0,3),...q.slice(3)];qc15Send({type:'move',to:id,data:q});
+  corrected=true;q=[...a.p.slice(0,3),...q.slice(3)];qc15Send({type:'move',to:id,data:q});
  }
  const top=seat?null:qc15GuestTrampleCandidate(r,a,q,mode);
  if(top!==null&&q[1]<top){q[1]=top;qc15Send({type:'move',to:id,data:q},r);}
@@ -292,6 +321,7 @@ function qc15PoseRequest(r,id,p){
   qcTransportGuestPush(a,q,mode);
   qcMobGuestBodyPush(a,q,mode);
  }
+ qc15TrackMeleeJump(r,a,id,q,mode,seat,corrected,now);
  a.p=q;qc15MoveAvatar(id,a.bed?.pose||q,!!a.bed);
  qc15Send({type:'accepted-pose',id,p:a.bed?.pose||q,held:a.hotbar?.[a.activeSlot]||0},r);
 }
@@ -839,6 +869,11 @@ async function qc15Receive(r,m){
     }
     return;
    }
+   if(Array.isArray(d?.qc16MeleeCrit)&&d.qc16MeleeCrit.length===4){
+    const [x,y,z,dim]=d.qc16MeleeCrit;
+    if(dim===qcDimName&&[x,y,z].every(Number.isFinite)&&x>=0&&x<N&&z>=0&&z<N&&y>=MIN_Y&&y<H+66)qcMeleeCritFx(x,y,z);
+    return;
+   }
    if(Array.isArray(d?.qc16TntBlast)){
     const [x,y,z,dim]=d.qc16TntBlast;if(dim===qcDimName&&[x,y,z].every(Number.isFinite))qcTntBlastSound(x,y,z);
     return;
@@ -912,7 +947,7 @@ function qc15NetTick(dt,simDt=qcTickDuration(dt)){
  if(r.lastData!==data){
   r.tickPending=0;r.lastData=data;r.dim=qcDimension();r.patch.clear();
   qc15ClearRemote();
-  for(const a of r.accounts.values()){a.p=[...findDrySpawn(),0,-.2];a.bed=null;a.chest=null;a.chestVersion=null}
+  for(const a of r.accounts.values()){a.p=[...findDrySpawn(),0,-.2];a.qcMeleeMotion=null;a.bed=null;a.chest=null;a.chestVersion=null}
   for(const row of qc15Roster)if(row.id!==r.id)r.snapshotIds.add(row.id);
  }
  if(r.snapshotIds.size){
@@ -1193,8 +1228,9 @@ function qc15MeleePlayer(id){
  if(last!==undefined&&now-last<440)return true;
  qc15PvPLast.set(attacker,now);
  const row=qcInvWear[id]?.[qcStackOffset(id,qcHeldStack(id))];
- const damage=qcWeakAttack(qcMeleeDamage(id,row)+3*qcEffectLevel(P,'strength'),P);
- qc15PvPQueue.push({room,target,damage,x:P.x,z:P.z});if(qc15PvPQueue.length>16)qc15PvPQueue.shift();
+ const {damage,critical}=qcMeleeHit(id,row);
+ if(!damage)return true;
+ qc15PvPQueue.push({room,target,damage,critical,axe:qcToolType(id,'axe'),x:P.x,z:P.z});if(qc15PvPQueue.length>16)qc15PvPQueue.shift();
  if(QC_TOOL_BY_ID.has(id)||id===QC_TRIDENT)qcWearItem(id,1);
  handSwing=.24;sfx('hit');return true;
 }
@@ -1205,6 +1241,10 @@ function qc16NetworkCrystalEvent(p,kind){
 function qc16NetworkMusicBlock(kind,p,value){
  const r=qc15Room;if(!r?.host||!r.ready||!worldLoaded||qcWorldLoading||qc15Applying)return;
  for(const row of qc15Roster)if(row.ready&&row.id!==r.id)qc15Send({type:'notice',to:row.id,data:{qc16MusicBlock:[kind,...p,value,qcDimName]}},r);
+}
+function qcNetworkMeleeCritFx(x,y,z){
+ const r=qc15Room;if(!r?.host||!r.ready||!worldLoaded||qcWorldLoading||qc15Applying)return;
+ for(const row of qc15Roster)if(row.ready&&row.id!==r.id)qc15Send({type:'notice',to:row.id,data:{qc16MeleeCrit:[x,y,z,qcDimName]}},r);
 }
 function qc16NetworkTntBlast(x,y,z){
  const r=qc15Room;if(!r?.host||!r.ready)return;
@@ -1233,12 +1273,18 @@ function qc16NetworkCloudTick(cloud,p,radius){
 }
 function qc15FlushPvP(room){
  if(!qc15PvPQueue.length)return;
- for(const {room:owner,target,damage,x,z,potion} of qc15PvPQueue.splice(0)){
+ for(const {room:owner,target,damage,x,z,potion,critical,axe} of qc15PvPQueue.splice(0)){
   if(owner!==room||!gamerules.pvp)continue;
-  if(target===room.id){damagePlayer(damage,false,{x,z,power:2.1},'attack');if(potion&&P.hp>0)qcApplyPotion(potion);continue}
+  const impact={x,z,power:2.1,axe:axe===true};
+  const hurt=()=>{
+   const health=P.hp+(P.qcAbsorb||0);
+   damagePlayer(damage,false,impact,'attack');
+   if(critical&&P.hp+(P.qcAbsorb||0)<health)qcMeleeCritFx(P.x,P.y+1,P.z,true);
+  };
+  if(target===room.id){hurt();if(potion&&P.hp>0)qcApplyPotion(potion);continue}
   const a=room.accounts.get(target);
   if(a?.hp>0&&!a.bed&&qc15AccountMode(a,room)!=='spectator'){
-   qc15WithPlayer(a,()=>damagePlayer(damage,false,{x,z,power:2.1},'attack'));
+   qc15WithPlayer(a,hurt);
    if(potion&&a.hp>0)qc16ApplyGuestPotion(room,target,a,potion);else qc15SendInventory(target,a);
   }
  }

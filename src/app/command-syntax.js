@@ -26,7 +26,7 @@
     else if(char===']')selector=false;
     continue;
    }
-   if(char==='['&&/^@[sapre]$/iu.test(value)){value+=char;selector=true;continue}
+   if(char==='['&&/^@[sapren]$/iu.test(value)){value+=char;selector=true;continue}
    if(char===' '){if(started){tokens.push(value);value='';started=false;}continue}
    if((char==='"'||char==="'")&&!started){quote=char;started=true;continue}
    value+=char;started=true;

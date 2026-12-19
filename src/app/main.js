@@ -236,7 +236,7 @@ function qcGameFrame(t){
    qcLeadBegin();
    if(playing){if(qcStepDimension(step))return false;physics(step)}
    else qcStepEmptyBoats(step);
-   updateMobs(step);qcLeadStep(step);qcTransportStep(step);updateDrops(step);qcStepFishing(step);stepWater(step);
+   updateMobs(step);qcLeadStep(step);qcTransportStep(step);qcStandPhysics(step);updateDrops(step);qcStepFishing(step);stepWater(step);
    qcStepLavaDrips(step);qcStepFrostWalk(step);stepIceHeat(step);qcStepLampParticles(step);stepLava(step);
    stepFall(step);updateFalling(step);qcCampfireTick(step);decayLeaves(step*gamerules.randomTickSpeed);
    qcStepGroundFire(step);qcStepChorusSupport();qcStepNaturalGrowth(step);qcCoralTick(step);updateFuses(step);

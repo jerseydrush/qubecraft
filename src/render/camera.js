@@ -681,20 +681,75 @@ function qcHeldFullDoor(id){
  model.rotation.set(.20,-.37,.10);model.position.y=.025;model.userData.kind='door';
  return model;
 }
+const QC_SHIELD_MESH_PIXEL=.31*1.25/32;
+const QC_SHIELD_OUTLINE=[[5,4],[27,4],[27,22],[24,22],[24,26],[21,26],[21,29],[11,29],[11,26],[8,26],[8,22],[5,22]];
+const QC_SHIELD_RIM_INNER=[[7,6],[25,6],[25,21],[22,21],[22,25],[19,25],[19,27],[13,27],[13,25],[10,25],[10,21],[7,21]];
+function qcShieldTrace(path,points){
+ for(const [[x,y],i] of points.map((p,i)=>[p,i]))path[i?'lineTo':'moveTo']((x-16)*QC_SHIELD_MESH_PIXEL,(16-y)*QC_SHIELD_MESH_PIXEL);
+ path.closePath();return path;
+}
+function qcShieldExtrusion(shape,depth,z,uvCaps=false){
+ const geo=new THREE.ExtrudeGeometry(shape,{depth,steps:1,bevelEnabled:false,curveSegments:1});
+ geo.translate(0,0,z);
+ const pos=geo.attributes.position,normal=geo.attributes.normal,uv=geo.attributes.uv;
+ const palette=[.8,.92,.86,1],rgb=[];
+ for(let i=0;i<pos.count;i++){
+  const nx=normal.getX(i),ny=normal.getY(i),nz=normal.getZ(i);
+  const s=Math.abs(nz)>.5?1:palette[Math.abs(nx)>.5?(nx>0?0:1):(ny<0?2:3)];
+  rgb.push(s,s,s);
+  if(uvCaps&&Math.abs(nz)>.5)uv.setXY(i,(.5+pos.getX(i)/(32*QC_SHIELD_MESH_PIXEL))*(nz>0?1:-1)+(nz<0?1:0),.5+pos.getY(i)/(32*QC_SHIELD_MESH_PIXEL));
+ }
+ geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+ if(uvCaps){
+  geo.clearGroups();
+  let previous=-1,start=0;
+  for(let i=0;i<pos.count;i+=3){
+   const n=normal.getZ(i),material=n>.5?0:n<-.5?2:1;
+   if(material!==previous){if(previous!==-1)geo.addGroup(start,i-start,previous);previous=material;start=i}
+  }
+  geo.addGroup(start,pos.count-start,previous);
+ }
+ return geo;
+}
+function qcShieldModel(banner=0){
+ const board=qcShieldTrace(new THREE.Shape(),QC_SHIELD_OUTLINE),rim=qcShieldTrace(new THREE.Shape(),QC_SHIELD_OUTLINE);
+ rim.holes.push(qcShieldTrace(new THREE.Path(),[...QC_SHIELD_RIM_INNER].reverse()));
+ const g=new THREE.Group(),face=materialForHand('shield-front:'+banner,c=>{
+  c.drawImage(qcMakeItemIcon(QC_SHIELD),0,0);if(banner)qcShieldBannerPaint(c,banner);
+ }).clone();
+ const back=materialForHand('shield-back',c=>{
+  c.fillStyle='#674631';c.fillRect(0,0,32,32);
+  for(const [i,color] of ['#936745','#82593c','#a47750','#8b6041','#9c6e47'].entries()){
+   const x=5+i*4.6;c.fillStyle=color;c.fillRect(x,4,4.6,25);
+   c.fillStyle='#593d30';c.fillRect(x,4,1,25);
+   c.fillStyle='#c08e59';c.fillRect(x+1,7,1,16);
+  }
+  for(const y of [9,20]){
+   c.fillStyle='#535559';c.fillRect(7,y,18,3);c.fillStyle='#7d8183';c.fillRect(7,y,18,1);
+   for(const x of [8,22]){c.fillStyle='#c8c6b9';c.fillRect(x,y+1,1,1)}
+  }
+ }).clone();
+ const metal=color=>new THREE.MeshBasicMaterial({color,vertexColors:true});
+ const add=(name,geo,mat,x=0,y=0,z=0)=>{
+  const mesh=new THREE.Mesh(geo,mat);mesh.name=name;mesh.userData.qcStandOwnGeometry=true;
+  mesh.position.set(x,y,z);g.add(mesh);return mesh;
+ };
+ add('shield-board',qcShieldExtrusion(board,.038,-.038,true),[face,metal(0x70767d),back]);
+ add('shield-rim',qcShieldExtrusion(rim,.012,-.004),metal(0xa9b2b6));
+ for(const y of [-.043,.05])add('shield-grip-bracket',new THREE.BoxGeometry(.044,.024,.036),new THREE.MeshBasicMaterial({color:0x9c9190}),0,y,-.047);
+ add('shield-grip',new THREE.BoxGeometry(.026,.107,.028),new THREE.MeshBasicMaterial({color:0x4f362d}),0,.0035,-.067);
+ g.rotation.set(.045,-.23,.026);g.userData.kind='shield';return g;
+}
 function qcMakeHeld(id,dye=0,shieldBanner=0){
  if(id===QC_ARMOR_STAND){const m=qcStandMesh();m.scale.setScalar(.18);m.rotation.set(.16,-.34,.09);m.position.y=-.13;return m}
- if(id===QC_SHIELD||id===QC_COMPASS){
-  const group=new THREE.Group(),mat=materialForHand('item'+id+':'+shieldBanner,c=>{
-   c.drawImage(qcMakeItemIcon(id),0,0);if(shieldBanner)qcShieldBannerPaint(c,shieldBanner);
-  }).clone();
-  const face=new THREE.Mesh(handCard,mat);group.add(face);group.scale.setScalar(id===QC_SHIELD?1.25:.76);
-  group.userData.kind=id===QC_SHIELD?'shield':'compass';
-  if(id===QC_COMPASS){
-   const needle=new THREE.Group();needle.position.z=.004;group.add(needle);group.userData.needle=needle;
-   for(const [side,color] of [[1,0xf96766],[-1,0xc6d6e1]]){
-    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute([-.012,0,0,.012,0,0,0,side*.064,0],3));
-    needle.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide})));
-   }
+ if(id===QC_SHIELD)return qcShieldModel(shieldBanner);
+ if(id===QC_COMPASS){
+  const group=new THREE.Group(),mat=materialForHand('item'+id+':0',c=>c.drawImage(qcMakeItemIcon(id),0,0)).clone();
+  const face=new THREE.Mesh(handCard,mat);group.add(face);group.scale.setScalar(.76);group.userData.kind='compass';
+  const needle=new THREE.Group();needle.position.z=.004;group.add(needle);group.userData.needle=needle;
+  for(const [side,color] of [[1,0xf96766],[-1,0xc6d6e1]]){
+   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute([-.012,0,0,.012,0,0,0,side*.064,0],3));
+   needle.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide})));
   }
   return group;
  }
@@ -724,6 +779,10 @@ qcAvatarMainPivot.rotation.set(-.12,-.22,-.12);
 function qcRenderAvatarMainHand(light){
  const id=qcHandItem(false),wear=qcInvWear[id]?.[qcStackOffset(id,qcHeldStack(id))];
  qcAvatarMainLight.value=light;qcAvatarMainGlint.value=+qcIsGlintItem(id,wear);
+ const guard=id===QC_SHIELD&&qcShieldBlocking()&&!qcShieldUse.off;
+ if(guard&&!qcSwimming&&!qcRidingBoat&&!qc15Sleeping)qcAvatarRightArm.rotation.set(1.28,-.28,.14);
+ qcAvatarMainPivot.position.set(guard?-.075:0,-11.25*qcSkinUnit,guard?-.17:-.13);
+ qcAvatarMainPivot.rotation.set(guard?-1.10:-.12,guard?.23:-.22,guard?0:-.12);
  const shown=id!==QC16_MAP||!wear?.qcMap;
  const key=shown?[id,qcArmorDye(id,wear),qcShieldBanner(id,wear)].join(':'):'';
  if(key===qcAvatarMainKey)return;
