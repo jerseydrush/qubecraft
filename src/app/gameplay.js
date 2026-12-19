@@ -2249,7 +2249,9 @@ function collides(px,py,pz,height=playerHeight()){
    if(qcPowderBoots()&&P.y>=y+.965&&py<y+1&&py>=y+.52)return true;
    continue;
   }
-   if(soft(id)&&id!==QC_CHORUS_FLOWER||OPEN_GATE.has(id))continue;
+   // Controls and thin wall decorations keep their selection outlines, not body collision.
+   if((soft(id)&&id!==QC_CHORUS_FLOWER)||OPEN_GATE.has(id)||qcRSNonBlocking(id)||
+      qcLadders.has(id)||QC_SIGN_FORMS.has(id)||QC_BANNERS.has(id))continue;
    const fence=FENCE.has(id)||GATE.has(id),top=fence?(QC_CARPETS.has(get(x,y+1,z))?17:24):0;
    for(const b of boxes(x,y,z,id))
     if(px+.3>x+b[0]/16&&px-.3<x+b[3]/16&&py+height>y+(fence?0:b[1]/16)&&py<y+(fence?top:b[4])/16&&pz+.3>z+b[2]/16&&pz-.3<z+b[5]/16)return true;

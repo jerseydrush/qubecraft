@@ -72,8 +72,48 @@ try{
  assert(panorama.water&&panorama.rev>0,JSON.stringify(panorama));
  assert(panorama.eye<37&&panorama.look.filter(Boolean).length>=2,JSON.stringify(panorama));
  assert.equal(panorama.draw,1,'panorama presentation has a frame budget');
+ const orbit=await run("("+function(){
+  let previous=null,maxStep=0,minClearance=Infinity;
+  for(let time=0;time<=2*Math.PI/.000061+50;time+=50){
+   const a=.9+time*.000061,x=previewTargetX+Math.cos(a)*14,z=previewTargetZ+Math.sin(a)*14;
+   const y=qcPanoramaEyeHeight(x,z,previewY+Math.sin(a)*.65);
+   minClearance=Math.min(minClearance,y-qcPreviewHeights[Math.floor(x)+Math.floor(z)*128]);
+   if(previous!==null)maxStep=Math.max(maxStep,Math.abs(previous-y));previous=y;
+  }
+  const original=qcPreviewHeights;
+  try{
+   qcPreviewHeights=new Uint8Array(128*128);qcPreviewHeights[48+48*128]=40;
+   const at=x=>qcPanoramaEyeHeight(x,48.5,28);
+   return {maxStep,minClearance,early:at(46)>28,clear:at(48)===46,seam:Math.abs(at(47.999)-at(48.001))};
+  }finally{qcPreviewHeights=original;}
+ }.toString()+")()");
+ assert(orbit.maxStep<.20&&orbit.minClearance>=6&&orbit.early&&orbit.clear&&orbit.seam<.001,JSON.stringify(orbit));
  assert(await run("qcEnterWorld([true,null,18631,'survival',{type:'flat',structures:false,biome:'Plains',difficulty:'normal',allowCheats:true}],'overworld')"),log.join('\n'));
  assert.equal(await run("cfg.smoothLighting"),panorama.stable,'real world smoothing setting untouched');
+ const controls=await run("("+function(){
+  playing=false;const x=43,y=36,z=43,oldMode=gameMode;gameMode='survival';
+  setBlock(x-1,y-1,z,3);setBlock(x,y-1,z,3);
+  const crossings=[QC_RS_BUTTON,QC_RS_BUTTON+1,...qcRSExtraButtons,QC_RS_LEVER,QC_RS_LEVER+1,
+   QC_RS_REPEATER,QC_RS_COMPARATOR,QC_RS_WOOD_PLATE,QC_RS_STONE_PLATE,QC_RS_GOLD_PLATE,
+   QC_RS_WIRE,QC_RAIL,QC_POWERED_RAIL,QC_DETECTOR_RAIL].map(id=>{
+   setBlock(x,y,z,id);
+   Object.assign(P,{x:x-.31,y,z:z+.5,ground:true,vy:0});
+   move('x',.81);
+   return [id,P.x===x+.5&&P.y===y&&collides(x+.5,y-.03,z+.5)];
+  });
+  setBlock(x,y,z,QC_RS_BUTTON);
+  Object.assign(P,{x:x+.5,y,z:z+.5,yaw:0,pitch:-Math.PI/2});
+  const pick=ray()?.c?.join(',')===[x,y,z].join(',');
+  setBlock(x,y,z,QC_RS_BUTTON+1);
+  qcBlockAxes.set(idx(x,y,z),1);
+  const wallClear=qcTorchMount(x,y,z)===1&&!collides(x+.31,y,z+.5);
+  qcBlockAxes.set(idx(x,y,z),5);
+  const ceilingClear=qcTorchMount(x,y,z)===5&&!collides(x+.5,y+.25,z+.5);
+  qcBlockAxes.delete(idx(x,y,z));setBlock(x,y,z,3);
+  const solid=collides(x+.5,y,z+.5);
+  gameMode=oldMode;return {crossings,pick,wallClear,ceilingClear,solid};
+ }.toString()+")()");
+ assert(controls.crossings.every(([,ok])=>ok)&&controls.pick&&controls.wallClear&&controls.ceilingClear&&controls.solid,JSON.stringify(controls));
  await run("show(true);worldLoaded=false;");
  await poll(()=>run("!playing&&!document.querySelector('#menu').classList.contains('hide')&&!!document.querySelector('#qc-world-load-error')"));
  assert.deepEqual(log,[]);

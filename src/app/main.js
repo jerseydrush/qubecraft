@@ -77,6 +77,26 @@ qcPreviewJob=qcPanoramaSteps();
 addEventListener('pagehide',event=>{if(!event.persisted)qcDisposePanorama()});
 const savedPreview=load('qc_world');
 if(savedPreview){try{validateWorld(savedPreview);hasStarted=true;applyLang()}catch{}}
+function qcPanoramaEyeHeight(x,z,baseEye){
+ const heights=qcPreviewHeights;
+ if(!heights)return baseEye;
+ const size=128,radius=7;
+ let eye=baseEye;
+ // Fade into nearby ridges before the camera reaches them. Keeping full
+ // clearance throughout each column prevents interpolation through a cliff.
+ for(let bx=Math.max(0,Math.floor(x-radius));bx<=Math.min(size-1,Math.floor(x+radius));bx++)
+  for(let bz=Math.max(0,Math.floor(z-radius));bz<=Math.min(size-1,Math.floor(z+radius));bz++){
+   const peak=heights[bx+bz*size]+6;
+   if(peak<=baseEye)continue;
+   const dx=Math.max(bx-x,0,x-bx-1),dz=Math.max(bz-z,0,z-bz-1);
+   const distanceSq=dx*dx+dz*dz;
+   if(distanceSq>=radius*radius)continue;
+   const weight=1-Math.sqrt(distanceSq)/radius;
+   const fade=weight*weight*(3-2*weight);
+   eye=Math.max(eye,baseEye+(peak-baseEye)*fade);
+  }
+ return eye;
+}
 function renderPanorama(t){
  const fov=qc15FovUntil>performance.now()&&!$('settings').classList.contains('hide')?cfg.fov:59;
  if(previewCamera.aspect!==camera.aspect||previewCamera.fov!==fov){previewCamera.aspect=camera.aspect;previewCamera.fov=fov;previewCamera.updateProjectionMatrix()}
@@ -86,9 +106,8 @@ function renderPanorama(t){
  qcPreviewLastDraw=t;qcPreviewDrawn=qcPreviewRevision;qcPreviewDrawAspect=previewCamera.aspect;qcPreviewDrawFov=fov;
  const ms=reducedMotion.matches?0:t,a=.9+ms*.000061;
  const x=previewTargetX+Math.cos(a)*14,z=previewTargetZ+Math.sin(a)*14;
- const surface=qcPreviewHeights?.[Math.floor(x)+Math.floor(z)*128]||0;
- const eye=Math.max(previewY,surface+6);
- previewCamera.position.set(x,eye+Math.sin(a)*.65,z);
+ const eye=qcPanoramaEyeHeight(x,z,previewY+Math.sin(a)*.65);
+ previewCamera.position.set(x,eye,z);
  previewCamera.lookAt(previewTargetX,Math.min(eye-4,previewTargetY),previewTargetZ);
  for(const [cloud,origin] of previewClouds)cloud.position.x=18+wrap(origin-18+ms*.00055,0,66);
  renderer.render(preview,previewCamera);

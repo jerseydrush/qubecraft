@@ -31,6 +31,10 @@ const qcRSExtraButtons=Array.from({length:10},(_,i)=>QC_RS_BUTTON_WOODS+2*i);
 const qcRSExtraPlates=Array.from({length:8},(_,i)=>QC_RS_WOOD_OTHER+2*i);
 const qcRSPlate=id=>id>=QC_RS_WOOD_PLATE&&id<QC_RS_STONE_PLATE+2||id>=QC_RS_GOLD_PLATE&&id<QC_RS_WOOD_OTHER+16;
 const qcRSAttachable=id=>['button','lever'].includes(qcRSForm(id)?.kind);
+function qcRSNonBlocking(id){
+ const kind=qcRSForm(id)?.kind;
+ return kind==='button'||kind==='lever'||kind==='repeater'||kind==='comparator';
+}
 function qcRSMount(p,hit){return p[1]<hit.c[1]?5:qcSideAxis(p,hit)}
 function qcRSAttachmentOK(p,axis){return axis===5?qcRSConductive(get(p[0],p[1]+1,p[2])):axis?qcTorchSupported(...p,axis):qcRSSupport(p)}
 function qcRSAttachedBoxes(p,a){
