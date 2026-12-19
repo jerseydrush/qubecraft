@@ -8690,7 +8690,7 @@ function qcDrownedSwim(m,dt){
  if(!hunt)qcCancelUndeadShot(m);
  const firing=hunt&&qcUndeadShot(m,dt,d);
  if(hunt&&!firing&&d<1.21&&m.cd<=0){m.cd=1.25;damagePlayer(2+2*qcEffectLevel(m,'strength'),false,m)}
- const speed=(firing&&d<3.0?.52:hunt?2.95:1.48)*qcMobElixirSpeed(m),pace=speed*dt;
+ const speed=(firing&&d<3.0?.47:hunt?2.65:1.33)*qcMobElixirSpeed(m),pace=speed*dt;
  const pitch=Math.atan2(dy,Math.max(.18,h)),len=Math.max(.18,Math.hypot(dx,dy,dz));
  const x=dx/len*pace,y=dy/len*pace,z=dz/len*pace;
  const room=(u,v,w)=>water(u,v+.18,w)&&!qcSolid(get(Math.floor(u),Math.floor(v+.65*a),Math.floor(w)));

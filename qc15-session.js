@@ -742,13 +742,16 @@ async function qc15Receive(r,m){
    r.permission=d?.qc15Permission??null;
    try{
     qc15ClearRemote();if(!await qcEnterWorld([false,d],d.dimension))throw new Error('Network world could not be loaded');
+    if(qc15Room!==r)return;
     for(const m of mobs.slice())qc15RemoveActor(m);
     for(const row of r.patchQueue)qc15ApplyPatch(row);
     qc15Net.classList.add('hide');r.ready=true;if(r.permission)qc15ApplyGuestPermission(r,r.permission);qc15Send({type:'ready'},r);qc15SetBanner();hasStarted=true;
-    show(!document.hidden);return;
+    for(const id of ['worlds','world-create'])$(id).classList.add('hide');
+    // Defer entering the game, rather than opening the main menu in a hidden tab.
+    qcWorldShowWhenVisible();return;
    }finally{
     qc15ApplyingSnapshot=false;
-    if(r.pendingSnapshot){const pending=r.pendingSnapshot;r.pendingSnapshot=null;void qc15Receive(r,{type:'snapshot',data:pending})}
+    if(r.pendingSnapshot&&qc15Room===r){const pending=r.pendingSnapshot;r.pendingSnapshot=null;void qc15Receive(r,{type:'snapshot',data:pending})}
    }
   }
   if(m.type==='patch'){

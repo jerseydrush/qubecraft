@@ -2770,7 +2770,7 @@ function qcPlayerClimbable(x,y,z,h){
  const flightSprint=gameMode==='creative'&&wantsSprint&&!sneakDown()&&!guarding;
  const flightSpeed=flightSprint?12:8.5;
  qcSprintLens=hasInput&&gameMode!=='spectator'&&(P.fly?flightSprint:sprint&&!lava);
- const spd=(P.fly?flightSpeed:lava?1.75:qcSwimming?5.6:water?3.4:crawl?.9:crouch?1.5:(sprint?6.8:4.8))*(1+.35*qcEffectLevel(P,'speed'))*(P.qcFrozen>0&&!P.fly?.42:1)*(guarding?.42:1);
+ const spd=(P.fly?flightSpeed:lava?1.75:qcSwimming?5.0:water?3.1:crawl?.9:crouch?1.5:(sprint?6.8:4.8))*(1+.35*qcEffectLevel(P,'speed'))*(P.qcFrozen>0&&!P.fly?.42:1)*(guarding?.42:1);
  const forward=qcSwimming?f*Math.cos(P.pitch):f;
  const dirX=(s*Math.cos(P.yaw)-forward*Math.sin(P.yaw))/len;
  const dirZ=(-s*Math.sin(P.yaw)-forward*Math.cos(P.yaw))/len;
@@ -2807,12 +2807,12 @@ function qcPlayerClimbable(x,y,z,h){
   }else if(climbing){
    P.vy=qcHeld('jump')||jumping||hasInput&&!sneakDown()?3.1:sneakDown()?0:Math.max(-1.25,P.vy-6*dt/4);
   }else if(qcSwimming){
-   const vertical=qcHeld('jump')||jumping?5.8:spd*f*Math.sin(P.pitch)/len;
+   const vertical=qcHeld('jump')||jumping?5.25:spd*f*Math.sin(P.pitch)/len;
    P.vy+=(vertical-P.vy)*(1-Math.exp(-14*dt/4));
   }else{
    if((qcHeld('jump')||jumping)&&(P.ground&&!crawl||water||lava)){
     qcIceJumpCarry=P.ground&&!water&&!lava&&onIce();
-    P.vy=lava?3.8:water?5.8:([8,10.5,12.65,14.35,15.9][qcEffectLevel(P,'jump_boost')]??8);
+    P.vy=lava?3.8:water?5.25:([8,10.5,12.65,14.35,15.9][qcEffectLevel(P,'jump_boost')]??8);
     if(P.ground)sfx('jump');
    }
    P.vy=Math.max(lava?-3.2:water?-2.2:-18,P.vy-(lava?12:water?10:24)*dt/4);

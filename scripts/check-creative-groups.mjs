@@ -123,6 +123,27 @@ try {
   };
   const ice=[jumpDistance(3,38,false),jumpDistance(56,40,false),jumpDistance(3,47,true),jumpDistance(56,49,true)];
   if(!(ice[1]>ice[0]*1.07&&ice[3]>ice[2]*1.05))throw Error('Ice jump distance: '+JSON.stringify(ice));
+
+  for(let xx=68;xx<=80;xx++)for(let yy=35;yy<=39;yy++)for(let zz=52;zz<=58;zz++)setBlock(xx,yy,zz,9,true);
+  const swimPlayer=(forward,pitched=0,jump=false)=>{
+   Object.assign(P,{x:72.5,y:36.25,z:56.5,yaw:0,pitch:pitched,vx:0,vy:0,vz:0,fly:false,ground:false,fallPeak:null});
+   gameMode='creative';qcResumeSwim=false;qcSwimming=false;joy.y=-forward;jumping=jump;
+   physics(.05);joy.y=0;jumping=false;
+   return [P.vz,P.vy];
+  };
+  const regular=swimPlayer(.8),fast=swimPlayer(1),up=swimPlayer(1,0,true);
+  if(Math.abs(regular[0]+2.48)>.02||Math.abs(fast[0]+5)>.02||Math.abs(up[1]-2.643)>.02)throw Error('Player water pace '+JSON.stringify([regular,fast,up]));
+  for(const kind of [QC_DROWNED_EGG,QC_DROWNED_SKELETON_EGG]){
+   if(!spawnEggMob(kind,70.5,36.25,54.5))throw Error('Missing drowned mob '+kind);
+   const mob=mobs.at(-1);
+   mob.qcSwimGoal=[78.5,36.25,54.5];mob.timer=2;
+   if(!qcDrownedSwim(mob,.1)||Math.abs(mob.x-70.633)>.015)throw Error('Drowned roaming pace '+mob.x);
+   gameMode='survival';Object.assign(P,{x:78.5,y:mob.y-playerHeight()*.33+.36*qcMobAgeScale(mob),z:54.5});
+   const before=mob.x;
+   if(!qcDrownedSwim(mob,.1)||Math.abs(mob.x-before-.265)>.015)throw Error('Drowned chase pace '+kind);
+   gameMode='creative';
+  }
+
   // Leave creative search fixture in its starting state.
   show(true);gameMode='creative';
   if(!matchCreativeItem(LAVA_SOURCE,'лава')||!matchCreativeItem(LAVA_SOURCE,'блок лавы')||matchCreativeItem(LAVA_SOURCE,'ведро лавы'))throw Error('Lava block search');
