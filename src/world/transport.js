@@ -85,15 +85,41 @@ function qcHopperVisual(id){
  parts.push([...outlets[id-QC_HOPPER],art(nozzle)]);
  return parts;
 }
+const qcRailJunctionTiles=new Map();
+function qcRailFlatParts(mask,tile,turned){
+ const n=mask&1,s=mask&2,e=mask&4,w=mask&8;
+ const out=[];
+ if(!mask||n||s)out.push([1,0,n||!mask?0:4,15,1,s||!mask?16:12,[tile,tile,tile]]);
+ if(e||w)out.push([w?0:4,0,1,e?16:12,1,15,[turned,turned,turned]]);
+ return out;
+}
+function qcRailDisjoint(parts,junction){
+ // Both flat arms and the horizontal tops of uphill steps may share a plane.
+ // Split rectangle intersections once instead of stacking coplanar quads.
+ const out=[];
+ for(const part of parts){
+  let pieces=[part];
+  for(const other of out){
+   if(part[1]!==other[1]||part[4]!==other[4])continue;
+   pieces=pieces.flatMap(p=>{
+    const [x,y,z,xx,yy,zz,t]=p,a=Math.max(x,other[0]),b=Math.max(z,other[2]),c=Math.min(xx,other[3]),d=Math.min(zz,other[5]);
+    if(a>=c||b>=d)return [p];
+    return [[x,y,z,a,yy,zz,t],[c,y,z,xx,yy,zz,t],[a,y,z,c,yy,b,t],[a,y,d,c,yy,zz,t]]
+     .filter(q=>q[0]<q[3]&&q[2]<q[5]);
+   });
+  }
+  out.push(...pieces);
+ }
+ if(junction!==undefined)for(const p of out)p[6]=[junction,junction,junction];
+ return out;
+}
 function qcTransportBoxes(x,y,z,id){
  if(qcHopperId(id))return [[1,10,1,15,16,15],[3,5,3,13,10,13],[6,0,6,10,5,10]];
  if(!QC_RAIL_TYPES.has(id))return null;
  const p=[x,y,z],linked=qcRailLinks(p);
- const north=linked.some(q=>q[2]<z),south=linked.some(q=>q[2]>z),east=linked.some(q=>q[0]>x),west=linked.some(q=>q[0]<x);
- const tile=T[id][0],turned=id-QC_RAIL+1500;
- const rails=[];
- if(!linked.length||north||south)rails.push([1,0,north||!linked.length?0:4,15,1,south||!linked.length?16:12,[tile,tile,tile]]);
- if(east||west)rails.push([west?0:4,0,1,east?16:12,1,15,[turned,turned,turned]]);
+ let mask=0;
+ for(const q of linked)mask|=q[2]<z?1:q[2]>z?2:q[0]>x?4:8;
+ const tile=T[id][0],turned=id-QC_RAIL+1500,rails=qcRailFlatParts(mask,tile,turned);
  for(const q of linked.filter(q=>q[1]>y)){
   const dx=q[0]-x,dz=q[2]-z,surface=dx?turned:tile;
   for(let step=1;step<=4;step++){
@@ -102,7 +128,7 @@ function qcTransportBoxes(x,y,z,id){
    rails.push(dx?[span[0],hi,1,span[1],hi+1,15,[surface,surface,surface]]:[1,hi,span[0],15,hi+1,span[1],[surface,surface,surface]]);
   }
  }
- return rails;
+ return (mask&3)&&(mask&12)?qcRailDisjoint(rails,qcRailJunctionTiles.get(id*16+mask)):rails;
 }
 function qcRailLinks(p){
  const out=[];
@@ -694,4 +720,24 @@ for(const id of QC_RAIL_TYPES){
  const tile=id-QC_RAIL+1500,src=T[id][0];if(!qcAtlasClaim(tile,'transport-side-'+id))continue;
  COL[tile]=COL[src];const x=qcAtlasTileX(tile),y=qcAtlasPixelY(tile);
  cx.save();cx.translate(x+8,y+8);cx.rotate(Math.PI/2);cx.drawImage(atlas,qcAtlasTileX(src),qcAtlasPixelY(src),16,16,-8,-8,16,16);cx.restore();
+}
+{
+ const occupied=new Set(qcAtlasTileRegistry.inspect(T).claims.map(([tile])=>tile));
+ for(const tiles of Object.values(T))for(const tile of tiles)occupied.add(tile);
+ let dest=3*TILES-1;
+ for(const id of QC_RAIL_TYPES)for(let mask=1;mask<16;mask++){
+  if(!(mask&3)||!(mask&12))continue;
+  while(dest>=2*TILES&&occupied.has(dest))dest--;
+  if(dest<2*TILES)break;
+  const tile=dest--,x=qcAtlasTileX(tile),y=qcAtlasPixelY(tile),base=T[id][0];
+  if(!qcAtlasClaim(tile,'transport-junction/'+id+'/'+mask))continue;
+  qcRailJunctionTiles.set(id*16+mask,tile);COL[tile]=COL[base];
+  // Bake the clipped directional textures into one tile. Rendering the two
+  // independently let the GPU choose a different winner depending on view.
+  for(const [a,,b,c,,d,[src]] of qcRailFlatParts(mask,base,id-QC_RAIL+1500)){
+   cx.save();cx.beginPath();cx.rect(x+a,y+16-d,c-a,d-b);cx.clip();
+   cx.drawImage(atlas,qcAtlasTileX(src),qcAtlasPixelY(src),16,16,x,y,16,16);cx.restore();
+  }
+ }
+ tex.needsUpdate=true;
 }

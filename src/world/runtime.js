@@ -8611,7 +8611,7 @@ function updateMobs(dt){
   try{
   qcPowderMobContact(m,dt);qcStepUndeadConversion(m,dt);qcStepMobElixirs(m,dt);if(m.dead>0)continue;
   qcBurningMob(m,dt);if(m.dead>0)continue;
-  if(cartRide||qcLeadControlsAir(m)||qcMountStepMob(m,dt)||qcBoatStepMob(m))continue;
+  if(cartRide||qcLeadControlsAir(m)||qcBoatStepMob(m)||qcMountStepMob(m,dt))continue;
   if(m.qcType){qcUpdateMob(m,dt*(m.qcFrozen>0?.75:1));continue}
   if(qcMobDim()==='overworld')sunburnMob(m,dt);if(m.dead>0)continue;qcApplyKnock(m,dt);
   if(qcIsDrowned(m)&&qcDrownedSwim(m,dt))continue;

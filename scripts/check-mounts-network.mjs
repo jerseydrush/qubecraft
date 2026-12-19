@@ -95,6 +95,7 @@ try {
  await poll(()=>host(facing));
  await guest("qcViewMode=1");
  await poll(()=>guest("qcWorldAvatar.visible&&Math.cos(qcWorldAvatar.rotation.y-qcMountForPlayer().yaw)<-.99"));
+ assert(await guest("(()=>{const m=qcMountForPlayer(),saved=[m.yaw,m.mesh.rotation.y];try{m.yaw=-Math.PI+.25;m.mesh.rotation.y=Math.PI-.1;qc15DrawAvatars(.015);const d=m.mesh.rotation.y-(Math.PI-.1);return d>.1&&d<.15&&Math.abs(qcMountRiderYaw(m)-m.mesh.rotation.y-Math.PI)<.001}finally{[m.yaw,m.mesh.rotation.y]=saved}})()"),'guest mount visual must turn continuously across angle wrap');
  const space=type=>cdp('Input.dispatchKeyEvent',{type,key:' ',code:'Space',windowsVirtualKeyCode:32},guest.sessionId);
  await space('keyDown');
  try{

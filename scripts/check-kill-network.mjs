@@ -138,12 +138,18 @@ try {
   const cartTurn=cart.qcRouteHint?.join()===rails[0].join()&&Math.abs(cart.yaw+Math.PI/2)<1e-6;
   cart.speed=1;qcTransportStep(.025);
   const followsRail=cart.to?.join()===rails[0].join()&&cart.qcRouteHint===null;
+  qcSetTravelPoint([rails[0][0]+.5,y,rails[0][2]+.5]);runCmd('/tp @n[type=chest_minecart] @s');
+  const exactRail=cart.p.join()===rails[0].join()&&cart.pos[0]===P.x&&cart.pos[2]===P.z;
   qcSetTravelPoint(home);
   runCmd('/tp @n[type=birch_boat] @s');
   const boatTurn=Math.abs(boat.yaw-P.yaw)<1e-6&&boat.mesh.rotation.y===boat.yaw;
+  const exactBoat=boat.x===P.x&&boat.z===P.z&&Math.abs(boat.y-P.y)<.03;
   const rabbit=qcAddMob('rabbit',[x+9.5,y,z+9.5],{hp:6,egg:EGG_ID.get('rabbit'),yaw:0});
   runCmd('/tp @n[type=rabbit] @s');
   const mobTurn=!!rabbit&&Math.abs(rabbit.yaw-(P.yaw+Math.PI))<1e-6&&rabbit.mesh.rotation.y===rabbit.yaw;
+  const exactMob=rabbit.x===P.x&&rabbit.y===P.y&&rabbit.z===P.z;
+  qcSetTravelPoint([home[0]-1,home[1],home[2]-1]);runCmd('/tp '+qcIdForMob(rabbit)+' @s');
+  const exactLegacy=rabbit.x===P.x&&rabbit.y===P.y&&rabbit.z===P.z;
   const hints=qcCommandMoreSuggestions('/tp @n[type=armor_s').includes('/tp @n[type=armor_stand]')&&
    qcCommandMoreSuggestions('/kill @e[type=glow_i').includes('/kill @e[type=glow_item_frame]');
   const dropsBefore=drops.length,held=P.inv[31]||0,player=P.hp;
@@ -153,12 +159,12 @@ try {
   const nearestKilled=[near,far].filter(v=>!qcArmorStands.has(v.key)).length===1;
   runCmd('/kill @e[type=boat]');runCmd('/kill @e[type=minecart]');runCmd('/kill @e');
   const saved=worldPayload();
-  return {anchored,standMoved,boatMoved,occupied,cartMoved,cartTurn,followsRail,boatTurn,mobTurn,hints,glowOnly,nearestKilled,
+  return {anchored,standMoved,boatMoved,occupied,cartMoved,cartTurn,followsRail,exactRail,boatTurn,exactBoat,mobTurn,exactMob,exactLegacy,hints,glowOnly,nearestKilled,
    clean:qcFrames.size===0&&qcFrameMeshes.size===0&&qcArmorStands.size===0&&qcBoats.length===0&&qcTransportCarts.size===0,
    noDup:drops.length===0&&dropsBefore===0&&(P.inv[31]||0)===held&&P.hp===player,
    saved:saved.qcFrames.length===0&&saved.qcTransport.c.length===0&&qcStandRows().length===0};
  });
- assert.deepEqual(fixtures,{anchored:true,standMoved:true,boatMoved:true,occupied:true,cartMoved:true,cartTurn:true,followsRail:true,boatTurn:true,mobTurn:true,hints:true,glowOnly:true,nearestKilled:true,clean:true,noDup:true,saved:true});
+ assert.deepEqual(fixtures,{anchored:true,standMoved:true,boatMoved:true,occupied:true,cartMoved:true,cartTurn:true,followsRail:true,exactRail:true,boatTurn:true,exactBoat:true,mobTurn:true,exactMob:true,exactLegacy:true,hints:true,glowOnly:true,nearestKilled:true,clean:true,noDup:true,saved:true});
  console.log('PASS @n selects nearest; equipped stand and boat rider move intact; free rails required; no duplicate items, frame meshes or stale saved entries');
  const open=(h,nick,create,code='')=>evalWith(h,(mode,relay,nick,create,code)=>{
   qc15ShowNet();qc15SetMode(mode);qc15Nick.value=nick;qc15Code.value=code;
@@ -185,7 +191,7 @@ try {
  await poll(()=>host("Math.abs(qc15Room.accounts.get(qc15Roster.find(p=>p.nick==='KillGuest').id).p[3]-.77)<.001"));
  await command(host,'/tp @n[type=armor_stand] KillGuest');
  await poll(()=>guest('JSON.stringify(qcArmorStands.get('+standKey+')?.p)!=='+JSON.stringify(JSON.stringify(standBefore))));
- const replicated=await guest('(()=>{const s=qcArmorStands.get('+standKey+');return !!s.gear[5]&&Math.hypot(s.p[0]-P.x,s.p[2]-P.z)<5&&Math.abs(s.yaw-.77)<.001&&s.mesh.rotation.y===s.yaw})()');
+ const replicated=await guest('(()=>{const s=qcArmorStands.get('+standKey+');return !!s.gear[5]&&Math.hypot(s.p[0]-P.x,s.p[1]-P.y,s.p[2]-P.z)<.02&&Math.abs(s.yaw-.77)<.001&&s.mesh.rotation.y===s.yaw})()');
  assert(replicated);
  await command(host,'/kill @e[type=armor_stand]');await command(host,'/kill @e[type=item_frame]');
  await poll(()=>guest('qcArmorStands.size===0&&qcFrames.size===0&&qcFrameMeshes.size===0'));

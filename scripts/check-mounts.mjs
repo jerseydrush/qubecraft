@@ -83,6 +83,16 @@ try{
   };
   const tap=charge(4),charged=charge(37);
   const timedJump=tap.pressed.still&&charged.pressed.still&&tap.pressed.visible&&charged.pressed.visible&&charged.pressed.charged&&!tap.pressed.charged&&charged.height>2.9&&charged.height>tap.height+1.7&&charged.hidden;
+  horse.yaw=Math.PI-.025;P.yaw=.025;
+  qcMountLocalStep(.01,1,0);qcMountStepMob(horse,.01);
+  const wrap=Math.abs(qcMountAngleDelta(horse.yaw,-Math.PI+.025))<.001;
+  P.yaw=Math.PI/2;const beforeYaw=horse.yaw,cameraYaw=P.yaw;
+  qcMountLocalStep(.02,1,0);qcMountStepMob(horse,.02);
+  const firstTurn=Math.abs(qcMountAngleDelta(beforeYaw,horse.yaw));
+  const immediateCamera=P.yaw===cameraYaw;
+  for(let i=0;i<20;i++){qcMountLocalStep(.02,1,0);qcMountStepMob(horse,.02)}
+  if(!wrap||!immediateCamera||firstTurn<.1||firstTurn>.153||Math.abs(qcMountAngleDelta(horse.yaw,-Math.PI/2))>.02||Math.abs(qcMountRiderYaw(horse)-horse.mesh.rotation.y-Math.PI)>.001)throw Error('mounted turn or wrapping');
+  P.yaw=0;horse.yaw=Math.PI;Object.assign(horse,{x:12.5,y:25,z:12.5,vy:0});
   const z=horse.z;
   for(let i=0;i<10;i++){qcMountLocalStep(.025,1,0);qcMountStepMob(horse,.025)}
   const move=z-horse.z;
@@ -94,9 +104,10 @@ try{
   for(let x=22;x<=24;x++)for(let y=25;y<=29;y++)setBlock(x,y,20,3,true);
   for(let i=0;i<12;i++){qcMountLocalStep(.02,1,0);qcMountStepMob(horse,.02)}
   const wall=horse.z>20.9,atWall=horse.z;
-  for(let i=0;i<14;i++){qcMountLocalStep(.02,-1,0);qcMountStepMob(horse,.02)}
+  for(let i=0;i<32;i++){qcMountLocalStep(.02,-1,0);qcMountStepMob(horse,.02)}
   const resumed=horse.z>atWall+.5;
   Object.assign(horse,{x:14.5,y:25,z:14.5,vy:0});
+  horse.yaw=Math.PI;
   keys[cfg.hotkeys.jump]=true;
   for(let i=0;i<22;i++){qcMountLocalStep(.02,1,0);qcMountStepMob(horse,.02)}
   const charging=horse.qcMountJumpCharge>.25;

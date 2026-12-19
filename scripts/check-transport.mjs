@@ -106,6 +106,59 @@ try{
   return {intake,regular,rejectEnd,refusesWrong,acceptsNozzle,hopperArt,chain,track,signal,climbed,passed,persisted,published,guest,blast,poweredMoves,catches,tntWorks};
  }.toString()+")()");
  for(const [key,value] of Object.entries(result))assert.equal(value,true,key);
+ const tracks=await run('('+function(){
+  playing=false;const x=50,y=31,z=50,turns=[],directions=[[0,-1],[0,1],[1,0],[-1,0]];
+  const noOverlap=p=>p.every((a,i)=>p.slice(i+1).every(b=>a[1]!==b[1]||a[4]!==b[4]||Math.min(a[3],b[3])<=Math.max(a[0],b[0])||Math.min(a[5],b[5])<=Math.max(a[2],b[2])));
+  const union=(parts,u,v)=>parts.some(b=>b[1]===0&&u>b[0]&&u<b[3]&&v>b[2]&&v<b[5]);
+  for(const id of QC_RAIL_TYPES)for(let mask=1;mask<16;mask++){
+   if(!(mask&3)||!(mask&12))continue;
+   setBlock(x,y,z,id);
+   for(const [i,[dx,dz]] of directions.entries())setBlock(x+dx,y,z+dz,mask&1<<i?id:0);
+   const parts=qcTransportBoxes(x,y,z,id),old=qcRailFlatParts(mask,T[id][0],id-QC_RAIL+1500);
+   let preserved=true;
+   for(let i=.5;i<16;i++)for(let j=.5;j<16;j++)preserved&&=union(parts,i,j)===union(old,i,j);
+   turns.push(noOverlap(parts)&&preserved&&parts.every(b=>b[6][0]===qcRailJunctionTiles.get(id*16+mask)));
+  }
+  setBlock(x,y,z,QC_RAIL);
+  for(const [dx,dz] of directions){setBlock(x+dx,y,z+dz,0);setBlock(x+dx,y+1,z+dz,0)}
+  setBlock(x,y+1,z,0);setBlock(x+1,y+1,z,QC_RAIL);setBlock(x,y+1,z-1,QC_RAIL);
+  const steps=qcTransportBoxes(x,y,z,QC_RAIL);
+  const slopes=steps.some(p=>p[1]===8)&&noOverlap(steps)&&qcRailLinks([x,y,z]).every(p=>p[1]===y+1);
+  for(const [dx,dz] of directions)setBlock(x+dx,y+1,z+dz,0);
+  setBlock(x,y,z-1,QC_RAIL);setBlock(x+1,y,z,QC_RAIL);
+  const cxi=x/C|0,czi=z/C|0,mask=new Map([[(x-cxi*C)*C+z-czi*C,[y]]]);
+  const iter=qcBuildMeshRows(cxi,czi,null,false,false,mask,false,true),geo=iter.next().value;
+  const isolated=new THREE.Scene(),meshes=qcMakeChunkMeshes(cxi,czi,isolated,mats,geo);
+  isolated.background=new THREE.Color(0);
+  const cam=new THREE.OrthographicCamera(-.66,.66,.66,-.66,.01,24);
+  const target=new THREE.WebGLRenderTarget(96,96),before=renderer.getRenderTarget();
+  const a=new Uint8Array(96*96*4),b=new Uint8Array(a.length);
+  function image(out){
+   renderer.setRenderTarget(target);renderer.render(isolated,cam);
+   renderer.readRenderTargetPixels(target,0,0,96,96,out);
+  }
+  function reverse(){
+   for(const m of meshes){
+    const a=m.geometry.index.array;
+    for(let i=0,j=a.length-3;i<j;i+=3,j-=3)for(let n=0;n<3;n++){const v=a[i+n];a[i+n]=a[j+n];a[j+n]=v}
+    m.geometry.index.needsUpdate=true;
+   }
+  }
+  const angles=[];
+  try{
+   for(const [dx,dz] of [[0,.001],[1.7,1.16],[-1.75,.94]]){
+    cam.position.set(x+.5+dx,y+3,z+.5+dz);cam.lookAt(x+.5,y+.06,z+.5);
+    image(a);reverse();image(b);reverse();
+    let pixels=0,diffs=0;
+    for(let i=0;i<a.length;i+=4){if(a[i]+a[i+1]+a[i+2]>15)pixels++;if(a[i]!==b[i]||a[i+1]!==b[i+1]||a[i+2]!==b[i+2])diffs++}
+    angles.push([pixels,diffs]);
+   }
+  }finally{renderer.setRenderTarget(before);target.dispose();for(const m of meshes)m.geometry.dispose();}
+  return {turns:turns.length===27&&turns.every(Boolean),slopes,atlas:qcRailJunctionTiles.size===27&&qcAtlasDiagnostics().collisions.length===0,angles};
+ }.toString()+')()');
+ assert(tracks.turns&&tracks.slopes&&tracks.atlas&&tracks.angles.every(([pixels,diffs])=>pixels>200&&diffs===0),JSON.stringify(tracks));
+ console.log('PASS all turn/junction masks have non-overlapping rail faces; slope stays intact, actual WebGL pixels unchanged in three views when reversing triangle order');
+
  const bodyPush=await run('('+function(){
   qcTransportClear();
   const y=27,z=59,x=38,key=cfg.hotkeys.forward;

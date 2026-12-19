@@ -120,4 +120,7 @@ Download the example from Settings → Resource pack. Old texture-only packs sti
 - In Creative, replacing equipment on an armor stand swaps it with the selected item while preserving durability and enchantments.
 - Shields have a full 3D model in the player's and armor stand's hands. Axes bypass shielding. Unbreaking reduces shield wear, and Mending repairs eligible items in either hand.
 - Melee hits while falling after a jump deal 1.5x damage and emit critical particles. Thorns I–III can retaliate against attacking mobs; enchanted books can be found as dungeon loot.
+- Adult horses can board a boat's rear seat when nudged close, leaving the front free for a player. On land, horses reroute when blocked and correctly move and recover after knockback. Mounted horses turn smoothly without slowing down the player's camera.
+- Players can land on and stand on a boat without taking a seat. Curved rail textures no longer flicker where track segments meet.
+- Teleporting to a player tries that player's exact position first, using a nearby safe spot only when needed. Minecarts prefer a free rail at the destination.
 - The startup message shows game release 1.6.1 separately from the unchanged WebSocket protocol 1.5.

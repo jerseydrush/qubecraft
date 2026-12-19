@@ -94,15 +94,80 @@ try {
   for(let i=0;i<8&&!qcBoatClear(dck.x,dck.y,dck.z,dck.yaw);i++)qcBoatRecoverDock(dck,.025);
   const escapedDock=oldDockStranded&&repress&&moved&&qcBoatClear(dck.x,dck.y,dck.z,dck.yaw);
   qcRemoveBoat(dck);
-  return {twoMobs,enlarged,frontBlocked,overlap,bowAim,escapedDock,boxes:twoMobs?null:[box1.min.toArray(),box1.max.toArray(),box2.min.toArray(),box2.max.toArray()]};
+  const horseBoat=qcCreateBoat(58.5,31.026,66.5,0,QC_BOAT);
+  const horse=qcAddMob('horse',[horseBoat.x-1.02,31,horseBoat.z+.405],{hp:23,coat:2,egg:QC_HORSE_EGG,tame:true,qcSaddle:true});
+  if(!horse)throw Error('horse fixture did not spawn');
+  const offBoat=!qcBoatStepMob(horse);
+  qcMobBodyPush(horse.x-.75,31,horse.z,horse.x-.57,31,horse.z,STAND_HEIGHT);
+  // Run normal mob updates, where mounted-species AI previously took precedence over boat boarding.
+  updateMobs(.018);
+  const horseBoarded=offBoat&&horseBoat.seats[1]===horse&&qcBoatForRider(horse)===horseBoat&&horse.qcSaddle&&horse.hp===23;
+  const roomForPlayer=qcBoatAttach(horseBoat,'local')&&horseBoat.seats[0]==='local';
+  const beforeHorse=horse.z;
+  horseBoat.z+=.25;updateMobs(.018);
+  const horseCarried=horseBoarded&&Math.abs(horse.z-beforeHorse-.25)<.04;
+  qcBoatDetach(horseBoat,'local');qcRemoveBoat(horseBoat);
+  const horseReleased=!qcBoatForRider(horse);
+  const ix=mobs.indexOf(horse);if(ix>=0){mobs.splice(ix,1);disposeMesh(horse.mesh)}
+  for(let h=31;h<=34;h++)for(let z=67;z<=69;z++)setBlock(53,h,z,3,true);
+  const roaming=qcAddMob('horse',[52.52,31,68.5],{hp:24,coat:1,egg:QC_HORSE_EGG});
+  if(!roaming)throw Error('wandering horse fixture did not spawn');
+  const restoreRandom=Math.random;
+  try{
+   // This old eastward goal cannot be reached through a wall. Select a westward detour next.
+   Math.random=()=>.75;roaming.target=[57,68.5];roaming.wander=7;
+   for(let i=0;i<56;i++)qcMountStepMob(roaming,.035);
+  }finally{Math.random=restoreRandom}
+  const horseReplans=roaming.x<52.25&&roaming.hp===24&&roaming.y>=30.98;
+  const j=mobs.indexOf(roaming);if(j>=0){mobs.splice(j,1);disposeMesh(roaming.mesh)}
+  return {horseReplans,horseBoarded,roomForPlayer,horseCarried,horseReleased,twoMobs,enlarged,frontBlocked,overlap,bowAim,escapedDock,boxes:twoMobs?null:[box1.min.toArray(),box1.max.toArray(),box2.min.toArray(),box2.max.toArray()]};
  };
- const checkHull=async client=>assert.deepEqual(await client(geometryFixture),{twoMobs:true,enlarged:true,frontBlocked:true,overlap:true,bowAim:true,escapedDock:true,boxes:null});
+ const deckFixture=()=>{
+  const x=78.5,z=69.5;
+  for(let xx=74;xx<84;xx++)for(let zz=65;zz<75;zz++){
+   setBlock(xx,30,zz,3,true);setBlock(xx,31,zz,9,true);
+   for(let y=32;y<37;y++)setBlock(xx,y,zz,0,true);
+  }
+  const surface=qcBoatSurface(x,z,32,.08,1.2);
+  if(!surface?.wet)throw Error('Expected a wet boat surface');
+  const boat=qcCreateBoat(x,surface.y,z,.57,QC_BOAT),top=boat.y+QC_BOAT_H+.0005;
+  Object.assign(P,{x,y:top+1.28,z,yaw:0,pitch:0,vx:0,vy:-12,vz:0,fly:false,ground:false,fallPeak:null});
+  bodyHeight=STAND_HEIGHT;qcSwimming=qcResumeSwim=false;
+  physics(.14);
+  const landed=qcStandingBoat?.boat===boat&&P.ground&&P.vy===0&&Math.abs(P.y-top)<.018&&!qcSwimming;
+  physics(.024);
+  const held=qcStandingBoat?.boat===boat&&P.ground&&!qcRidingBoat;
+  const before=P.x;boat.x+=.22;boat.mesh.position.x=boat.x;
+  physics(.025);
+  const carried=qcStandingBoat?.boat===boat&&Math.abs(P.x-before-.22)<.02;
+  const walk=cfg.hotkeys.forward;P.yaw=Math.PI/2;
+  try{keys[walk]=true;for(let i=0;i<26;i++)physics(.025)}finally{delete keys[walk]}
+  const steppedOff=!qcStandingBoat&&P.y<top-.055;
+  Object.assign(P,{x:boat.x,y:top-.68,z:boat.z,vx:0,vy:9,vz:0,fly:false,ground:false});
+  move('y',1.05);
+  const belowPass=P.y>top+.22&&!qcStandingBoat;
+  Object.assign(P,{x:boat.x-1.19,y:top-.16,z:boat.z,vx:0,vy:0,vz:0,fly:false,ground:false});
+  const sideBefore=P.x;move('x',.90);
+  const sidePass=P.x>sideBefore+.85&&Math.abs(P.y-(top-.16))<.008;
+  Object.assign(P,{x:boat.x,y:top+.36,z:boat.z,vx:0,vy:-3,vz:0,fly:false,ground:false,yaw:0,pitch:-1.55});
+  move('y',-.55);
+  const boarded=qcStandingBoat?.boat===boat&&qcUseBoat(true,0)&&qcRidingBoat===boat&&boat.seats[0]==='local';
+  const dismounted=qcLeaveBoat()&&!qcRidingBoat;
+  qcRemoveBoat(boat);
+  return {landed,held,carried,steppedOff,belowPass,sidePass,boarded,dismounted};
+ };
+ const checkDeck=async client=>assert.deepEqual(await client(deckFixture),{
+  landed:true,held:true,carried:true,steppedOff:true,belowPass:true,sidePass:true,boarded:true,dismounted:true
+ });
+ const checkHull=async client=>assert.deepEqual(await client(geometryFixture),{horseReplans:true,horseBoarded:true,roomForPlayer:true,horseCarried:true,horseReleased:true,twoMobs:true,enlarged:true,frontBlocked:true,overlap:true,bowAim:true,escapedDock:true,boxes:null});
  if(process.env.QC_BOAT_SOLO==='1'){
   const local=await page();
   assert(await local(async()=>qcEnterWorld([true,null,47402,'survival',{type:'flat',biome:'Plains',difficulty:'peaceful',structures:false}],'overworld')));
   await checkHull(local);
+  await checkDeck(local);
+  console.log('PASS swept landing on rotating hull, deck carry, walk off, one-way below/side and real boarding');
   assert.deepEqual(log,[]);
-  console.log('PASS larger hull, full side and bow collision, two cow meshes fit, small item model retained');
+  console.log('PASS larger hull, full side and bow collision, two cow meshes fit, adult pushed horse boards rear and travels, idle horse reroutes around wall, small item model retained');
  }else{
  const host=await page(),guest=await page();
  const open=(handle,nick,hosting,code='')=>handle("qc15ShowNet();qc15SetMode("+JSON.stringify(mode)+");qc15Nick.value="+JSON.stringify(nick)+";qc15Code.value="+JSON.stringify(code)+";qc15Direct.value=location.host;qc15PrivateUrl.value=location.origin.replace('http','ws');qc15RelayUrl.value="+JSON.stringify(relay)+"||location.origin.replace('http','ws');void qc15ConnectUI("+hosting+")");
@@ -185,6 +250,21 @@ try {
  finally{await guest('delete keys[cfg.hotkeys.forward]');}
  assert.deepEqual(log,[]);
  await checkHull(host);
+ await checkDeck(host);
+ const guestDeck=await host(()=>{
+  const account=[...qc15Room.accounts.values()][0],ride=qcBoatForRider(account);
+  if(ride)qcBoatDetach(ride,account);
+  const x=78.5,z=69.5,surface=qcBoatSurface(x,z,32,.08,1.2),boat=qcCreateBoat(x,surface.y,z,.37,QC_BOAT);
+  return [boat.key,x,boat.y+QC_BOAT_H+.0005,z];
+ });
+ await poll(()=>guest('!qcRidingBoat&&qcBoats.some(b=>b.key==='+guestDeck[0]+')'));
+ await host('('+(([,x,deck,z])=>{
+  const a=[...qc15Room.accounts.values()][0];
+  a.p=[x,deck+1.25,z,0,0];a.fallTop=a.p[1];qc15Send({type:'move',to:a.netId,data:a.p});
+ }).toString()+')('+JSON.stringify(guestDeck)+')');
+ await poll(()=>guest('qcStandingBoat?.boat.key==='+guestDeck[0]+'&&P.ground&&!qcSwimming&&!qcRidingBoat'));
+ await poll(()=>host('Math.abs(Array.from(qc15Room.accounts.values())[0].fallTop-'+guestDeck[2]+')<.06'));
+ console.log('PASS LAN guest stands on the replicated hull; host clears fall tracking on the deck');
  console.log('PASS two LAN players, front-only steering from both host and guest, larger hull swept clearance, bow targeting, two separate mob seats, safe dismount and unchanged snow layers');
  }
 }finally{

@@ -162,7 +162,9 @@ function qc15ApplyActors(rows){
    }
   }
   if(m){
-   Object.assign(m,{x,y,z,yaw});m.mesh.position.set(x,y,z);m.mesh.rotation.y=yaw;
+   Object.assign(m,{x,y,z,yaw});m.mesh.position.set(x,y,z);
+   // Keep mounted horses turning between snapshots instead of jumping to each server angle.
+   if(m.kind!=='horse'||!m.qcMountRider||!village?.rider)m.mesh.rotation.y=yaw;
    if(qcMountable(m)){
     qcMountApplyGear(m,village);m.tame=village?.tame===true;m.qcMountRider=typeof village?.rider==='string'?village.rider:null;
    }
@@ -228,6 +230,8 @@ function qc15MoveAvatar(id,p,bed){
  const a=qc15Avatar(id,p);if(a){a.target=p.slice();a.bed=bed===true}
 }
 function qc15DrawAvatars(dt){
+ if(qc15Guest())for(const m of qc15ActorModels.values())if(m.kind==='horse'&&m.qcMountRider&&!m.dead)
+  m.mesh.rotation.y=qcMountTurn(m.mesh.rotation.y,m.yaw,dt*9.5);
  for(const [id,a] of qc15Avatars){
   const [x,y,z,yaw,pitch]=a.target;
   const d=Math.hypot(a.root.position.x-x,a.root.position.z-z);
@@ -264,6 +268,7 @@ function qc15GuestTrampleCandidate(r,a,q,mode){
  if(!r.ready||r.lastData!==data||a.hp<=0||a.bed||!['survival','adventure'].includes(mode))return null;
  const [x,y,z]=q,liquid=get(Math.floor(x),Math.floor(y+.08),Math.floor(z));
  if(isWater(liquid)||isLava(liquid)||qcPlayerClimbable(x,y,z,CROUCH_HEIGHT)||qcPlayerInCobweb(x,y,z,CROUCH_HEIGHT))return null;
+ if(qcBoatDeckBetween(x,z,y+.025,y-.11))return null;
  const support=collides(x,y-.13,z,CROUCH_HEIGHT);
  if(!support){a.qcTramplePeak=Math.max(y,peak??y);return null}
  return peak!==null&&peak-y>=QC_FARM_TRAMPLE_FALL&&a.p[1]-y>.025?qcTrampleFarmland(x,y,z):null;
@@ -274,7 +279,7 @@ function qc15TrackMeleeJump(r,a,id,q,mode,seat,corrected,now){
  // Creative clients may fly; their positions alone cannot distinguish descent from flight.
  if(!r.ready||r.lastData!==data||a.hp<=0||a.bed||seat||corrected||
     (mode!=='survival'&&mode!=='adventure')||qcMeleeCritMedium(x,y,z))return;
- const grounded=collides(x,y-.09,z,CROUCH_HEIGHT);
+ const grounded=collides(x,y-.09,z,CROUCH_HEIGHT)||!!qcBoatDeckBetween(x,z,y+.025,y-.10);
  const m={x,y,z,at:now,grounded,start:null,peak:null,fallAt:null};
  a.qcMeleeMotion=m;
  if(grounded||!prev||now-prev.at>350||Math.hypot(x-prev.x,z-prev.z)>4)return;
@@ -292,7 +297,7 @@ function qc15GuestMeleeCritical(a){
  const r=qc15Room,m=a.qcMeleeMotion;
  if(!r?.ready||r.lastData!==data||!m||m.grounded||m.fallAt===null||performance.now()-m.fallAt>220||
     m.x!==P.x||m.y!==P.y||m.z!==P.z||a.bed||qcBoatForRider(a)||qcMountForPlayer(a)||
-    gameMode!=='survival'||qcMeleeCritMedium(P.x,P.y,P.z)||collides(P.x,P.y-.09,P.z,CROUCH_HEIGHT))return false;
+    gameMode!=='survival'||qcMeleeCritMedium(P.x,P.y,P.z)||collides(P.x,P.y-.09,P.z,CROUCH_HEIGHT)||qcBoatDeckBetween(P.x,P.z,P.y+.025,P.y-.10))return false;
  for(const cart of qcTransportCarts.values())if(cart.rider===a.netId)return false;
  return true;
 }
@@ -1048,7 +1053,7 @@ function qc15TickGuest(id,a,dt){
  }
  if(a.bed)return;
  const [x,y,z]=a.p,mx=Math.floor(x),my=Math.floor(y),mz=Math.floor(z);
- const support=collides(x,y-.115,z,CROUCH_HEIGHT),liquid=qcAquaticFluid(get(mx,my,mz))||isLava(get(mx,my,mz));
+ const support=collides(x,y-.115,z,CROUCH_HEIGHT)||!!qcBoatDeckBetween(x,z,y+.025,y-.115),liquid=qcAquaticFluid(get(mx,my,mz))||isLava(get(mx,my,mz));
  if(liquid||support){
   if(a.fallTop-y>3.5&&!liquid&&qc15AccountMode(a)!=='creative')a.hit=[Math.floor(a.fallTop-y-3),true,null,'fall',null];
   a.fallTop=y;

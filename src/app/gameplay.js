@@ -2340,7 +2340,7 @@ function qcTryFootEscape(){
 }
 function qcPlayerFootSupport(x,y,z){
  // Test only a short slice below the feet, never an overhead slab or wall.
- return collides(x,y-.083,z,.08);
+ return collides(x,y-.083,z,.08)||!P.fly&&gameMode!=='spectator'&&!!qcBoatDeckBetween(x,z,y,y-.083);
 }
 function move(axis,d,impact=false){
  // Physics usually substeps already; bound unusually large displacements so
@@ -2367,6 +2367,14 @@ function qcMovePlayerStep(axis,d,impact){
    P[axis]=start+d*low;
   }else P[axis==='x'?'vx':'vz']=0;
   return false;
+ }
+ if(axis==='y'&&d<0&&!P.fly&&gameMode!=='spectator'&&!qcRidingBoat&&!qcMountForPlayer()&&!qcTransportRiding){
+  const deck=qcBoatDeckBetween(P.x,P.z,P.y,q.y);
+  if(deck&&!collides(P.x,deck.y,P.z,playerHeight())){
+   P.y=deck.y;P.vy=0;P.ground=true;
+   qcRememberBoatDeck(deck.boat);
+   return false;
+  }
  }
  const escaping=axis==='y'&&d>0&&qcFootEscapeLayer!==null&&Math.floor(P.y)===qcFootEscapeLayer;
  if(!collides(q.x,q.y,q.z,playerHeight(),escaping?qcFootEscapeLayer:null)){
@@ -2492,12 +2500,47 @@ function qcHoneyWall(){
  }
  // Dimensions describe the placed hull; pocket item geometry keeps its original size.
  const QC_BOAT_HALF_W=.66,QC_BOAT_HALF_L=1.45,QC_BOAT_H=.32,QC_BOAT_PICK_MIN_Y=-.025,QC_BOAT_SEAT=.685,QC_BOAT_SEAT_Y=.28;
+ let qcStandingBoat=null;
+ function qcBoatDeckInside(b,x,z){
+  const bound=Math.hypot(QC_BOAT_HALF_W,QC_BOAT_HALF_L)+.28;
+  if(Math.abs(x-b.x)>bound||Math.abs(z-b.z)>bound)return false;
+  return qcBoatRectsIntersect(qcBoatRect(b.x,b.z,b.yaw),qcBoatRect(x,z,0,.27,.27));
+ }
+ function qcBoatDeckBetween(x,z,from,to){
+  if(to>from)return null;
+  let result=null;
+  for(const boat of qcBoats){
+   const y=boat.y+QC_BOAT_H+.0005;
+   // A previous position under the deck cannot snap up onto it.
+   if(y>from+.012||y<to-.00005||result&&y<=result.y||!qcBoatDeckInside(boat,x,z))continue;
+   result={boat,y};
+  }
+  return result;
+ }
+ function qcRememberBoatDeck(boat){
+  if(typeof qc15Remote==='function'&&qc15Remote())return;
+  qcStandingBoat={boat,x:boat.x,y:boat.y,z:boat.z,yaw:boat.yaw};
+ }
+ function qcCarryBoatDeck(){
+  const old=qcStandingBoat;
+  qcStandingBoat=null;
+  if(!old||P.fly||!P.ground||P.vy>0||gameMode==='spectator'||P.hp<=0||!qcBoats.includes(old.boat)||
+     Math.abs(P.y-old.y-QC_BOAT_H-.0005)>.04||!qcBoatDeckInside(old,P.x,P.z))return;
+  const boat=old.boat,angle=boat.yaw-old.yaw,c=Math.cos(angle),s=Math.sin(angle),x=P.x-old.x,z=P.z-old.z;
+  const dx=boat.x+x*c+z*s-P.x,dy=boat.y+QC_BOAT_H+.0005-P.y,dz=boat.z-x*s+z*c-P.z;
+  if(Math.hypot(dx,dy,dz)>.86)return;
+  const n=Math.max(1,Math.ceil(Math.hypot(dx,dy,dz)/.08));
+  // A moving boat cannot push an unmounted passenger into a wall or ceiling.
+  for(let i=1;i<=n;i++)if(collides(P.x+dx*i/n,P.y+dy*i/n,P.z+dz*i/n))return;
+  P.x+=dx;P.y+=dy;P.z+=dz;
+ }
  const QC_BOAT_PROBES=[[0,0],[QC_BOAT_HALF_W-.045,0],[-QC_BOAT_HALF_W+.045,0],[0,QC_BOAT_HALF_L-.045],[0,-QC_BOAT_HALF_L+.045],
   ...[-1,1].flatMap(x=>[-1,1].map(z=>[x*(QC_BOAT_HALF_W-.06),z*(QC_BOAT_HALF_L-.065)]))];
  function qcBoatProbePoints(x,z,yaw){
   const c=Math.cos(yaw),s=Math.sin(yaw);
   return QC_BOAT_PROBES.map(([a,b])=>[x+a*c+b*s,z-a*s+b*c]);
  }
+ const qcBoatMobRecenter=m=>m.kind==='horse'?.28:.12;
  function qcBoatSeatPoint(b,seat,recenter=0){
   const offset=(seat===0?QC_BOAT_SEAT:-QC_BOAT_SEAT)+recenter;
   return [b.x-Math.sin(b.yaw)*offset,b.y+QC_BOAT_SEAT_Y,b.z-Math.cos(b.yaw)*offset];
@@ -2558,7 +2601,7 @@ function qcHoneyWall(){
    const who=occupants?.[i];
    if(occupants&&!who)continue;
    const mob=typeof who?.kind==='string';
-   const [u,v,w]=qcBoatSeatPoint({x,y,z,yaw},i,mob?.12:0);
+   const [u,v,w]=qcBoatSeatPoint({x,y,z,yaw},i,mob?qcBoatMobRecenter(who):0);
    if(mob){
     const [radius,height]=qcBoatMobSize(who);
     if(!qcMobPushSpace(u,v,w,radius,height))return false;
@@ -2625,7 +2668,7 @@ function qcHoneyWall(){
  }
  function qcRestoreBoats(s){
   for(const b of qcBoats)disposeMesh(b.mesh);
-  qcBoats.length=0;qcRidingBoat=null;qcBoatSerial=0;qcBoatInputAt=0;
+  qcBoats.length=0;qcRidingBoat=null;qcStandingBoat=null;qcBoatSerial=0;qcBoatInputAt=0;
   for(const b of Array.isArray(s?.qcBoats)?s.qcBoats.slice(0,64):[]){
    if(!b||![b.x,b.y,b.z,b.yaw].every(Number.isFinite)||!inside(Math.floor(b.x),Math.floor(b.y),Math.floor(b.z)))continue;
    qcCreateBoat(b.x,b.y,b.z,b.yaw,b.id);
@@ -2663,7 +2706,7 @@ function qcHoneyWall(){
   else if(qcBoatSeats.get(who)===b)qcBoatSeats.delete(who);
  }
  function qcBoatAttach(b,who,mob=false){
-  const seat=mob&&b.seats[1]===null?1:b.seats.indexOf(null);
+  const seat=mob&&who.kind==='horse'?(b.seats[1]===null?1:-1):mob&&b.seats[1]===null?1:b.seats.indexOf(null);
   if(seat<0||qcBoatForRider(who))return false;
   b.seats[seat]=who;
   if(who==='local')qcRidingBoat=b;else qcBoatSeats.set(who,b);
@@ -2671,7 +2714,7 @@ function qcHoneyWall(){
  }
  function qcBoatPose(b,who){
   const seat=b.seats.indexOf(who);if(seat<0)return null;
-  const [x,y,z]=qcBoatSeatPoint(b,seat,typeof who?.kind==='string'?.12:0);
+  const [x,y,z]=qcBoatSeatPoint(b,seat,typeof who?.kind==='string'?qcBoatMobRecenter(who):0);
   return {x,y,z,vx:0,vy:0,vz:0,ground:false,fallPeak:null};
  }
  function qcBoatNetFrame(r){
@@ -2714,22 +2757,27 @@ function qcHoneyWall(){
   b.netControl=[Math.max(-1,Math.min(1,pair[0])),Math.max(-1,Math.min(1,pair[1])),performance.now()+420];
   return true;
  }
- const QC_NO_BOAT_MOBS=new Set(['squid','glow_squid','axolotl','turtle','bee','bat','ghast','warden','iron_golem','blaze','dragon','ender_dragon','wither','enderman','horse','ravager']);
+ const QC_NO_BOAT_MOBS=new Set(['squid','glow_squid','axolotl','turtle','bee','bat','ghast','warden','iron_golem','blaze','dragon','ender_dragon','wither','enderman','ravager']);
  function qcBoatMobSize(m){
   const type=QC_TYPES[m.qcType],scale=qcMobAgeScale(m);
   return [(type?.r??(m.kind==='chicken'?.24:.43))*scale,(type?.h??(m.hostile?1.75:m.kind==='chicken'?.68:1.13))*scale];
  }
  function qcBoatStepMob(m){
   let b=qcBoatForRider(m);
-  if(!b&&!m.fish&&!m.dead&&m.hp>0&&
+  if(!b&&!m.fish&&!m.dead&&m.hp>0&&!m.qcMountRider&&
      !QC_NO_BOAT_MOBS.has(m.kind)&&!QC_TYPES[m.qcType]?.boss){
    const [r,h]=qcBoatMobSize(m);
-   if(r<=.52&&h<=1.90)for(const boat of qcBoats){
-    const c=Math.cos(boat.yaw),s=Math.sin(boat.yaw),x=m.x-boat.x,z=m.z-boat.z,seat=boat.seats[1]===null?1:0;
-    if(boat.seats[seat]!==null||Math.abs(m.y-boat.y)>.57||Math.abs(x*c-z*s)>QC_BOAT_HALF_W||
-       Math.abs(x*s+z*c)>QC_BOAT_HALF_L)continue;
-    const [bx,by,bz]=qcBoatSeatPoint(boat,seat,.12);
-    if(qcMobPushSpace(bx,by,bz,r,h)&&qcBoatAttach(boat,m,true)){b=boat;break;}
+   const horse=m.kind==='horse';
+   if(r<=.52&&h<=(horse?2.16:1.90))for(const boat of qcBoats){
+    const c=Math.cos(boat.yaw),s=Math.sin(boat.yaw),x=m.x-boat.x,z=m.z-boat.z,seat=horse||boat.seats[1]===null?1:0;
+    const reach=horse?.23:0;
+    if(boat.seats[seat]!==null||Math.abs(m.y-boat.y)>.57||Math.abs(x*c-z*s)>QC_BOAT_HALF_W+reach||
+       Math.abs(x*s+z*c)>QC_BOAT_HALF_L+reach)continue;
+    const [bx,by,bz]=qcBoatSeatPoint(boat,seat,qcBoatMobRecenter(m));
+    if(!qcMobPushSpace(bx,by,bz,r,h))continue;
+    // Let an adult horse reach a boat alongside a shore, without boarding through a wall.
+    if(horse&&[.33,.66].some(t=>!qcMobPushSpace(m.x+(bx-m.x)*t,m.y+(by-m.y)*t+.015,m.z+(bz-m.z)*t,r,h)))continue;
+    if(qcBoatAttach(boat,m,true)){b=boat;break;}
    }
   }
   if(!b)return false;
@@ -2947,10 +2995,12 @@ function qcPlayerClimbable(x,y,z,h){
  qcStepEmptyBoats(dt);
  qcFluidContact(P);
  let f=(qcHeld('forward')?1:0)-(qcHeld('backward')?1:0)-joy.y,s=(qcHeld('right')?1:0)-(qcHeld('left')?1:0)+joy.x;
- if(qcMountLocalStep(dt,f,s)||qcTransportRide(f)||qcStepBoatMotion(dt,f,s)){P.qcMeleeJump=false;return;}
+ if(qcMountLocalStep(dt,f,s)||qcTransportRide(f)||qcStepBoatMotion(dt,f,s)){qcStandingBoat=null;P.qcMeleeJump=false;return;}
+ qcCarryBoatDeck();
   const len=Math.max(1,Math.hypot(f,s));
  const b1=get(P.x|0,Math.floor(P.y+.2),P.z|0),b2=get(P.x|0,Math.floor(P.y+.9),P.z|0);
- const water=isWater(b1)||isWater(b2);
+ const dryDeck=!P.fly&&gameMode!=='spectator'&&qcBoatDeckBetween(P.x,P.z,P.y,P.y-.075);
+ const water=!dryDeck&&(isWater(b1)||isWater(b2));
  const lava=isLava(b1)||isLava(b2);
  const hasInput=Math.hypot(f,s)>.05;
  const forwardSprint=qcForwardSprint&&qcHeld('forward')||qcJoyForwardSprint;
@@ -3037,12 +3087,14 @@ function qcPlayerClimbable(x,y,z,h){
    if(!P.fly&&!qcPowderBoots()&&qcPowderAt(P.x,P.y+Math.min(.035,P.vy*dt/4)-.008,P.z)){
     P.vy=Math.max(-.82,Math.min(2.3,P.vy));P.fallPeak=null;
    }
-   const impact=P.vy,wasWet=isWater(get(P.x|0,Math.floor(P.y+.12),P.z|0));P.ground=false;move('y',P.vy*dt/4);
-   if(P.ground&&track&&!qc15Guest()&&!water&&!lava&&!web&&!climbing&&impact<-4.2&&(P.fallPeak??P.y)-P.y>=QC_FARM_TRAMPLE_FALL){
+   const impact=P.vy,wasWet=isWater(get(P.x|0,Math.floor(P.y+.12),P.z|0));P.ground=false;qcStandingBoat=null;move('y',P.vy*dt/4);
+   const boatGround=qcStandingBoat!==null;
+   if(boatGround){qcSwimming=qcResumeSwim=false;}
+   if(P.ground&&!boatGround&&track&&!qc15Guest()&&!water&&!lava&&!web&&!climbing&&impact<-4.2&&(P.fallPeak??P.y)-P.y>=QC_FARM_TRAMPLE_FALL){
     const top=qcTrampleFarmland(P.x,P.y,P.z);
     if(top!==null)P.y=Math.max(P.y,top);
    }
-   if(P.ground&&!P.fly&&!crouch&&impact<-2.0&&qcPlayerOnBlock(QC_SLIME_BLOCK)){
+   if(P.ground&&!boatGround&&!P.fly&&!crouch&&impact<-2.0&&qcPlayerOnBlock(QC_SLIME_BLOCK)){
     P.vy=Math.min(12,-impact*.83);P.ground=false;P.fallPeak=null;sfx('jump');
    }
    const wetFeet=isWater(get(P.x|0,Math.floor(P.y+.12),P.z|0));
@@ -3053,7 +3105,7 @@ function qcPlayerClimbable(x,y,z,h){
      P.qcMeleeJump=false;
      qcIceJumpCarry=false;
      let damage=track?Math.max(0,fallDamage(P.fallPeak,P.y)-qcEffectLevel(P,'jump_boost')):0;P.fallPeak=null;
-     if(track&&impact<-4.5&&!wetFeet){
+     if(track&&!boatGround&&impact<-4.5&&!wetFeet){
       const y=Math.floor(P.y-.1),cx=Math.floor(P.x),cz=Math.floor(P.z);
       for(let x=cx-1;x<=cx+1;x++)for(let z=cz-1;z<=cz+1;z++){
        const id=get(x,y,z),spike=QC_SPIKES.get(id);
@@ -8788,7 +8840,9 @@ function qcTeleportMobCommand(raw){
 function qcTeleportExactMob(chosen,playerYaw){
  const say=(...names)=>addChat(qc13Text(...names));
  if(!chosen){say('No matching mob in this dimension.','В этом измерении нет подходящего моба.','У цьому вимірі немає відповідного моба.','No hay criaturas que coincidan en esta dimensión.');return}
- const egg=qcTeleportMobEgg(chosen),point=egg&&qcTeleportMobPoint(chosen,egg);
+ const egg=qcTeleportMobEgg(chosen),here=[P.x,P.y,P.z];
+ const exact=Number.isFinite(playerYaw)&&qcCommandMoveEntity({kind:'mob',value:chosen},here,playerYaw);
+ const point=exact?here:egg&&qcTeleportMobPoint(chosen,egg);
  if(!point){say('No safe space nearby for this mob.','Рядом нет безопасного места для этого моба.','Поруч немає безпечного місця для цієї істоти.','No hay espacio seguro cerca para esa criatura.');return}
  [chosen.x,chosen.y,chosen.z]=point;chosen.mesh.position.set(...point);
  if(Number.isFinite(playerYaw)){chosen.yaw=playerYaw+Math.PI;chosen.mesh.rotation.y=chosen.yaw}
@@ -9194,8 +9248,11 @@ function qcCommandMoveEntity(row,target,playerYaw){
   return true;
  }
  if(kind==='boat'){
-  const by=y+.025,yaw=Number.isFinite(playerYaw)?playerYaw:v.yaw,hull=qcBoatRect(x,z,yaw);
-  if(!qcBoatClear(x,by,z,yaw,false,v.seats)||qcBoats.some(b=>b!==v&&Math.abs(b.y-by)<.6&&qcBoatRectsIntersect(hull,qcBoatRect(b.x,b.z,b.yaw))))return false;
+  const yaw=Number.isFinite(playerYaw)?playerYaw:v.yaw,hull=qcBoatRect(x,z,yaw);
+  const safe=by=>qcBoatClear(x,by,z,yaw,false,v.seats)&&!qcBoats.some(b=>b!==v&&Math.abs(b.y-by)<.6&&qcBoatRectsIntersect(hull,qcBoatRect(b.x,b.z,b.yaw)));
+  // A grounded hull needs a little clearance above the block surface.
+  const by=Number.isFinite(playerYaw)&&safe(y)?y:safe(y+.025)?y+.025:null;
+  if(by===null)return false;
   Object.assign(v,{x,y:by,z,yaw,vx:0,vy:0,vz:0,floor:null,netControl:null});
   v.mesh.position.set(x,by,z);v.mesh.rotation.y=yaw;qcShadeBoat(v);
   for(const who of v.seats)if(who){const p=qcBoatPose(v,who);if(p)qcCommandMoveRider(who,[p.x,p.y,p.z]);}
@@ -9266,7 +9323,7 @@ function qcCommandEntityTeleport(entry,issuer=null){
    if(occupied.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1],q[2]-p[2])<.85)||!qcCommandMoveEntity(row,p,named?.[0].p?.[3]))return false;
    occupied.push(p);return true;
   };
-  if(!named&&(moved===0||rows.length===1))ok=place(point);
+  if(moved===0||rows.length===1)ok=place(point);
   if(!ok&&(named||moved>0)){
    const [x,y,z]=point;
    for(let radius=1;radius<=4&&!ok;radius++)for(const dy of [0,1,-1,2,-2])for(let dx=-radius;dx<=radius&&!ok;dx++)for(let dz=-radius;dz<=radius&&!ok;dz++){

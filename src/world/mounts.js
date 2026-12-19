@@ -16,7 +16,9 @@ let qcRidingMount=null,qcMountNetTick=-Infinity,qcMountNetJump=false,qcMountNetA
 const QC_HORSE_CHARGE_UP=.68,QC_HORSE_CHARGE_PEAK=.23,QC_HORSE_CHARGE_FALL=.95;
 const qcHorseCharge=held=>held<=QC_HORSE_CHARGE_UP?clamp(held/QC_HORSE_CHARGE_UP,0,1,0):1-.64*clamp((held-QC_HORSE_CHARGE_UP-QC_HORSE_CHARGE_PEAK)/QC_HORSE_CHARGE_FALL,0,1,0);
 // Animal bodies face +Z, while the player rig and camera face -Z.
-const qcMountRiderYaw=m=>m.yaw+Math.PI;
+const qcMountAngleDelta=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
+const qcMountTurn=(from,to,max)=>from+clamp(qcMountAngleDelta(from,to),-max,max,0);
+const qcMountRiderYaw=m=>(m.kind==='horse'?m.mesh.rotation.y:m.yaw)+Math.PI;
 const qcMountable=m=>m?.kind==='horse'||m?.kind==='pig';
 const qcMountGearState=m=>qcMountable(m)?{qcSaddle:m.qcSaddle===true,qcHorseArmor:m.qcHorseArmor||0}:null;
 function qcMountRegister(){
@@ -167,7 +169,7 @@ function qcMountInteract(id){
   }
   return true;
  }
- if(!m.qcSaddle||m.qcMountRider||qcTransportMobSeat(m)||m.kind==='horse'&&!m.tame||sneakDown()||id===QC_CARROT)return false;
+ if(!m.qcSaddle||m.qcMountRider||qcBoatForRider(m)||qcTransportMobSeat(m)||m.kind==='horse'&&!m.tame||sneakDown()||id===QC_CARROT)return false;
  const y=m.y+qcMountSeatHeight(m);if(collides(m.x,y,m.z,STAND_HEIGHT))return true;
  if(typeof qcLeadRelease==='function')qcLeadRelease(m);
  m.qcMountRider=account?account.netId:'local';m.qcMountInput=null;m.qcMountJumpHeld=false;m.qcMountJumpCharge=0;
@@ -221,9 +223,53 @@ function qcMountGuestControl(account,intent){
  m.qcMountInput={f:clamp(v[0],-1,1,0),s:clamp(v[1],-1,1,0),jump:v[2]===true,yaw:P.yaw,
   steer:[qcHandItem(false),qcHandItem(true)].includes(QC_CARROT_STICK),expiry:performance.now()+300};
 }
+function qcHorseWanderStep(m,dt){
+ const oldX=m.x,oldZ=m.z,wasMoving=Array.isArray(m.target);
+ m.wander=(m.wander||0)-dt;
+ if(wasMoving&&Math.hypot(m.target[0]-m.x,m.target[1]-m.z)<.18){
+  m.target=null;m.wander=.7+Math.random()*1.3;m.qcHorseStuck=0;
+ }
+ if(m.wander<=0){
+  m.target=null;m.wander=.7+Math.random()*.8;m.qcHorseStuck=0;
+  // Goals are near the current spot. A carried or teleported horse must not
+  // keep trying to return through a wall to its old home coordinates.
+  const start=Math.random()*Math.PI*2;
+  for(let i=0;i<8;i++){
+   const a=start+i*Math.PI/4,dx=Math.sin(a),dz=Math.cos(a),x=m.x+dx*.72,z=m.z+dz*.72,y=m.y;
+   if(x<1||x>N-1||z<1||z>N-1||qcFenceStopsMob(x,y,z)||qcMobWaterEdge(x,y,z,1)||isLava(get(Math.floor(x),Math.floor(y+.15),Math.floor(z))))continue;
+   const clear=!qcMountBlocked(m,x,y+.04,z)&&collides(x,y-.34,z,1.93);
+   const step=!qcMountBlocked(m,m.x,y+1,m.z)&&!qcMountBlocked(m,x,y+1.04,z)&&collides(x,y+.78,z,1.93);
+   if(!clear&&!step)continue;
+   const reach=2.4+Math.random()*2.2;
+   m.target=[Math.max(1,Math.min(N-1,m.x+dx*reach)),Math.max(1,Math.min(N-1,m.z+dz*reach))];
+   m.wander=3+Math.random()*3;break;
+  }
+ }
+ if(m.target){
+  qcMoveMob(m,...m.target,1.35,dt);
+  const moved=Math.hypot(m.x-oldX,m.z-oldZ);
+  m.qcMountStride=(m.qcMountStride||0)+moved*6;
+  m.qcHorseStuck=moved<dt*.24&&Math.abs(m.vy||0)<.25?(m.qcHorseStuck||0)+dt:0;
+  if(m.qcHorseStuck>=.42){m.target=null;m.wander=.12;m.qcHorseStuck=0;}
+ }
+}
+function qcHorseStepKnock(m,dt){
+ const vx=m.qcKnockX||0,vz=m.qcKnockZ||0;
+ if(Math.hypot(vx,vz)<.025){m.qcKnockX=m.qcKnockZ=0;return false}
+ const decay=Math.exp(-5.4*dt),fraction=(1-decay)/5.4,dx=vx*fraction,dz=vz*fraction;
+ const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.075));
+ let openX=true,openZ=true;
+ const room=(x,z)=>x>1&&z>1&&x<N-1&&z<N-1&&!qcFenceStopsMob(x,m.y,z)&&!qcMountBlocked(m,x,m.y+.035,z);
+ for(let i=0;i<steps;i++){
+  if(openX&&room(m.x+dx/steps,m.z))m.x+=dx/steps;else openX=false;
+  if(openZ&&room(m.x,m.z+dz/steps))m.z+=dz/steps;else openZ=false;
+ }
+ m.qcKnockX=openX?vx*decay:0;m.qcKnockZ=openZ?vz*decay:0;
+ return true;
+}
 function qcMountStepMob(m,dt){
  if(!qcMountable(m))return false;
- const horse=m.kind==='horse';
+ const horse=m.kind==='horse',knocked=horse&&qcHorseStepKnock(m,dt);
  if(m.qcMountRider&&m.qcMountRider!=='local'){
   const account=typeof qc15Room!=='undefined'?qc15Room?.accounts?.get(m.qcMountRider):null;
   if(!account||account.hp<=0||account.qcRidingMount!==m||qc15AccountMode(account)==='spectator')qcClearMount(m,account);
@@ -235,11 +281,7 @@ function qcMountStepMob(m,dt){
    }
    return false;
   }
-  // Horses remain where left rather than teleporting like companion pets.
-  const before=[m.x,m.z];m.wander=(m.wander||0)-dt;
-  if(m.wander<=0){m.wander=3+Math.random()*6;m.target=Math.random()<.65?[m.home[0]+(Math.random()-.5)*8,m.home[2]+(Math.random()-.5)*8]:null}
-  if(m.target)qcMoveMob(m,...m.target,1.35,dt);
-  m.qcMountStride=(m.qcMountStride||0)+Math.hypot(m.x-before[0],m.z-before[1])*6;
+  if(!knocked)qcHorseWanderStep(m,dt);
  }else{
   if(m.qcMountRider==='local'&&(!qcLiveInput()||document.hidden))qcMountCancelLocalCharge();
   const q=m.qcMountInput,active=q&&(!q.expiry||q.expiry>performance.now()),control=active&&(horse||q.steer);
@@ -247,11 +289,19 @@ function qcMountStepMob(m,dt){
   if(control){
    const f=clamp(q.f,-1,1,0),s=clamp(q.s,-1,1,0),n=Math.max(1,Math.hypot(f,s));
    const speed=horse?6.9:(m.qcMountBoost>0?6.2:4.1),d=dt*speed/n;
-   const dx=(Math.cos(q.yaw)*s-Math.sin(q.yaw)*f)*d,dz=(-Math.sin(q.yaw)*s-Math.cos(q.yaw)*f)*d;
+   let dx=(Math.cos(q.yaw)*s-Math.sin(q.yaw)*f)*d,dz=(-Math.sin(q.yaw)*s-Math.cos(q.yaw)*f)*d;
+   if(horse&&Math.hypot(f,s)>.001){
+    const goal=Math.atan2(dx,dz);
+    const error=Math.abs(qcMountAngleDelta(m.yaw,goal));
+    // Turn the body along the shortest arc; stay on the spot for large reversals.
+    m.yaw=qcMountTurn(m.yaw,goal,dt*7.6);
+    const distance=Math.hypot(dx,dz)*Math.max(0,Math.cos(error));
+    dx=Math.sin(m.yaw)*distance;dz=Math.cos(m.yaw)*distance;
+   }
    if(Math.hypot(dx,dz)>.001){
     const x=m.x,z=m.z;qcMountMoveAxis(m,'x',dx);qcMountMoveAxis(m,'z',dz);
     const moved=Math.hypot(m.x-x,m.z-z);
-    if(moved>.001){m.yaw=Math.atan2(m.x-x,m.z-z);m.qcMountStride=(m.qcMountStride||0)+moved*6}
+    if(moved>.001){if(!horse)m.yaw=Math.atan2(m.x-x,m.z-z);m.qcMountStride=(m.qcMountStride||0)+moved*6}
    }
    if(horse){
     const ground=m.vy<=0&&collides(m.x,m.y-.09,m.z,1.93);
