@@ -82,7 +82,7 @@ try {
   return [x,y,z,boat.key];
  });
  const [x,y,z,key]=fixture;
- await poll(()=>guest('qcBoats.some(b=>b.key==='+key+')&&Math.abs(P.x-'+(x+.5)+')<.2'));
+ await poll(()=>guest('qcBoats.some(b=>b.key==='+key+')&&Math.abs(P.x-'+(x+.5)+')<.2&&qcAimBoat()?.key==='+key));
  await guest('qc15GuardUse("boat-fixture")');
  await poll(()=>host('qcBoats.find(b=>b.key==='+key+').seats[1]?.netId'));
  await poll(()=>guest('qcRidingBoat?.seats[1]==="local"'));
@@ -129,8 +129,9 @@ try {
  await guest('qc15GuardUse("boat-fixture")');
  await poll(()=>guest('qcRidingBoat?.seats[0]==="local"'));
  const before=await host('qcBoats.find(b=>b.key==='+key+').z');
- for(let i=0;i<5;i++){await guest("qc15Action('use',{boatInput:[1,0]})");await pause(135);}
- await poll(()=>host('qcBoats.find(b=>b.key==='+key+').z<'+(before-.22)));
+ await guest('keys[cfg.hotkeys.forward]=true');
+ try{await poll(()=>host('qcBoats.find(b=>b.key==='+key+').z<'+(before-.22)),8000);}
+ finally{await guest('delete keys[cfg.hotkeys.forward]');}
  assert.deepEqual(log,[]);
  console.log('PASS two LAN players, front-only steering from both host and guest, mob seat cap, safe dismount and unchanged snow layers');
 }finally{

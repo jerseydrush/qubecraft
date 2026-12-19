@@ -293,6 +293,10 @@ function qc15Action(action,data={}){
 function qc15GuardUse(source){
  if(!qc15Guest())return false;
  if(qcRidingBoat){qc15Action('use',{boatExit:true});return true}
+ if(qc15Room.ready&&qcAimBoat()&&!qcFrameTarget()){
+  qc15Send({type:'pose',p:[P.x,P.y,P.z,P.yaw,P.pitch],held:hotbar[activeSlot]},qc15Room);
+  qc15Action('use',{boatMount:true});return true;
+ }
  const h=ray(),target=h&&get(...h.c);
  if(qc16Stations.has(target)&&!sneakDown()&&!qcFrameTarget()){qc16StationScreen(target);return true}
  if(qcHandItem(false)===QC16_MAP&&!qcFrameTarget()&&qc16StationInteract(target,QC16_MAP))return true;
@@ -554,6 +558,7 @@ function qc15RemoteAction(r,{id,action,data}){
   }else if(action==='use'){
    if(data.boatExit===true||Object.hasOwn(data,'boatInput')){qcBoatGuestControl(a,data);return}
    if(qcBoatForRider(a)||!qcFrameTarget()&&qcAimBoat()){qcUseBoat(true,qcHandItem(false));return}
+   if(data.boatMount===true)return;
    if(target===48||target===116){qc15UseBed(h.c,target);return}
    if(target===220&&!qcFrameTarget()){act(true,false);return}
    // Menus that move shared stacks must never run against the host's UI state.
