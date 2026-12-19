@@ -92,10 +92,50 @@ try {
    if(mount>=4&&mount<8&&!model.support.some((v,i)=>v&&(v>0?geometry[0][i+3]===16:geometry[0][i]===0)))throw Error('wall contact '+mount);
    mounts.push({site,mount,support});
   }
+  const dragons=[];
+  for(const mount of [0,5,11]){
+   const old=mounts[mount],site=old.site.map((v,i)=>i===2?v+8:v),support=old.support.map((v,i)=>i===2?v+8:v);
+   setBlock(...support,3,true);setBlock(...site,12709,true,mount);
+   const source=[site[0],site[1],site[2]+1];
+   if(source.every((v,i)=>v===support[i]))source[2]-=2;
+   const closed=boxes(...site,12709).length;
+   setBlock(...source,QC_REDSTONE_BLOCK,true);
+   dragons.push({site,source,mount,closed});
+  }
+  const primary=dragons[0];[P.x,P.y,P.z]=primary.site.map((v,i)=>v+(i===2?-1.2:.5));
+  for(let tick=0;tick<20;tick++)qcRedstoneTick(.05);
+  const phaseKey=idx(...primary.site),started=qcDragonJawTransitions.get(phaseKey);
+  if(!started)throw Error('opening animation was not queued');
+  const begin=qcDragonJawVisual(12709,...primary.site);
+  qcDragonJawTick(started.start+65);
+  const first=qcDragonJawVisual(12709,...primary.site);
+  qcDragonJawTick(started.start+125);
+  const second=qcDragonJawVisual(12709,...primary.site);
+  qcDragonJawTick(started.start+185);
+  const animated=begin===qcDragonVisualModels[0][0]&&first===qcDragonVisualModels[1][0]&&second===qcDragonVisualModels[2][0]&&!qcDragonJawVisual(12709,...primary.site);
+  const open=dragons.every(({site,mount,closed})=>qcTorchMount(...site)===(mount|16)&&boxes(...site,12709).length>closed);
+  const dragonWire=qc15PatchRows({patch:new Map(dragons.map(({site})=>[idx(...site),site]))});
+  for(const {site,mount} of dragons){setBlock(...site,0,true);setBlock(...site,12709,true,mount);}
+  qc15ApplyPatch(dragonWire);
+  const guestAnimated=qcDragonJawVisual(12709,...primary.site)===qcDragonVisualModels[0][0];
+  const dragonSynced=dragons.every(({site,mount,closed})=>qcTorchMount(...site)===(mount|16)&&boxes(...site,12709).length>closed);
   gameMode='survival';const payload=structuredClone(worldPayload());
   if(!await qcEnterWorld([true,payload],'overworld'))throw Error('restore failed');
   qc14RenderWornArmor(1);
   const persisted=qcAvatarTrophyId===305&&qcWornArmorId(0)===305&&skullWasPlaced&&get(...pos)===305;
+  const dragonSaved=dragons.every(({site,mount,closed})=>qcTorchMount(...site)===(mount|16)&&boxes(...site,12709).length>closed);
+  for(const {source} of dragons)setBlock(...source,0,true);
+  for(let tick=0;tick<20;tick++)qcRedstoneTick(.05);
+  const reversing=qcDragonJawTransitions.get(phaseKey);
+  const initialClose=qcDragonJawVisual(12709,...primary.site);
+  if(!reversing)throw Error('closing animation was not queued');
+  qcDragonJawTick(reversing.start+65);
+  const closeSecond=qcDragonJawVisual(12709,...primary.site);
+  qcDragonJawTick(reversing.start+125);
+  const closeFirst=qcDragonJawVisual(12709,...primary.site);
+  qcDragonJawTick(reversing.start+185);
+  const closesAnimated=initialClose===qcDragonVisualModels[3][0]&&closeSecond===qcDragonVisualModels[2][0]&&closeFirst===qcDragonVisualModels[1][0]&&!qcDragonJawVisual(12709,...primary.site);
+  const closed=dragons.every(({site,mount,closed})=>qcTorchMount(...site)===mount&&boxes(...site,12709).length===closed);
   const rotationSaved=mounts.every(({site,mount})=>get(...site)===12708&&qcTorchMount(...site)===mount);
   const wall=mounts[5],wire=qc15PatchRows({patch:new Map([[idx(...wall.site),wall.site]])});
   setBlock(...wall.site,0,true);qc15ApplyPatch(wire);
@@ -104,7 +144,7 @@ try {
   const detached=get(...wall.site)===0&&drops.some(drop=>drop.id===12708);
   const unequipped=qcArmorUnequip(305);
   qc14RenderWornArmor(1);
-  return {persisted,rotationSaved,wireRestored,detached,unequipped:unequipped&&qcAvatarTrophyId===0&&!!P.inv[305],piglinDetails:qcTrophyModels.get(12708).length===8};
+  return {persisted,open,animated,guestAnimated,closesAnimated,dragonSynced,dragonSaved,closed,rotationSaved,wireRestored,detached,unequipped:unequipped&&qcAvatarTrophyId===0&&!!P.inv[305],piglinDetails:qcTrophyModels.get(12708).length===8};
  });
  for(const [name,value] of Object.entries(state))assert.equal(value,true,name);
  assert.deepEqual(log,[]);

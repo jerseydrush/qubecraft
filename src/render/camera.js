@@ -521,6 +521,7 @@ function materialForHand(key,draw){
  return handMaterials.get(key);
 }
 function qcHeldParts(id){
+ const hopper=qcHopperVisual(id);if(hopper)return hopper;
  if(typeof qcTrophyHead==='function'&&qcTrophyHead(id))return qcTrophyModels.get(id);
  const control=qcRSControlParts(id);
  if(control)return control.map(([x,y,z,X,Y,Z,tile])=>[x,y,z,X,Y,Z,[tile,tile,tile]]);

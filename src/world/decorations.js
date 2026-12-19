@@ -109,12 +109,13 @@ RECIPES.push(
  {out:QC_LOOM,n:1,req:[[4,2],[QC_STRING,2]]}
 );
 tex.needsUpdate=true;
+const QC_DRAGON_TROPHY=12709,QC_DRAGON_JAW_FLAG=16;
 const qcTrophyModels=new Map();
 const qcTrophyRows=[
  [12706,'#759a52','#354e36','#969a70',[[[4.1,6.5,4,11.9,8.2,12.1],2],[[5.4,1.2,11.7,10.6,2.6,12.5],0]]],
  [12707,'#d4cfb3','#5a544b','#f1e7c2',[[[4.7,.15,4.9,11.3,1.8,12.5],2],[[4.15,2.1,10.8,5.9,4.2,12.5],0],[[10.1,2.1,10.8,11.85,4.2,12.5],0]]],
  [12708,'#ce8e6e','#9a5b52','#e7aa91',[[[1.8,3.5,6.7,4.5,7.5,9.3],0],[[11.5,3.5,6.7,14.2,7.5,9.3],0],[[1.9,4,9.2,3.65,6.8,9.45],1],[[12.35,4,9.2,14.1,6.8,9.45],1],[[5.65,1.85,11.5,10.35,4.1,14],2],[[6.35,2.5,13.92,7.2,3.2,14.1],1],[[8.8,2.5,13.92,9.65,3.2,14.1],1]]],
- [12709,'#393047','#242031','#655474',[[[4.25,5.4,4.3,5.9,9.85,6.05],2],[[10.1,5.4,4.3,11.75,9.85,6.05],2],[[4.9,1.65,11.15,11.1,4.7,15.5],0],[[5.15,.2,11.1,10.85,1.25,15.2],1],[[5.55,1.15,13.4,6.4,2,14.25],2],[[9.6,1.15,13.4,10.45,2,14.25],2]]],
+ [12709,'#393047','#242031','#655474',[[[4.25,5.4,4.3,5.9,9.85,6.05],2],[[10.1,5.4,4.3,11.75,9.85,6.05],2],[[4.9,1.65,11.15,11.1,4.7,15.5],0],[[5.15,1.3,11.1,10.85,2.02,15.2],1],[[5.55,1.15,13.4,6.4,2,14.25],2],[[9.6,1.15,13.4,10.45,2,14.25],2]]],
  [12710,'#70a54b','#3d632e','#83b55b',[[[4.1,2.25,11.7,5.2,5.1,12.25],2],[[10.8,2.25,11.7,11.9,5.1,12.25],2],[[6.5,.2,11.7,9.5,1.1,12.3],1]]],
  [305,'#5a596b','#30313e','#817a8b',[[[4.85,.15,4.3,11.15,1.65,12.7],0],[[4.1,4.7,11.5,7.4,6.1,12.65],1],[[8.6,4.7,11.5,11.9,6.1,12.65],1],[[6.1,1.65,11.7,7.15,2.35,12.3],2],[[8.85,1.65,11.7,9.9,2.35,12.3],2]]]
 ];
@@ -150,12 +151,69 @@ const qcTrophyMounts=Array.from({length:12},(_,mount)=>{
   return [source.normal,corners.map(point=>source.uv.get(point.slice(0,3).join()))];
  })};
 });
-const qcTrophyWorldModels=new Map([...qcTrophyModels].map(([id,parts])=>[id,qcTrophyMounts.map(({wall,turn,inverted})=>parts.map(([x,y,z,X,Y,Z,material])=>{
+function qcTrophyWorldParts(parts){return qcTrophyMounts.map(({wall,turn,inverted})=>parts.map(([x,y,z,X,Y,Z,material])=>{
  const a=qcTrophyTurn(turn,inverted,[x,wall?y+3:y,wall?z-4:z]),b=qcTrophyTurn(turn,inverted,[X,wall?Y+3:Y,wall?Z-4:Z]);
  return [...a.map((v,i)=>Math.min(v,b[i])),...a.map((v,i)=>Math.max(v,b[i])),material];
-}))]));
-function qcTrophyMountAt(x,y,z){return qcTrophyMounts[qcTorchMount(x,y,z)]||qcTrophyMounts[0]}
-function qcDecorShape(id,x,y,z){return QC_BANNERS.has(id)?qcBannerAnchorBox:qcTrophyWorldModels.get(id)?.[qcTorchMount(x,y,z)]||qcTrophyModels.get(id)||null}
+}))}
+const qcTrophyWorldModels=new Map([...qcTrophyModels].map(([id,parts])=>[id,qcTrophyWorldParts(parts)]));
+function qcDragonJawModels(amount){return qcTrophyWorldParts(qcTrophyModels.get(QC_DRAGON_TROPHY).flatMap(part=>{
+ if(part[0]!==5.15||part[2]!==11.1)return [part]; // Lower jaw only, not the upper teeth.
+ const [x,,,X,,,material]=part;
+ const step=(lo,z,hi,Z)=>[x,mix(1.3,lo,amount),z,X,mix(2.02,hi,amount),Z,material];
+ return [step(.76,11.1,1.58,12.5),step(.44,12.5,1.22,14),step(.14,14,.97,15.2)];
+}))}
+const qcDragonOpenModels=qcDragonJawModels(1);
+const qcDragonVisualModels=[qcTrophyWorldModels.get(QC_DRAGON_TROPHY),qcDragonJawModels(1/3),qcDragonJawModels(2/3),qcDragonOpenModels];
+function qcDragonTrophyAxisValid(axis){return axis>=0&&(axis&15)<12&&(axis&~31)===0}
+const qcDragonJawTransitions=new Map();
+let qcDragonJawWorld=null;
+function qcDragonJawReset(){
+ if(qcDragonJawWorld!==data){qcDragonJawTransitions.clear();qcDragonJawWorld=data;}
+}
+function qcDragonJawBegin(x,y,z,previous,next,now=performance.now()){
+ if((previous&15)!==(next&15)||!((previous^next)&QC_DRAGON_JAW_FLAG))return;
+ qcDragonJawReset();
+ const owner=idx(x,y,z),running=qcDragonJawTransitions.get(owner);
+ if(reducedMotion.matches||Math.abs(P.x-x)>12||Math.abs(P.y-y)>12||Math.abs(P.z-z)>12){
+  qcDragonJawTransitions.delete(owner);return;
+ }
+ if(!running&&qcDragonJawTransitions.size>=16)return;
+ const from=running?.stage??(previous&QC_DRAGON_JAW_FLAG?3:0),to=next&QC_DRAGON_JAW_FLAG?3:0;
+ if(from===to){qcDragonJawTransitions.delete(owner);return;}
+ qcDragonJawTransitions.set(owner,{x,y,z,from,to,stage:from,start:now});
+}
+function qcDragonJawVisual(id,x,y,z){
+ if(id!==QC_DRAGON_TROPHY||qcDragonJawWorld!==data||!qcDragonJawTransitions.size)return null;
+ const phase=qcDragonJawTransitions.get(idx(x,y,z));
+ return phase?qcDragonVisualModels[phase.stage][qcTorchMount(x,y,z)&15]:null;
+}
+function qcDragonJawTick(now){
+ qcDragonJawReset();
+ let work=0;
+ for(const [owner,transition] of qcDragonJawTransitions){
+  const {x,y,z,from,to,start}=transition;
+  if(get(x,y,z)!==QC_DRAGON_TROPHY){qcDragonJawTransitions.delete(owner);continue;}
+  const distance=Math.abs(to-from),passed=Math.min(distance,Math.max(0,Math.floor((now-start)/60)));
+  const stage=reducedMotion.matches?to:from+Math.sign(to-from)*passed;
+  if(stage===transition.stage)continue;
+  transition.stage=stage;
+  if(stage===to)qcDragonJawTransitions.delete(owner);
+  qc15MarkMeshCell(x,z,0);qc15QueueConfirmedMesh(x,y,z,false);
+  if(++work>=4)break;
+ }
+}
+function qcDragonJawChanged(p,open){
+ const [x,y,z]=p,k=idx(x,y,z),old=qcTorchMount(x,y,z),next=(old&15)|(open?QC_DRAGON_JAW_FLAG:0);
+ if(old===next)return;
+ qcDragonJawBegin(x,y,z,old,next);
+ if(next)qcBlockAxes.set(k,next);else qcBlockAxes.delete(k);
+ dirty=true;qc15Patch(x,y,z);qc15MarkMeshCell(x,z);qc15QueueConfirmedMesh(x,y,z,false);
+}
+function qcTrophyMountAt(x,y,z){return qcTrophyMounts[qcTorchMount(x,y,z)&15]||qcTrophyMounts[0]}
+function qcDecorShape(id,x,y,z){if(QC_BANNERS.has(id))return qcBannerAnchorBox;
+ const model=qcTrophyWorldModels.get(id);if(!model)return null;
+ const axis=qcTorchMount(x,y,z);
+ return (id===QC_DRAGON_TROPHY&&(axis&QC_DRAGON_JAW_FLAG)?qcDragonOpenModels:model)[axis&15]||model[0];}
 function qcTrophyPlacement(pos,hit){
  const [dx,dy,dz]=pos.map((coord,i)=>hit.c[i]-coord);
  if(Math.abs(dx)+Math.abs(dy)+Math.abs(dz)!==1||!qcVillageBellSupportBlock(get(...hit.c)))return -1;
@@ -191,7 +249,7 @@ function qcDecorExtraLoot(m,rand=Math.random){
 }
 function qcDecorPaint(c,id,size=32){
  const banner=QC_BANNERS.get(id),head=QC_DECOR_HEADS.get(id);
- if(!banner&&!head&&id!==QC_MAGENTA_DYE&&!QC_BANNER_MOTIFS.some(v=>v[0]===id&&v[0]))return false;
+ if(!banner&&!head&&!QC_BANNER_MOTIFS.some(v=>v[0]===id&&v[0]))return false;
  c.save();c.scale(size/32,size/32);
  const r=(x,y,w,h,color)=>qcDecorRect(c,x,y,w,h,color);
  if(banner){
@@ -199,8 +257,6 @@ function qcDecorPaint(c,id,size=32){
   qcBannerMark(c,banner.pattern,8,8,16,20,banner.mark);
  }else if(head){
   r(7,7,18,18,head[4]);r(10,12,4,4,head[5]);r(18,12,4,4,head[5]);r(14,18,4,2,head[5]);
- }else if(id===QC_MAGENTA_DYE){
-  r(8,12,16,10,'#873c9e');r(11,9,10,4,'#e29be8');r(10,15,12,6,'#be4fc4');
  }else{
   r(7,4,18,24,'#d4b990');r(8,5,16,21,'#f2dfb8');qcBannerMark(c,QC_BANNER_MOTIFS.findIndex(v=>v[0]===id),8,6,16,19,'#6e544e');
  }

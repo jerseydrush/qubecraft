@@ -146,6 +146,23 @@ assert.deepEqual(rootedPack.override,[18,52,167,255]);
 assert.deepEqual(rootedPack.restored,rootedPack.before);
 console.log('PASS Rooted Dirt is separate from the brown concrete atlas tile, with fully opaque high-contrast roots on world faces and normal inventory/held rendering');
 
+const magenta=await tab.run(`(()=>{
+ const id=QC_MAGENTA_DYE;gameMode='creative';cfg.lang='en';openInv(false);
+ const search=document.getElementById('inv-search');search.value='magenta dye';search.dispatchEvent(new Event('input'));
+ const row=document.querySelector('#inv-grid [data-qc-inv-item="'+id+'"]');
+ const pixels=id=>{
+  const icon=qcMakeItemIcon(id),context=icon.getContext('2d');return context.getImageData(0,0,icon.width,icon.height).data;
+ };
+ const magenta=pixels(id),ordinary=pixels(46);
+ let saturated=0;for(let i=0;i<magenta.length;i+=4)if(magenta[i]===190&&magenta[i+1]===79&&magenta[i+2]===196&&magenta[i+3]===255)saturated++;
+ const shape=magenta.every((v,i)=>i%4!==3||v===ordinary[i]);
+ return {id,heading:document.querySelector('#inv-grid .inv-heading')?.textContent,title:row?.getAttribute('aria-label'),matches:document.querySelectorAll('#inv-grid [data-qc-inv-item="'+id+'"]').length,shape,saturated,localized:['en','ru','uk','es'].every(lang=>matchCreativeItem(id,I18N[lang].items[id]))};
+})()`);
+assert.equal(magenta.id,12701);assert.equal(magenta.heading,'Wool & dyes');
+assert(magenta.title?.startsWith('Magenta Dye')&&magenta.matches===1&&magenta.shape&&magenta.saturated>0&&magenta.localized,JSON.stringify(magenta));
+console.log('PASS Magenta Dye belongs to Wool & dyes and uses the standard dye silhouette');
+
+
  const beds=await tab.run(`(async()=>{
   const started=await qcEnterWorld([true,null,2558,'creative',{type:'flat',biome:'Plains',structures:false},DEFAULT_RULES],'overworld');
   if(!started)throw Error('Could not enter bed preview world');

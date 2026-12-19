@@ -192,11 +192,11 @@ function qcGameFrame(t){
  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('item-toast').classList.remove('show')}
   qc15NetTick(dt);
   if(playing&&qc15Guest()){if(qc15Room.ready){physics(dt);updateMining(dt);qcStepPlayerArrows(dt)}}
-  if(!qc15Guest()&&(playing||qc15Room?.host)&&!qc15Room?.awaitingDisk&&!qc15Room?.restoringDisk){if(playing){if(qcStepDimension(dt))return;physics(dt)}if(playing||qc15Room?.host)updateMobs(dt);updateDrops(dt);qcTransportStep(dt);qcStepFishing(dt);stepWater(dt);qcStepLavaDrips(dt);qcStepFrostWalk(dt);stepIceHeat(dt);qcStepLampParticles(dt);stepLava(dt);stepFall(dt);updateFalling(dt);qcCampfireTick(dt);decayLeaves(dt*gamerules.randomTickSpeed);qcStepGroundFire(dt);qcStepChorusSupport();qcStepNaturalGrowth(dt);qcCoralTick(dt);updateFuses(dt);updateShots(dt);qcTridentTick(dt);qcTickStuckBolts(dt);qcStepPlayerArrows(dt);updateMining(dt);qcRepeatPlacement(dt);updateSurvival(dt);updateEnvironment(dt)}
+  if(!qc15Guest()&&(playing||qc15Room?.host)&&!qc15Room?.awaitingDisk&&!qc15Room?.restoringDisk){if(playing){if(qcStepDimension(dt))return;physics(dt)}else qcStepEmptyBoats(dt);if(playing||qc15Room?.host)updateMobs(dt);updateDrops(dt);qcTransportStep(dt);qcStepFishing(dt);stepWater(dt);qcStepLavaDrips(dt);qcStepFrostWalk(dt);stepIceHeat(dt);qcStepLampParticles(dt);stepLava(dt);stepFall(dt);updateFalling(dt);qcCampfireTick(dt);decayLeaves(dt*gamerules.randomTickSpeed);qcStepGroundFire(dt);qcStepChorusSupport();qcStepNaturalGrowth(dt);qcCoralTick(dt);updateFuses(dt);updateShots(dt);qcTridentTick(dt);qcTickStuckBolts(dt);qcStepPlayerArrows(dt);updateMining(dt);qcRepeatPlacement(dt);updateSurvival(dt);updateEnvironment(dt)}
  if(gameMode==='creative')qcFrozenHud();
  qcEffectUiRender(t,!inMenu&&worldLoaded);
  if(inMenu)updateEnvironment(reducedMotion.matches?0:dt,true);
- qcTickStoneSaw(t);qcTickTableBook(t);qcVillageBellTick(t);qcGearGlowTick(t);
+ qcTickStoneSaw(t);qcTickTableBook(t);qcVillageBellTick(t);qcDragonJawTick(t);qcGearGlowTick(t);
  for(const m of mobs)qcRenderMobTint(m);
  qcLightProjectiles();
  for(const b of qcBoats)qcShadeBoat(b);

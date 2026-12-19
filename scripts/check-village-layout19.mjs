@@ -70,7 +70,10 @@ try {
  const pageRun=await page();
  const result=await pageRun(async()=>{
   const worldConfig={type:'biome',biome:'Plains',difficulty:'peaceful',structures:true,allowCheats:true};
-  const open=(seed,save=null)=>qcEnterWorld([true,save,seed,'survival',worldConfig],'overworld');
+  const open=async(seed,save=null)=>{
+   const live=qcGeneratorForSave;qcGeneratorForSave=data=>data?live(data):19;
+   try{return await qcEnterWorld([true,save,seed,'survival',worldConfig],'overworld')}finally{qcGeneratorForSave=live}
+  };
   let selected,layouts=new Set();
   for(const seed of [41853,23987,41854,41855,41856,41857]){
    if(!await open(seed))throw Error('Could not load village seed '+seed);

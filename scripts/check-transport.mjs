@@ -57,8 +57,19 @@ try{
   const y=23,h=[20,y,20],chest=[20,y-1,20],end=[24,y-1,20],noEnd=[24,y,20];
   setBlock(...chest,QC_CHEST);setBlock(...h,QC_HOPPER);setBlock(...end,QC_ENDER_CHEST);setBlock(...noEnd,QC_HOPPER);
   const take=(pos,n)=>{spawnDrop(pos[0]+.5,pos[1]+.82,pos[2]+.5,31,0,0,0,0,n);const ix=drops.length-1;return qcTransportTakeDrop(drops[ix],ix);};
-  const intake=take(h,3),regular=qcChestAt(idx(...chest)).some(s=>s?.[0]===31&&s[1]===3);
+  const intake=take(h,3)&&qcChestAt(idx(...h))[0]?.[1]===3&&qcChestAt(idx(...chest)).every(s=>!s);
+  for(let i=0;i<4;i++)qcTransportStep(.3);
+  const regular=qcChestAt(idx(...chest)).some(s=>s?.[0]===31&&s[1]===3)&&qcChestAt(idx(...h)).every(s=>!s);
   const rejectEnd=take(noEnd,2)&&qcEnderSlots.every(s=>!s)&&qcTransportHoppers.get(idx(...noEnd)).slots[0][1]===2;
+  const aimed=[30,y,22],wrong=[30,y-1,22],actual=[31,y,22];
+  setBlock(...aimed,QC_HOPPER+1);setBlock(...wrong,QC_CHEST);setBlock(...actual,3);
+  const lockedSlots=qcChestAt(idx(...aimed));
+  lockedSlots[0]=[31,2];qcTransportStep(.3);
+  const refusesWrong=lockedSlots[0]?.[1]===2&&qcChestAt(idx(...wrong)).every(s=>!s);
+  setBlock(...actual,QC_CHEST);qcTransportStep(.3);
+  const acceptsNozzle=qcChestAt(idx(...actual))[0]?.[1]===1&&lockedSlots[0]?.[1]===1;
+  const model=qcMakeHeld(QC_HOPPER),hopperArt=qcHopperVisual(QC_HOPPER+1).at(-1)[3]===16&&model.userData.partCount===8;
+  disposeMesh(model);
   const two=[27,y,20],third=[28,y,20];setBlock(...two,QC_HOPPER);setBlock(...third,QC_HOPPER+2);
   qcTransportHoppers.get(idx(...third)).slots[0]=[32,1];qcTransportStep(.3);
   const chain=qcTransportHoppers.get(idx(...two)).slots[0]?.[0]===32;
@@ -91,14 +102,14 @@ try{
   setBlock(41,y,41,protectedId);setBlock(42,y,41,OBSIDIAN_ID);setBlock(43,y,41,11);setBlock(41,y,42,3);setBlock(42,y,42,239);
   qcGameBlast(42.5,y+.5,41.5,'tnt');
   const blast=get(41,y,41)===protectedId&&get(42,y,41)===OBSIDIAN_ID&&get(43,y,41)===11&&get(42,y,42)===239&&get(41,y,42)===0;
-  return {intake,regular,rejectEnd,chain,track,signal,climbed,passed,persisted,published,guest,blast,poweredMoves,catches,tntWorks};
+  return {intake,regular,rejectEnd,refusesWrong,acceptsNozzle,hopperArt,chain,track,signal,climbed,passed,persisted,published,guest,blast,poweredMoves,catches,tntWorks};
  }.toString()+")()");
  for(const [key,value] of Object.entries(result))assert.equal(value,true,key);
  const start=await run('('+function(){
   qcTransportClear();show(true);hasStarted=true;cfg.captureMouse=false;gameMode='creative';hotbar.fill(0);
   const y=23,z=44;
-  for(let x=25;x<=44;x++){setBlock(x,y-1,z,3);for(let by=y;by<=y+3;by++)setBlock(x,by,z,0);setBlock(x,y,z,QC_RAIL);}
-  const all=[QC_MINECART,QC_HOPPER_CART,QC_TNT_CART];
+  for(let x=25;x<=61;x++){setBlock(x,y-1,z,3);for(let by=y;by<=y+3;by++)setBlock(x,by,z,0);setBlock(x,y,z,QC_RAIL);}
+  const all=[QC_MINECART,QC_HOPPER_CART,QC_TNT_CART,QC_SPAWNER_CART,QC_CHEST_CART];
   const artwork=all.map(id=>qcMakeItemIcon(id).toDataURL());
   const shapes=all.map(id=>{const held=qcMakeHeld(id);const mesh=held.userData.kind==='minecart'&&held.children.every(o=>o.geometry?.type==='BoxGeometry');const parts=held.children.length;disposeMesh(held,false);return [mesh,parts];});
   globalThis.cartFixture={};for(const [i,id] of all.entries())cartFixture[id]=qcTransportNewCart(id,[27+i*7,y,z])?.key;
@@ -112,7 +123,7 @@ try{
   cartAim(QC_MINECART);const r=canvas.getBoundingClientRect();
   return {icons:new Set(artwork).size,shapes,point:{x:r.left+r.width/2,y:r.top+r.height/2},usable:qcLiveInput()&&qcDesktopPointer};
  }.toString()+')()');
- assert.equal(start.icons,3);assert.equal(start.usable,true);
+ assert.equal(start.icons,5);assert.equal(start.usable,true);
  assert(start.shapes.every(([mesh])=>mesh));assert(start.shapes[1][1]>start.shapes[0][1]&&start.shapes[2][1]>start.shapes[1][1]);
  async function rightClick(){for(const [type,buttons] of [['mousePressed',2],['mouseReleased',0]])await cdp('Input.dispatchMouseEvent',{type,...start.point,button:'right',buttons,clickCount:1},sessionId)}
  assert(await run('cartAim(QC_MINECART)'));await rightClick();
@@ -120,8 +131,94 @@ try{
  assert(await run("(()=>{const c=qcTransportCarts.get(qcTransportRiding);c.speed=0;const f=qcTransportRide(1)&&c.speed>=2.5;const old=c.speed;const b=qcTransportRide(-1)&&c.speed<old;qcViewMode=1;qcRenderPlayerView(false,performance.now(),.016);qcViewMode=0;return f&&b&&qcAvatarTorso.rotation.x<-.08})()"));
  await rightClick();await poll(()=>run('qcTransportRiding===null'),5000);
  for(const id of ['QC_HOPPER_CART','QC_TNT_CART']){assert(await run('cartAim('+id+')'));await rightClick();assert(await run('qcTransportRiding===null'));}
- assert((await run('cartClicks')).every(Boolean));assert.equal((await run('cartClicks')).length,4);
- console.log('PASS three cart inventory icons and held meshes, real right-click mount/dismount, seated pose and onward/brake controls');
+ assert(await run('(()=>{const egg=EGG_ID.get("pig");giveToHotbar(egg,1);return qcSetHotStack(activeSlot,egg,0)&&cartAim(QC_SPAWNER_CART)})()'));await rightClick();
+ assert(await run('qcTransportCarts.get(cartFixture[QC_SPAWNER_CART]).spawnerEgg===EGG_ID.get("pig")'));
+ assert(await run('cartAim(QC_CHEST_CART)'));await rightClick();
+ assert(await run('qcChestOpen?.id===QC_CHEST_CART && qcChestSlotRefs().length===27'));
+ assert((await run('cartClicks')).every(Boolean));assert.equal((await run('cartClicks')).length,6);
+ const lootCart=await run('('+function(){
+  const key=cartFixture[QC_CHEST_CART],cart=qcTransportCarts.get(key),p=cart.p;
+  const recipe=qcTransportCrafts().find(q=>q.out===QC_CHEST_CART)?.req;
+  giveToHotbar(31,3);const before=P.inv[31];
+  const depositing=qcDepositChest(31,true,0)&&cart.slots[0]?.[1]===3;
+  qcCloseChest();
+  cartAim(QC_CHEST_CART);const a=qc15NewAccount();a.p=[P.x,P.y,P.z,P.yaw,P.pitch];
+  qc15WithPlayer(a,()=>qc15ChestAction(a,'fixture','chest-open',{cartKey:-1,pos:[0,0,0]}));
+  const actualTarget=a.chest?.cartKey===key;
+  qc15WithPlayer(a,()=>qc15ChestAction(a,'fixture','chest-take',{id:31,index:0,full:false}));
+  const one=a.inv[31]===1&&cart.slots[0]?.[1]===2&&(P.inv[31]||0)===before-3;
+  a.p[0]+=30;qc15WithPlayer(a,()=>qc15ChestAction(a,'fixture','chest-take',{id:31,index:0,full:true}));
+  const range=a.inv[31]===1&&cart.slots[0]?.[1]===2;
+  qcTransportRestore(structuredClone(worldPayload()));
+  const persisted=qcTransportCarts.get(key)?.slots[0]?.[1]===2;
+  const px=p[0]+4,z=p[2],y=p[1];
+  setBlock(px,y-1,z,QC_HOPPER,true);setBlock(px,y,z,QC_RAIL,true);
+  const found=qcTransportNewLootCart([px,y,z],[[89,3],[481,1]]);
+  const generated=found?.slots[0]?.[0]===89&&found.slots.length===27&&!qcTransportNewLootCart([px,y,z],[[89,3]]);
+  qcTransportStep(.3);
+  const hopper=qcTransportHopperSlots(idx(px,y-1,z)),drained=hopper?.[0]?.[0]===89&&hopper[0][1]===1&&found?.slots[0]?.[1]===2;
+  return {recipe,depositing,actualTarget,one,range,persisted,generated,drained};
+ }.toString()+')()');
+ assert.deepEqual(lootCart,{recipe:[[13020,1],[450,1]],depositing:true,actualTarget:true,one:true,range:true,persisted:true,generated:true,drained:true});
+ console.log('PASS chest minecart: trusted menu, host intent/range, persistent 27-slot loot and hopper drain');
+ const mobileSpawner=await run('('+function(){
+  const key=cartFixture[QC_SPAWNER_CART],cart=qcTransportCarts.get(key),p=cart.p;
+  if(qcTransportCrafts().some(recipe=>recipe.out===QC_SPAWNER_CART))throw Error('unexpected survival recipe');
+  const saved=structuredClone(worldPayload());qcTransportRestore(saved);
+  let restored=qcTransportCarts.get(key);const config=restored?.spawnerEgg===EGG_ID.get('pig');
+  for(let x=p[0]-4;x<=p[0]+4;x++)for(let z=p[2]-4;z<=p[2]+4;z++){
+   setBlock(x,p[1]-1,z,3,true);
+   if(x!==p[0]||z!==p[2])setBlock(x,p[1],z,0,true);
+  }
+  restored.spawnerLeft=0;const origin='cart:'+key,amount=()=>mobs.filter(m=>m.qcSpawnerOrigin===origin&&!m.dead).length;
+  const mode=gameMode;gameMode='survival';
+  for(let n=0;n<80&&amount()<4;n++){restored.spawnerLeft=0;qcTransportStep(.1)}
+  const spawned=amount()===4;
+  restored.spawnerLeft=0;qcTransportStep(.1);const cap=amount()===4;
+  const scope=3000;
+  const types=[QC_MINECART,QC_SPAWNER_CART],samples=[];
+  for(let i=0;i<2;i++){
+   const x=p[0]+10+i*6,y=p[1],z=p[2];
+   setBlock(x,y-1,z,3,true);setBlock(x,y,z,QC_RAIL,true);setBlock(x,y+1,z,0,true);setBlock(x,y+2,z,3,true);
+   const unit=qcTransportNewCart(types[i],[x,y,z]);unit.lightAt=0;qcTransportCartLight(unit,scope);
+   const first=unit.mesh.children[0],dark=first.material.color.r;
+   setBlock(x,y,z+1,35,true);qcTransportCartLight(unit,scope+500);
+   const lit=first.material.color.r;
+   samples.push(dark<lit&&lit<=first.userData.qcCartColor.r+.0001);
+  }
+  const rows=qcTransportFrame();qcTransportClear();qcTransportGuestFrame(rows);const guest=qcTransportCarts.get(key)?.id===QC_SPAWNER_CART;
+  gameMode=mode;return {config,spawned,cap,samples,guest};
+ }.toString()+')()');
+ assert.deepEqual(mobileSpawner,{config:true,spawned:true,cap:true,samples:[true,true],guest:true});
+ console.log('PASS spawner cart egg configuration, survival spawn cap, saved configuration, replication and light response');
+ const nearSpawner=await run('('+function(){
+  gameMode='survival';const variants=[];
+  for(const moving of [false,true]){
+   const x=moving?83:72,y=25,z=52,egg=EGG_ID.get('pig'),p=[x,y,z],target=[x+1.5,y,z+.5];
+   setBlock(x,y-1,z,3,true);setBlock(x+1,y-1,z,3,true);setBlock(x+1,y,z,0,true);setBlock(x+1,y+1,z,0,true);
+   setBlock(...p,moving?QC_RAIL:452,true);
+   const source=moving?qcTransportNewCart(QC_SPAWNER_CART,p):{egg,x,y,z,left:0,ember:1000};
+   if(moving){source.spawnerEgg=egg;source.spawnerLeft=0;}else qcSpawnerBlocks.set(idx(...p),source);
+   const origin=moving?'cart:'+source.key:idx(...p),amount=()=>mobs.filter(m=>m.qcSpawnerOrigin===origin&&!m.dead).length;
+   const original=Math.random;let r=0;Math.random=()=>[.60,.50,.50][r++%3];
+   try{
+    Object.assign(P,{x:target[0],y,z:target[2]});
+    const overlaps=qcSpawnerPosition({egg,x,y,z})===null;
+    Object.assign(P,{x:target[0]-.9,y,z:target[2]});
+    const naturalBlocked=!spawnEggMob(egg,...target,null,true);
+    const step=()=>{r=0;if(moving)qcTransportSpawnTick(source,.6);else qcStepSpawners(.6);};
+    setBlock(x,y,z+1,35,true);step();const torchStopped=amount()===0;setBlock(x,y,z+1,0,true);
+    if(moving)source.spawnerLeft=0;else source.left=0;
+    step();const created=mobs.find(m=>m.qcSpawnerOrigin===origin);
+    variants.push({overlaps,naturalBlocked,torchStopped,near:!!created&&Math.hypot(created.x-P.x,created.y-P.y,created.z-P.z)<1});
+   }finally{Math.random=original}
+  }
+  return variants;
+ }.toString()+')()');
+ const nearExpected={overlaps:true,naturalBlocked:true,torchStopped:true,near:true};
+ assert.deepEqual(nearSpawner,[nearExpected,nearExpected]);
+ console.log('PASS both spawners spawn within one block, natural spawn still blocked, overlap and torch suppression preserved');
+ console.log('PASS five cart inventory icons and held meshes, real right-click mount/dismount, seated pose and onward/brake controls');
  assert.deepEqual(log,[]);
  console.log('PASS hopper regular chest, not Ender Chest, hopper transfer, rail slopes, detector signal, minecart persistence and replication, protected blast blocks');
 }finally{

@@ -191,6 +191,16 @@ try {
   await poll(()=>guest('!P.inv[32] && qcChestSlotRefs()[0][0][0]?.[1]===2'));
   await guest('qcCloseChest()');
   console.log('PASS authoritative chest take and deposit');
+  const cart=await host('(()=>{const p='+JSON.stringify(coords)+';setBlock(p[0],p[1]-1,p[2],3,true);setBlock(...p,QC_RAIL,true);return qcTransportNewLootCart(p,[[89,2]])?.key})()');
+  assert(Number.isInteger(cart));await poll(()=>guest('qcTransportCarts.get('+cart+')?.id===QC_CHEST_CART'));
+  await guest('(()=>{const c=qcTransportCarts.get('+cart+'),[x,y,z]=c.pos,dx=x-P.x,dz=z-P.z;P.yaw=Math.atan2(-dx,-dz);P.pitch=Math.atan2(y+.28-P.y-eyeOffset,Math.hypot(dx,dz))})()');
+  await pause(250);await guest('qc15GuardUse("test")');
+  await poll(()=>guest('qcChestOpen?.cartKey==='+cart+' && qcChestSlotRefs().length===27'));
+  await guest('qcTakeChest(0,true)');await poll(()=>guest('P.inv[89]===2'));
+  assert.equal(await host('qcTransportCarts.get('+cart+').slots[0]'),null);
+  await guest('qcDepositChest(89,true,0)');await poll(()=>guest('!P.inv[89] && qcChestSlotRefs()[0][0][0]?.[1]===2'));
+  await guest('qcCloseChest()');
+  console.log('PASS live WebSocket chest minecart: host mirror, 27 slots, take and return');
  }
  assert.equal(await host("qcChatLog.filter(x=>x==='Guest joined the game').length"),1);
  assert.equal(await host("qcChatLog.includes('Guest left the game')"),false);

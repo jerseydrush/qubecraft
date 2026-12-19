@@ -57,8 +57,8 @@ function qc15ApplyPatch(rows){
  try{
   for(const [x,y,z,id,axis,bed,color,slab,water] of rows){
    if(!inside(x,y,z))continue;const k=idx(x,y,z),previous=get(x,y,z);
-   const changed=previous!==id;
-   const geometry=changed||(qcBlockAxes.get(k)||0)!==axis||(qc15BedDirs.get(k)??null)!==bed||
+   const changed=previous!==id,previousAxis=qcBlockAxes.get(k)||0;
+   const geometry=changed||previousAxis!==axis||(qc15BedDirs.get(k)??null)!==bed||
     (qcBedColors.get(k)??null)!==color||(qc15DoubleSlabs.get(k)??null)!==slab||(wl.get(k)??null)!==water;
    if(changed)setBlock(x,y,z,id,true,axis);
    if(axis)qcBlockAxes.set(k,axis);else qcBlockAxes.delete(k);
@@ -67,6 +67,7 @@ function qc15ApplyPatch(rows){
    if(slab!==null)qc15DoubleSlabs.set(k,slab);else qc15DoubleSlabs.delete(k);
    if(water!==null)wl.set(k,water);else wl.delete(k);
    if(!geometry)continue;
+   if(!changed&&id===QC_DRAGON_TROPHY)qcDragonJawBegin(x,y,z,previousAxis,axis);
    if(!changed)qc15MarkMeshCell(x,z);
    const clearsShadow=changed&&cfg.smoothLighting&&(qcOccludesSky(previous)&&!qcOccludesSky(id)||isLeaf(previous)&&!isLeaf(id));
    qc15QueueConfirmedMesh(x,y,z,clearsShadow);
@@ -226,15 +227,16 @@ function qc15MoveAvatar(id,p,bed){
  const a=qc15Avatar(id,p);if(a){a.target=p.slice();a.bed=bed===true}
 }
 function qc15DrawAvatars(dt){
- for(const a of qc15Avatars.values()){
+ for(const [id,a] of qc15Avatars){
   const [x,y,z,yaw,pitch]=a.target;
   const d=Math.hypot(a.root.position.x-x,a.root.position.z-z);
   const smoothing=d>8?1:1-Math.exp(-Math.max(dt,0)*17);
   a.root.position.lerp(new THREE.Vector3(x,y,z),smoothing);a.root.rotation.y=yaw;
+  const riding=qcBoatForNetId(id)?.[0];if(riding)a.root.rotation.y=riding.yaw;
   a.pose.rotation.x=a.bed?Math.PI/2:0;a.pose.position.set(0,a.bed?.2:0,a.bed?-.85:0);
   a.root.children[1].position.y=a.bed?.75:2.15;a.head.rotation.x=a.bed?0:pitch;
   a.walking+=dt*9;
-  for(const [i,[joint]] of a.limbs.entries())joint.rotation.x=a.bed?0:Math.sin(a.walking)*(i===0||i===3?1:-1)*Math.min(.6,d*2.5);
+  for(const [i,[joint]] of a.limbs.entries())joint.rotation.x=a.bed?0:riding?(i>=2?-1.45:-.44):Math.sin(a.walking)*(i===0||i===3?1:-1)*Math.min(.6,d*2.5);
   const light=qcEntityLight(x,y,z);a.pose.traverse(o=>{if(!o.isMesh)return;if(Array.isArray(o.material))for(const material of o.material)material.color.setScalar(light);else o.material.color.setScalar(light);});
  }
 }
@@ -267,11 +269,13 @@ function qc15PoseRequest(r,id,p){
  const mode=qc15AccountMode(a,r),[x,y,z,yaw,pitch]=p,maxSpeed=mode==='spectator'?38:mode==='creative'?22:12;
  let q=[Math.max(.31,Math.min(N-.31,x)),Math.max(MIN_Y+.05,Math.min(H+64,y)),Math.max(.31,Math.min(N-.31,z)),yaw%6.28318531,Math.max(-1.55,Math.min(1.55,pitch))];
  const d=Math.hypot(q[0]-a.p[0],q[1]-a.p[1],q[2]-a.p[2]);
- if(a.bed)q=[...a.p.slice(0,3),...q.slice(3)];
+ const boat=qcBoatForRider(a),seat=boat&&qcBoatPose(boat,a);
+ if(seat)q=[seat.x,seat.y,seat.z,...q.slice(3)];
+ else if(a.bed)q=[...a.p.slice(0,3),...q.slice(3)];
  else if(d>maxSpeed*dt+.55||mode!=='spectator'&&collides(...q.slice(0,3),CROUCH_HEIGHT)){
   q=[...a.p.slice(0,3),...q.slice(3)];qc15Send({type:'move',to:id,data:q});
  }
- const top=qc15GuestTrampleCandidate(r,a,q,mode);
+ const top=seat?null:qc15GuestTrampleCandidate(r,a,q,mode);
  if(top!==null&&q[1]<top){q[1]=top;qc15Send({type:'move',to:id,data:q},r);}
  a.p=q;qc15MoveAvatar(id,a.bed?.pose||q,!!a.bed);
  qc15Send({type:'accepted-pose',id,p:a.bed?.pose||q,held:a.hotbar?.[a.activeSlot]||0},r);
@@ -288,10 +292,11 @@ function qc15Action(action,data={}){
 }
 function qc15GuardUse(source){
  if(!qc15Guest())return false;
+ if(qcRidingBoat){qc15Action('use',{boatExit:true});return true}
  const h=ray(),target=h&&get(...h.c);
  if(qc16Stations.has(target)&&!sneakDown()&&!qcFrameTarget()){qc16StationScreen(target);return true}
  if(qcHandItem(false)===QC16_MAP&&!qcFrameTarget()&&qc16StationInteract(target,QC16_MAP))return true;
- if(([QC_CHEST,479,QC_ENDER_CHEST].includes(target)||qcRSContainer(target))&&!sneakDown()){qc15Action('chest-open');return true}
+ if(!sneakDown()&&!qcFrameTarget()&&(qcTransportAim()?.id===QC_CHEST_CART||qcChestAccess(target))){qc15Action('chest-open');return true}
  if(target===29&&!sneakDown()){openInv(true,true,h.c);return true}
  if(typeof qcLoomInteract==='function'&&qcLoomInteract(h))return true;
  if(h&&qc15IsFurnace(target)&&!sneakDown()){openInv(true,'furnace',h.c);return true}
@@ -313,10 +318,10 @@ function qc15CraftRecipe(i,fuel){
  }
  if(gameMode==='creative'){giveToHotbar(r.out,r.n);return}
  if(r.req.reduce((n,[,count])=>n+count,0)>4&&target!==29)return;
- const anyPlanks=new Set([...qc16Stations,QC_SHIELD,QC_BOOKSHELF,29,57,...QC_WOOD_ARMOR,220,221,QC_CHARCOAL,...Object.values(QC_TOOL_IDS).map(ids=>ids[0])]);
+ const anyPlanks=new Set([...qc16Stations,QC_BARREL,QC_SHIELD,QC_BOOKSHELF,29,57,...QC_WOOD_ARMOR,220,221,QC_CHARCOAL,...Object.values(QC_TOOL_IDS).map(ids=>ids[0])]);
  const have={...P.inv},spent=[];
  for(const [id,n] of r.req){
-  const options=qcCampfireRecipeOptions(r,id)??(((r.out===QC_COMPOSTER||r.out===QC15_LECTERN)&&id===175)?QC_COMPOST_SLABS:r.out===QC15_SMOKER&&id===8?qc15Logs:r.out===QC_STRING&&id===38?QC_BED_WOOL:id===4&&anyPlanks.has(r.out)?qcPlanks:[id]);
+  const options=qcCampfireRecipeOptions(r,id)??(((r.out===QC_COMPOSTER||r.out===QC15_LECTERN||r.out===QC_BARREL)&&id===175)?QC_COMPOST_SLABS:r.out===QC15_SMOKER&&id===8?qc15Logs:r.out===QC_STRING&&id===38?QC_BED_WOOL:id===4&&anyPlanks.has(r.out)?qcPlanks:[id]);
   let count=n;for(const j of options){const amount=Math.min(count,have[j]||0);if(amount){spent.push([j,amount]);have[j]-=amount;count-=amount}}
   if(count)return;
  }
@@ -547,10 +552,12 @@ function qc15RemoteAction(r,{id,action,data}){
     if(h&&mine?.key===h.c.join('/')&&mine.id===target&&mine.held===held&&now-mine.at>=digTime(target,held)*1000-130){a.mine=null;act(false,true)}
    }else{a.mine=h?{key:h.c.join('/'),id:target,held:hotbar[activeSlot],at:now}:null;act(false,false)}
   }else if(action==='use'){
+   if(data.boatExit===true||Object.hasOwn(data,'boatInput')){qcBoatGuestControl(a,data);return}
+   if(qcBoatForRider(a)||!qcFrameTarget()&&qcAimBoat()){qcUseBoat(true,qcHandItem(false));return}
    if(target===48||target===116){qc15UseBed(h.c,target);return}
    if(target===220&&!qcFrameTarget()){act(true,false);return}
    // Menus that move shared stacks must never run against the host's UI state.
-   if([QC_CHEST,479,QC_ENDER_CHEST,QC_BREWER,QC_STONECUTTER].includes(target)||qcRSContainer(target)||target===QC_ENCHANT_TABLE)return;
+   if(qcChestAccess(target)||[QC_BREWER,QC_STONECUTTER,QC_ENCHANT_TABLE].includes(target))return;
    if(Object.hasOwn(data,'lecternPage')){
     const page=data.lecternPage,book=target===QC15_LECTERN&&qc15Lecterns.get(idx(...h.c));
     if(book&&Array.isArray(data.lecternPos)&&data.lecternPos.length===3&&qcRSSame(data.lecternPos,h.c)&&Number.isSafeInteger(page)&&page>=0&&page<(book.wear?.book?.pages?.length||1))qcRSLecternChanged(h.c,page);
@@ -984,10 +991,11 @@ function qc15ObjectFrame(r){
   if(!qc15ObjectKeys.has(q))qc15ObjectKeys.set(q,++qc15ObjectSerial);
   spikes.push([qc15ObjectKeys.get(q),q.id,q.m.position.toArray()]);if(spikes.length>=128)break;
  }
- return {bolts,spikes,carts:qcTransportFrame(),frames:[...qcFrames.values()].map(({k,face,item,wear,glow,copied,turn})=>[k,face,item,wear,!!glow,!!copied,turn||0]),
+ return {bolts,spikes,boats:qcBoatNetFrame(r),carts:qcTransportFrame(),frames:[...qcFrames.values()].map(({k,face,item,wear,glow,copied,turn})=>[k,face,item,wear,!!glow,!!copied,turn||0]),
   lecterns:[...qc15Lecterns],furnaces:[...qc15Furnaces].map(([k,f])=>[k,{fuel:f.fuel,job:f.job?{...f.job,spent:[]}:null}])};
 }
 function qc15ApplyObjects(d){
+ if(d&&Object.hasOwn(d,'boats'))qcBoatApplyFrame(d.boats,qc15Room?.id);
  if(d&&Object.hasOwn(d,"carts"))qcTransportGuestFrame(d.carts);
  const seen=new Set();
  for(const [id,type,p,quat,enchanted] of d?.bolts||[]){
@@ -1030,24 +1038,31 @@ function qc15Autosave(now=Date.now()){
 setInterval(qc15Autosave,1000);
 
 function qc15CheckChest(a,xyz=a.chest){
+ if(xyz?.cartKey){
+  const cart=qcTransportCarts.get(xyz.cartKey);
+  if(cart?.id!==QC_CHEST_CART||a.hp<=0||Math.hypot(cart.pos[0]-a.p[0],cart.pos[1]-a.p[1],cart.pos[2]-a.p[2])>6.5)return null;
+  return {id:QC_CHEST_CART,keys:[],cartKey:cart.key};
+ }
  if(!Array.isArray(xyz)||xyz.length!==3||!xyz.every(Number.isInteger)||!inside(...xyz)||Math.hypot(...xyz.map((k,i)=>k+.5-a.p[i]))>6.5)return null;
- const id=get(...xyz);if(id!==QC_CHEST&&id!==479&&id!==QC_ENDER_CHEST&&!qcRSContainer(id))return null;
- const k=idx(...xyz),keys=id===QC_ENDER_CHEST||qcRSContainer(id)?[k]:qcChestPair(k);
- return !qcRSContainer(id)&&keys.some(k=>!qcChestLidFree(k))?null:{id,keys};
+ const id=get(...xyz);if(!qcChestAccess(id))return null;
+ const k=idx(...xyz),keys=id===QC_ENDER_CHEST||qcChestSingle(id)?[k]:qcChestPair(k);
+ return !qcChestSingle(id)&&keys.some(k=>!qcChestLidFree(k))?null:{id,keys};
 }
 function qc15ChestState(a,id){
  if(!a.chest)return;
  const open=qc15CheckChest(a);
  if(!open){a.chest=null;qc15Send({type:'notice',to:id,data:{chest:null}});return}
- const slots=open.id===QC_ENDER_CHEST?[a.ender||qcBlankChest()]:open.keys.map(qcChestAt);
+ const slots=open.id===QC_CHEST_CART?[qcTransportCarts.get(open.cartKey).slots]:open.id===QC_ENDER_CHEST?[a.ender||qcBlankChest()]:open.keys.map(qcChestAt);
  const state={pos:a.chest,id:open.id,keys:open.keys,slots},json=JSON.stringify(state);
  if(json!==a.chestVersion&&qc15Send({type:'notice',to:id,data:{chest:state}}))a.chestVersion=json;
 }
 function qc15ChestAction(a,id,action,d){
  if(action==='chest-close'){a.chest=null;a.chestVersion=null;return}
  if(action==='chest-open'){
-  const h=ray();if(!h||!qc15CheckChest(a,h.c))return;
-  a.chest=h.c.slice();a.chestVersion=null;qc15ChestState(a,id);return;
+  if(qcFrameTarget())return;
+  const cart=qcTransportAim(),h=ray(),target=cart?.id===QC_CHEST_CART?{cartKey:cart.key}:h?.c;
+  if(!target||!qc15CheckChest(a,target))return;
+  a.chest=Array.isArray(target)?target.slice():target;a.chestVersion=null;qc15ChestState(a,id);return;
  }
  const open=qc15CheckChest(a);if(!open)return;
  const old=qcChestOpen,ender=qcEnderSlots;
@@ -1065,9 +1080,18 @@ function qc15ChestAction(a,id,action,d){
 function qc15ViewChest(d){
  if(d===null){if(qcChestOpen)qcCloseChest();return}
  if(!d||!Array.isArray(d.keys)||!Array.isArray(d.slots))return;
+ if(d.id===QC_CHEST_CART){
+  const cart=qcTransportCarts.get(d.pos?.cartKey);if(cart?.id!==QC_CHEST_CART)return;
+  cart.slots=qcChestArray(d.slots[0]);
+  if(qcChestOpen?.cartKey!==cart.key)qcOpenCartChest(cart,true);else qcRenderChest();return;
+ }
  if(!qcChestOpen&&!qcOpenChest(d.pos))return;
  if(d.id===QC_ENDER_CHEST)qcEnderSlots=d.slots[0];
- else for(const [i,key] of d.keys.entries())qcWorldChests.set(key,d.slots[i]);
+ else for(const [i,key] of d.keys.entries()){
+  if(qcHopperId(d.id)){
+   const slots=qcTransportHopperSlots(key);if(slots)slots.splice(0,5,...qcChestArray(d.slots[i],5));
+  }else qcWorldChests.set(key,d.slots[i]);
+ }
  qcRenderChest();
 }
 

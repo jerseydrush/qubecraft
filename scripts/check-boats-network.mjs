@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createGameServer } from '../server.mjs';
+import WebSocket from 'ws';
+const mode=process.env.QC_BOAT_NET_MODE||'lan';
+const relay=process.env.QC_BOAT_NET_RELAY||'';
+const three=process.env.QC_BOAT_NET_THREE_FILE?await readFile(process.env.QC_DRIP_THREE_FILE):null;
+const disk=mode==='private'?await mkdtemp(join(tmpdir(),'qubecraft-boat-disk-')):null;
+const game=mode==='private'?(await import('../server/standalone.mjs')).createStandaloneServer({dataDir:disk,worldSeed:47402,lan:false}):createGameServer({lan:mode==='lan'});
+await game.ready;
+game.server.listen(Number(process.env.QC_DRIP_HTTP_PORT)||0,'127.0.0.1');
+await once(game.server,'listening');
+const base='http://127.0.0.1:'+game.server.address().port;
+const log=[];
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function poll(fn,ms=30000){
+ const until=Date.now()+ms;let error;
+ do{try{const v=await fn();if(v)return v}catch(e){error=e}await pause(85)}while(Date.now()<until);
+ throw error||new Error('Timed out waiting for browser state');
+}
+const root=await mkdtemp(join(tmpdir(),'qubecraft-boat-lan-'));
+const chrome=process.env.CHROME_PATH||(process.platform==='win32'?'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe':'chromium');
+const child=spawn(chrome,['--headless=new','--remote-debugging-port=0','--user-data-dir='+root,
+ '--disable-background-timer-throttling','--disable-renderer-backgrounding','--use-angle=swiftshader','--enable-unsafe-swiftshader',
+ '--no-first-run','--no-default-browser-check','--disable-dev-shm-usage','--no-sandbox','about:blank'],{stdio:'ignore',windowsHide:true});
+let ws;
+try {
+ const [port,path]=(await poll(()=>readFile(join(root,'DevToolsActivePort'),'utf8'))).trim().split(/\r?\n/);
+ ws=new WebSocket('ws://127.0.0.1:'+port+path);
+ await once(ws,'open');
+ let seq=0;const pending=new Map();
+ const cdp=(method,params={},sessionId)=>new Promise((resolve,reject)=>{
+  const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params,sessionId}));
+ });
+ ws.on('message',buf=>{
+  const m=JSON.parse(buf);
+  if(m.id){const p=pending.get(m.id);if(p){pending.delete(m.id);if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result)}}
+  else if(m.method==='Fetch.requestPaused')void cdp('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/javascript'}],body:three.toString('base64')},m.sessionId);
+  else if(m.method==='Runtime.exceptionThrown')log.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);
+ });
+ async function page(){
+  const {browserContextId}=await cdp('Target.createBrowserContext');
+  const {targetId}=await cdp('Target.createTarget',{url:'about:blank',browserContextId});
+  const {sessionId}=await cdp('Target.attachToTarget',{targetId,flatten:true});
+  await cdp('Runtime.enable',{},sessionId);
+  if(three)await cdp('Fetch.enable',{patterns:[{urlPattern:'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js'}]},sessionId);
+  const run=async expression=>{
+   if(typeof expression==='function')expression='('+expression.toString()+')()';
+   const m=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,userGesture:true},sessionId);
+   if(m.exceptionDetails)throw Error([m.exceptionDetails.exception?.description||m.exceptionDetails.text,...log].join("\n"));
+   return m.result.value;
+  };
+  await cdp('Page.navigate',{url:base},sessionId);
+  await poll(()=>run('typeof THREE==="object" && typeof P!=="undefined" && !!P && typeof qc15NetTick==="function" && typeof qc15Translate==="function" && !!document.getElementById("qc15-tab")'));
+  return run;
+ }
+
+ const host=await page(),guest=await page();
+ const open=(handle,nick,hosting,code='')=>handle("qc15ShowNet();qc15SetMode("+JSON.stringify(mode)+");qc15Nick.value="+JSON.stringify(nick)+";qc15Code.value="+JSON.stringify(code)+";qc15Direct.value=location.host;qc15PrivateUrl.value=location.origin.replace('http','ws');qc15RelayUrl.value="+JSON.stringify(relay)+"||location.origin.replace('http','ws');void qc15ConnectUI("+hosting+")");
+ await host(async()=>await start(true,null,47402,'survival',{type:'flat',biome:'Plains',difficulty:'peaceful',structures:false}));
+ await open(host,'Boat host',true);
+ await poll(()=>host('worldLoaded && qc15Room?.ready'));
+ await open(guest,'Boat guest',false,await host('qc15Room.code'));
+ await poll(()=>guest('worldLoaded && qc15Room?.ready'));
+ await poll(()=>host("qc15Room.accounts.size===1"));
+ const fixture=await host(()=>{
+  const x=60,y=31,z=66;
+  for(let dx=-5;dx<=5;dx++)for(let dz=-10;dz<=8;dz++){
+   setBlock(x+dx,y-1,z+dz,3);
+   for(let dy=0;dy<4;dy++)setBlock(x+dx,y+dy,z+dz,0);
+  }
+  const boat=qcCreateBoat(x+.5,y+.026,z+.5,0,QC_BOAT);
+  const account=[...qc15Room.accounts.values()][0];
+  account.p=[x+.5,y,z+2.9,0,-Math.atan2(1.62-.18,2.4)];
+  qc15Send({type:'move',to:account.netId,data:account.p});
+  Object.assign(P,{x:x-1.7,y,z:z+.5,yaw:-Math.PI/2,pitch:-Math.atan2(eyeOffset-.18,2.2)});
+  if(!qcUseBoat(true,0)||boat.seats[0]!=='local')throw Error('local player did not board seat 0');
+  return [x,y,z,boat.key];
+ });
+ const [x,y,z,key]=fixture;
+ await poll(()=>guest('qcBoats.some(b=>b.key==='+key+')&&Math.abs(P.x-'+(x+.5)+')<.2'));
+ await guest('qc15GuardUse("boat-fixture")');
+ await poll(()=>host('qcBoats.find(b=>b.key==='+key+').seats[1]?.netId'));
+ await poll(()=>guest('qcRidingBoat?.seats[1]==="local"'));
+ assert(await host('qcRidingBoat.seats[0]==="local"&&qcRidingBoat.seats[1]?.hp>0'));
+ await guest("qc15Action('use',{boatInput:[1,1]})");
+ await pause(230);
+ assert(await host('!qcRidingBoat.netControl'),'rear seat could steer');
+ const progress=await host(()=>{
+  const b=qcRidingBoat,before=[b.x,b.y,b.z];const account=b.seats[1];
+  const egg=[...EGGS].find(([,a])=>a[0]==='cow')?.[0];
+  if(!egg||!spawnEggMob(egg,b.x,b.y,b.z))throw Error('cannot spawn test cow');
+  const cow=mobs.at(-1);
+  const rejected=!qcBoatStepMob(cow);
+  for(let i=0;i<18;i++)qcStepBoatMotion(.025,1,0);
+  const path=Math.hypot(b.x-before[0],b.z-before[2])>.2;
+  const carried=Math.abs(account.p[2]-qcBoatSeatPoint(b,1)[2])<.01;
+  const dismounted=qcLeaveBoat();
+  Object.assign(cow,{x:b.x,y:b.y,z:b.z});
+  const picked=qcBoatStepMob(cow)&&b.seats[0]===cow&&b.seats[1]===account;
+  const snow=[];
+  for(const [i,depth] of [1,5].entries()){
+   const p=[b.x+3.4+i*2,b.y+1,b.z+4];
+   const xx=Math.floor(p[0]),zz=Math.floor(p[2]);setBlock(xx,31,zz,SNOW_LAYERS[depth-1]);
+   Object.assign(P,{x:xx+.5,y:33,z:zz+.5,yaw:0,pitch:-1.55});
+   const amount=qcBoats.length;
+   const placed=qcUseBoat(true,QC_BOAT),newBoat=qcBoats.at(-1);
+   snow.push(placed===true&&qcBoats.length===amount+1&&get(xx,31,zz)===SNOW_LAYERS[depth-1]&&Math.abs(newBoat.y-(31+depth/8+.026))<.01);
+  }
+  return {rejected,path,carried,dismounted,picked,snow};
+ });
+ assert.deepEqual(progress,{rejected:true,path:true,carried:true,dismounted:true,picked:true,snow:[true,true]});
+ await poll(()=>guest('qcRidingBoat?.seats[1]==="local"'));
+ await guest('qc15GuardUse("boat-fixture")');
+ await poll(()=>host('!qcBoats.find(b=>b.key==='+key+').seats[1]'));
+ await poll(()=>guest('!qcRidingBoat'));
+ // Separate verified guest-driver test: still needs to board via the real use action.
+ await host('('+((key)=>{
+  const b=qcBoats.find(b=>b.key===key),cow=b.seats[0],a=[...qc15Room.accounts.values()][0];
+  if(cow){qcBoatDetach(b,cow);cow.x=b.x-4;cow.mesh.position.x=cow.x;}
+  a.p=[b.x,b.y,b.z+2.3,0,-Math.atan2(1.62-.18,2.3)];
+  qc15Send({type:'move',to:a.netId,data:a.p});
+ }).toString()+')('+key+')');
+ await poll(()=>guest('!!qcAimBoat()'));
+ await guest('qc15GuardUse("boat-fixture")');
+ await poll(()=>guest('qcRidingBoat?.seats[0]==="local"'));
+ const before=await host('qcBoats.find(b=>b.key==='+key+').z');
+ for(let i=0;i<5;i++){await guest("qc15Action('use',{boatInput:[1,0]})");await pause(135);}
+ await poll(()=>host('qcBoats.find(b=>b.key==='+key+').z<'+(before-.22)));
+ assert.deepEqual(log,[]);
+ console.log('PASS two LAN players, front-only steering from both host and guest, mob seat cap, safe dismount and unchanged snow layers');
+}finally{
+ ws?.close();child.kill();await game.close();
+ await rm(root,{recursive:true,force:true,maxRetries:7,retryDelay:200});
+ if(disk)await rm(disk,{recursive:true,force:true,maxRetries:7,retryDelay:200});
+}

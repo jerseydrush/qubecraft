@@ -18,7 +18,7 @@ const qcRSSame=(a,b)=>a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2];
 const qcRSForm=id=>qcRSForms.get(id);
 const qcRSIron=id=>id>=QC_RS_IRON_DOOR&&id<QC_RS_IRON_HATCH+16;
 const qcRSWoodPanel=id=>DOOR.has(id)||QC_PANEL_FORMS.get(id)?.metal===-1;
-const qcRSDetect=id=>qcRSIron(id)||qcRSWoodPanel(id)||id===QC_REDSTONE_BLOCK||id===QC_REDSTONE_TORCH||id===QC15_LECTERN||id===78||id===220||qcRSForms.has(id);
+const qcRSDetect=id=>qcRSIron(id)||qcRSWoodPanel(id)||id===12709||id===QC_REDSTONE_BLOCK||id===QC_REDSTONE_TORCH||id===QC15_LECTERN||id===78||id===220||qcRSForms.has(id);
 const qcRSContainer=id=>qcRSForm(id)?.kind==='dropper'||qcRSForm(id)?.kind==='dispenser';
 const qcRSQuasiDevice=id=>qcRSForm(id)?.kind==='piston'||qcRSContainer(id);
 const qcRSWire=id=>id>=QC_RS_WIRE&&id<QC_RS_WIRE+16;
@@ -423,8 +423,8 @@ function qcRSComparatorBack(p,behind){
   const far=behind.map((v,i)=>2*v-p[i]);
   if(get(...far)===221)return qcRSJukeboxLevel(far);
  }
- if(!qcOrdinaryChest(behind))return qcRSInputFrom(p,behind);
- const keys=qcRSContainer(id)?[idx(...behind)]:qcChestPair(idx(...behind));
+ if(!qcOrdinaryChest(behind)&&!qcHopperId(id))return qcRSInputFrom(p,behind);
+ const keys=qcChestSingle(id)?[idx(...behind)]:qcChestPair(idx(...behind));
  let slots=0,filled=0;
  for(const k of keys)for(const row of qcChestAt(k)){slots++;if(row)filled+=row[1]/qcStackLimit(row[0]);}
  return filled?1+Math.floor(14*filled/Math.max(1,slots)):0;
@@ -626,6 +626,7 @@ function qcRSWoodPanelTick(p,id){
 }
 function qcRSRunOne(k,p){
  const id=get(...p),f=qcRSForm(id);
+ if(id===12709){qcDragonJawChanged(p,qcRSInput(p)>0);return;}
  if(id===220){
   if(qcRSInput(p)>0){
    if(!qcRSPowered.has(k)){qcRSPowered.add(k);qcPlayNoteBlock(p)}

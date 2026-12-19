@@ -137,6 +137,7 @@ function qcRememberStructure(id,position){
  if(!sites.some(p=>p.every((value,index)=>value===point[index])))sites.push(point);
 }
 const QC_LOCATE_STRUCTURES=Object.freeze({
+ mineshaft:{dimension:'overworld',name:['Abandoned mineshaft','Заброшенная шахта','Покинута шахта','Mina abandonada'],aliases:['abandoned_mineshaft','shaft','шахта','заброшенная_шахта']},
  village:{dimension:'overworld',name:['Village','Деревня','Село','Aldea'],aliases:['деревня']},
  igloo:{dimension:'overworld',name:['Igloo','Иглу','Іглу','Iglú'],aliases:['иглу','іглу']},
  ocean_ruins:{dimension:'overworld',name:['Ocean ruins','Подводные руины','Підводні руїни','Ruinas oceánicas'],aliases:['ocean_ruin','underwater_ruins','подводные_руины']},

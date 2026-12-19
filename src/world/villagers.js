@@ -522,7 +522,7 @@ function qcTryVillageInteract(){
    addChat(qc13Text('Weaken the zombie villager first.','Сначала ослабь зомби-жителя.','Спочатку ослаб зомбі-селянина.','Debilita primero al aldeano zombi.'));
   return true;
  }
- if(target?.kind!=='villager')return false;
+ if(target?.kind!=='villager'||sneakDown())return false;
  if(target.qcVillageSleeping){
   if(qc15Guest())qc15Action('use',{villager:target.qcVillageId,villageVerb:'wake'});else qcVillageWakeFromUse(target);return true;
  }
