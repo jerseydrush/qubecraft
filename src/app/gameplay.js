@@ -7694,8 +7694,18 @@ const moon=new THREE.Mesh(new THREE.BoxGeometry(5,5,1),new THREE.MeshBasicMateri
 scene.add(sun,moon);
 // A world-space grid follows the view without sticking to it or ending at terrain boundaries.
 const QC_CLOUD_TILE=30,QC_CLOUD_RADIUS=Math.ceil(camera.far/QC_CLOUD_TILE)+1,QC_CLOUD_SIDE=2*QC_CLOUD_RADIUS+1;
+// Cloud outlines are adjacent strips of one shape: no overlapping translucent faces.
+const QC_CLOUD_SHAPES=[
+ [[-4,-1,2],[-2,-2,3],[0,-2,2],[2,-1,1]],                  // elongated
+ [[-2,0,2],[-1,-2,2],[0,-3,3],[1,-2,2],[2,0,1]],           // tall puff
+ [[-5,0,2],[-3,-1,2],[-1,-1,1],[1,-2,1],[3,-2,0]],        // stepped wisp
+ [[-3,-1,1],[-2,-2,2],[0,-1,1],[1,-2,3],[3,0,2]],          // two lobes
+ [[-2,-1,1],[-1,-2,2],[1,-1,2]],                           // small puff
+ [[-4,1,2],[-3,-1,3],[-1,-2,2],[1,-3,1],[3,-2,0]],         // drifting bank
+];
+const QC_CLOUD_MAX_STRIPS=Math.max(...QC_CLOUD_SHAPES.map(shape=>shape.length));
 const qcCloudMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.75,fog:false,depthWrite:false});
-const qcCloudField=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),qcCloudMat,QC_CLOUD_SIDE**2),clouds=[qcCloudField];
+const qcCloudField=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),qcCloudMat,QC_CLOUD_SIDE**2*QC_CLOUD_MAX_STRIPS),clouds=[qcCloudField];
 const qcCloudTransform=new THREE.Matrix4();
 let qcCloudDrift=0,qcCloudTileX=Infinity,qcCloudTileZ=Infinity,qcCloudSeed=Infinity;
 qcCloudField.frustumCulled=false;qcCloudField.count=0;qcCloudField.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(qcCloudField);
@@ -7713,11 +7723,24 @@ function qcUpdateCloudField(dt){
   qcCloudTileX=ix;qcCloudTileZ=iz;qcCloudSeed=salt;
   let i=0;
   for(let z=iz-QC_CLOUD_RADIUS;z<=iz+QC_CLOUD_RADIUS;z++)for(let x=ix-QC_CLOUD_RADIUS;x<=ix+QC_CLOUD_RADIUS;x++){
-   const cx=(x+.16+.68*qcCloudNoise(x,z,salt))*QC_CLOUD_TILE;
-   const cz=(z+.16+.68*qcCloudNoise(x,z,salt^0x5b119e5b))*QC_CLOUD_TILE;
+   // Leave broad gaps while keeping a stable, weather-independent pattern.
+   if(qcCloudNoise(x,z,salt^0x72b7a64d)>=.45)continue;
+   const cx=(x+.19+.62*qcCloudNoise(x,z,salt))*QC_CLOUD_TILE;
+   const cz=(z+.19+.62*qcCloudNoise(x,z,salt^0x5b119e5b))*QC_CLOUD_TILE;
    const form=qcCloudNoise(x,z,salt^0x2d7b60ad);
-   qcCloudTransform.makeScale(8+form*6,1.2,5+qcCloudNoise(x,z,salt^0x97ad3ac5)*4);
-   qcCloudTransform.setPosition(cx,form*3,cz);qcCloudField.setMatrixAt(i++,qcCloudTransform);
+   const shape=QC_CLOUD_SHAPES[Math.floor(form*QC_CLOUD_SHAPES.length)];
+   const size=1.35+qcCloudNoise(x,z,salt^0x97ad3ac5)*.6;
+   const height=.75+qcCloudNoise(x,z,salt^0xa5a2bc11)*.6;
+   const orientation=Math.floor(qcCloudNoise(x,z,salt^0x36c8575f)*8);
+   for(let k=0;k<shape.length;k++){
+    const [left,back,front]=shape[k],right=shape[k+1]?.[0]??left+1;
+    const u=(left+right)*.5*size*(orientation&1?-1:1);
+    const v=(back+front)*.5*size*(orientation&2?-1:1);
+    const w=(right-left)*size,d=(front-back)*size;
+    if(orientation&4){qcCloudTransform.makeScale(d,height,w);qcCloudTransform.setPosition(cx+v,form*3,cz+u)}
+    else{qcCloudTransform.makeScale(w,height,d);qcCloudTransform.setPosition(cx+u,form*3,cz+v)}
+    qcCloudField.setMatrixAt(i++,qcCloudTransform);
+   }
   }
   qcCloudField.count=i;qcCloudField.instanceMatrix.needsUpdate=true;
  }

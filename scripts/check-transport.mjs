@@ -320,21 +320,31 @@ try{
     for(let i=0;i<pixels.length;i+=4)if(pixels[i]+pixels[i+1]+pixels[i+2]>15)lit++;
     counts.push([lit,renderer.info.render.calls]);
    }
+   const cloudMatrix=new THREE.Matrix4(),forms=new Set();let footprint=0;
+   for(let i=0;i<qcCloudField.count;i++){
+    qcCloudField.getMatrixAt(i,cloudMatrix);
+    const m=cloudMatrix.elements,width=m[0],height=m[5],depth=m[10],y=m[13];
+    footprint+=width*depth;
+    forms.add([height.toFixed(4),y.toFixed(4)].join(':'));
+   }
+   const density=forms.size/QC_CLOUD_SIDE**2,areaPerTile=footprint/QC_CLOUD_SIDE**2;
+   const shapeVariety=new Set(QC_CLOUD_SHAPES.map(shape=>JSON.stringify(shape))).size;
    const version=qcCloudField.instanceMatrix.version,offset=qcCloudField.position.x,clear=qcCloudMat.opacity;
    qcUpdateCloudField(.05);const stable=qcCloudField.instanceMatrix.version===version&&qcCloudField.position.x>offset;
    wetView=thunderView=sandView=1;qcUpdateCloudField(0);const storm=qcCloudMat.opacity<clear*.2;
    qcDimName='nether';qcUpdateCloudField(0);const nether=!qcCloudField.visible;
    qcDimName='end';qcUpdateCloudField(0);const end=!qcCloudField.visible;
    qcDimName='sift';qcUpdateCloudField(0);const sift=!qcCloudField.visible;
-   return {worldSize,counts,stable,storm,nether,end,sift,height:qcCloudField.position.y===H+6,panorama:src===scene&&src!==preview&&clouds!==previewClouds};
+   return {worldSize,counts,density,areaPerTile,shapeVariety,stable,storm,nether,end,sift,height:qcCloudField.position.y===H+6,panorama:src===scene&&src!==preview&&clouds!==previewClouds};
   }finally{
    renderer.setRenderTarget(previous);target.dispose();src.add(qcCloudField);camera.copy(priorCamera);
    qcDimName=beforeDim;wetView=wet;thunderView=thunder;sandView=sand;qcUpdateCloudField(0);
   }
  }.toString()+')()');
  assert(cloudCoverage.worldSize>=128 && cloudCoverage.counts.every(([lit,calls])=>lit>15&&calls===1),JSON.stringify(cloudCoverage));
+ assert(cloudCoverage.density>.35 && cloudCoverage.density<.55 && cloudCoverage.areaPerTile<45 && cloudCoverage.shapeVariety>=6,JSON.stringify(cloudCoverage));
  for(const key of ['stable','storm','nether','end','sift','height','panorama'])assert(cloudCoverage[key],key);
- console.log('PASS one cloud draw rendered at large-world center and all four outward corners; stable buffers and weather/dimension visibility');
+ console.log('PASS sparse, varied cloud outlines with one draw at large-world center and all outward corners; stable buffers and weather/dimension visibility');
  console.log('PASS five cart inventory icons and held meshes, real right-click mount/dismount, seated pose and onward/brake controls');
  assert.deepEqual(log,[]);
  console.log('PASS hopper regular chest, not Ender Chest, hopper transfer, rail slopes, detector signal, minecart persistence and replication, protected blast blocks');
