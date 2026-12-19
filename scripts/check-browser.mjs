@@ -66,6 +66,7 @@ try {
   await cdp('Page.navigate',{url:telegram?base+'/?mock-telegram=1':base},sessionId);
   await poll(()=>run('typeof qc15NetTick==="function" && typeof qc15Translate==="function" && !!document.getElementById("qc15-tab")'));
   run.reload=()=>cdp('Page.reload',{},sessionId);
+  run.key=(type,key,code,windowsVirtualKeyCode,autoRepeat=false)=>cdp('Input.dispatchKeyEvent',{type,key,code,windowsVirtualKeyCode,autoRepeat},sessionId);
   return run;
  }
  async function checkLanguages(host){
@@ -96,7 +97,23 @@ try {
  }
 
  const host=await page();
- if(process.env.QC15_ONLY_TG==='1'){
+ if(process.env.QC15_ONLY_INVENTORY_PAUSE==='1'){
+  await host(async()=>{await start(true,null,59104,'creative',{type:'flat',biome:'Plains',difficulty:'peaceful',structures:false});show(true);cfg.captureMouse=true;lock(true)});
+  await poll(()=>host('locked()'),5000);
+  await host.key('keyDown','e','KeyE',69);await host.key('keyUp','e','KeyE',69);
+  await poll(()=>host('qcInventoryOpen()&&!locked()'));
+  await host("document.querySelector('#inv-search').value='sand';document.querySelector('#inv-search').focus();globalThis.captureCalls=0;const originalCapture=canvas.requestPointerLock;canvas.requestPointerLock=function(...args){captureCalls++;return originalCapture.apply(this,args)};");
+  await host.key('keyDown','Escape','Escape',27);await host.key('keyDown','Escape','Escape',27,true);await host.key('keyUp','Escape','Escape',27);
+  const paused="!qcInventoryOpen()&&!playing&&worldLoaded&&!panoramaMenu&&!locked()&&!document.querySelector('#menu').classList.contains('hide')&&!document.querySelector('#to-main').classList.contains('hide')&&document.querySelector('#worlds-btn').classList.contains('hide')";
+  assert(await host(paused+'&&captureCalls===0'));
+  await host("document.querySelector('#play').click()");await poll(()=>host('playing'));
+  await host.key('keyDown','e','KeyE',69);await host.key('keyUp','e','KeyE',69);
+  await poll(()=>host('qcInventoryOpen()'));
+  await host("document.querySelector('#inv-close').click()");
+  assert(await host('!qcInventoryOpen()&&playing&&worldLoaded'));
+  assert.deepEqual(log,[]);
+  console.log('PASS native pointer-lock release; Escape from focused inventory and repeated key open in-world pause, while the close button resumes play');
+ }else if(process.env.QC15_ONLY_TG==='1'){
   await checkLanguages(host);await checkTelegram(host);assert.deepEqual(log,[]);
  }else if(standalone){
   await host(async()=>{qc15ShowNet();qc15SetMode('private');qc15PrivateUrl.value=location.origin.replace('http','ws');await qc15CheckServer()});
@@ -133,7 +150,7 @@ try {
  console.log('PASS empty TAB');
  await host("document.querySelector('#worlds-btn').click();document.querySelector('#worlds-create').click();qc15WorldTitle.value='Host Test';document.querySelector('#world-type').value='flat';document.querySelector('#new-go').click()");
  await poll(()=>host("worldLoaded && !qcWorldLoading && playing"));
- assert.equal(await host("worldPayload().v"),'1.5');
+ assert.equal(await host("worldPayload().v"),'1.6');
  await host("pause();qc15ShowNet();qc15SetMode('lan');qc15Nick.value='Host';qc15Direct.value=location.host;void qc15ConnectUI(true)");
  await poll(()=>host("qc15Room?.ready && qc15Room.code"));
  const code=await host("qc15Room.code");
@@ -141,7 +158,11 @@ try {
  await guest("qc15ShowNet();qc15SetMode('lan');qc15Nick.value='Guest';qc15Code.value="+JSON.stringify(code)+";qc15Direct.value=location.host;void qc15ConnectUI(false)");
  await poll(()=>guest("qc15Room?.ready && worldLoaded && playing"));
  await poll(()=>host("qc15Roster.some(x=>x.nick==='Guest'&&x.ready)"));
- console.log('PASS LAN join and full snapshot');
+ await poll(()=>host("qcChatLog.includes('Guest joined the game')"));
+ assert.equal(await guest("qcChatLog.some(x=>x.endsWith('joined the game'))"),false);
+ const joinColor=await host("getComputedStyle(document.querySelector('#chat-log .qc-chat-presence')).color");
+ assert.equal(joinColor,'rgb(255, 227, 106)');
+ console.log('PASS LAN join, full snapshot and yellow presence without synthetic initial announcements');
  await host("(()=>{const a=[...qc15Room.accounts.values()][0]; a.inv={31:2};a.invStacks=[[31,[2]]];a.hotbar[0]=31; a.hotStacks=[[31,0]];qc15SendInventory(a.netId||[...qc15Room.accounts.keys()][0],a)})()");
  await poll(()=>guest("P.inv[31]===2"));
  await guest("qc15Action('offhand')");
@@ -171,7 +192,9 @@ try {
   await guest('qcCloseChest()');
   console.log('PASS authoritative chest take and deposit');
  }
- console.log('PASS off-hand and reconnect conservation');
+ assert.equal(await host("qcChatLog.filter(x=>x==='Guest joined the game').length"),1);
+ assert.equal(await host("qcChatLog.includes('Guest left the game')"),false);
+ console.log('PASS off-hand and reconnect conservation, no duplicate presence');
  const slabResult=await host(()=>{const slab=[...SLAB_VARIANTS.values()].find(r=>r.block===4),x=Math.floor(P.x)+3,y=Math.floor(P.y),z=Math.floor(P.z);if(!slab)throw Error('No oak slab');P.x=x+.5;P.y=y+2.4;P.z=z+.5;P.yaw=0;P.pitch=-1.55;P.inv[slab.lower]=1;qcStackList(slab.lower);hotbar[activeSlot]=slab.lower;setBlock(x,y,z,slab.lower);qcPlaceBlock(slab.lower,{c:[x,y,z],prev:[x,y+1,z],hitY:y+.5,dy:-1,dist:3},slab.lower);const merged=qc15DoubleSlabs.get(idx(x,y,z))===slab.lower;hotbar[activeSlot]=0;const amount=()=>drops.filter(d=>d.id===slab.lower).reduce((n,d)=>n+d.count,0),before=amount();act(false,true);return {merged,recovered:amount()-before,empty:get(x,y,z)===0}});
  assert.deepEqual(slabResult,{merged:true,recovered:2,empty:true});console.log('PASS two slabs returned after mining a merged block');
  const sleeper=await page();
@@ -189,13 +212,16 @@ try {
  console.log('PASS custom server mode, history, browser transport guard and optional relay preset');
  await poll(()=>host("qc15Roster.filter(x=>x.ready).length===3"));
  await host(()=>{const x=Math.floor(P.x)+2,y=Math.floor(P.y),z=Math.floor(P.z);setBlock(x,y,z,48);setBlock(x,y,z+1,116);worldTime=QC_DAY_TIME*.75;isNight=isRaining=isThunder=true;qc15UseBed([x,y,z],48)});
- await poll(()=>host("isNight&&qc15Sleeping?.network"));
- await sleeper("qc15Room.ws.close(4012,'test disconnected during sleep vote')");
+ await poll(()=>host("isNight&&qc15Sleeping?.network&&qc15Sleeping?.voted"));
+ await sleeper("qc15Room.ws.onclose=null;qc15Room.ws.close(4012,'test disconnected during sleep vote')");
  await poll(()=>host("!isNight&&!isRaining&&!isThunder"));
  console.log('PASS real bed and disconnect sleep threshold');
  await sleeper('qc15Close(true)');
  await guest("qc15Close(true)");
- await poll(()=>host("qc15Roster.length===1"));
+ await poll(()=>host("qc15Roster.length===1 && qcChatLog.includes('Guest left the game')"));
+ assert.equal(await host("qcChatLog.filter(x=>x==='Guest left the game').length"),1);
+ assert.equal(await host("qcChatTones[qcChatLog.lastIndexOf('Guest left the game')]"),'presence');
+ console.log('PASS leave notification and yellow chat history');
  await host("qc15Close(true)");
  await host("show(false);document.querySelector('#worlds-btn').click();document.querySelector('#worlds-create').click();qc15WorldTitle.value='Second Test';document.querySelector('#seed-in').value='555';document.querySelector('#new-go').click()");
  await poll(()=>host("worldLoaded && !qcWorldLoading && seed===555"));

@@ -184,7 +184,12 @@ const FOOD_VAL={6801:10,15:4,16:6,17:3,18:2,105:8,341:3,342:7,345:7,346:9};
 
 for(const [i,t] of [[65,0],[66,0],[67,0],[68,0],[71,13],[72,4],[73,13],[74,15]])if(t)T[i]=[t,t,t];
 Object.assign(ITEM_EMOJI,{65:'🪖',66:'👕',67:'👖',68:'🥾'});
-for(const [l,n] of [['en','Helmet,Chestplate,Leggings,Boots'],['uk','Шолом,Нагрудник,Поножі,Чоботи'],['ru','Шлем,Нагрудник,Поножи,Ботинки']]){const it=I18N[l].items;n.split(',').forEach((v,i)=>it[65+i]=v);it[71]=it[54];for(let i=72;i<75;i++)it[i]=it[i-14]}
+for(const [l,n] of [
+ ['en',['Iron Helmet','Iron Chestplate','Iron Leggings','Iron Boots']],
+ ['ru',['Железный шлем','Железный нагрудник','Железные поножи','Железные ботинки']],
+ ['uk',['Залізний шолом','Залізний нагрудник','Залізні поножі','Залізні чоботи']]
+])n.forEach((v,i)=>I18N[l].items[65+i]=v);
+for(const l of ['en','uk','ru']){const it=I18N[l].items;it[71]=it[54];for(let i=72;i<75;i++)it[i]=it[i-14]}
 T[75]=[42,42,42];T[76]=[43,43,43];
 for(const [l,a,b] of [['en','Oak sapling','Birch sapling'],['uk','Саджанець дуба','Саджанець берези'],['ru','Саженец дуба','Саженец берёзы']])Object.assign(I18N[l].items,{75:a,76:b,87:'Lava',88:{en:'Diamond Ore',ru:'Алмазная руда',uk:'Діамантова руда'}[l],89:{en:'Diamond',ru:'Алмаз',uk:'Діамант'}[l],90:'Iron Pickaxe',91:'Blue Flower',92:'Bow',93:'Arrow',94:'Feather',95:'Flint',96:'String',98:'Gunpowder',99:'Bone Block'});
 Object.assign(T,{29:[44,45,4],30:[47,94,47],77:[50,50,50],78:[49,48,49]});ITEM_EMOJI[79]='🔥';
@@ -237,7 +242,21 @@ for(const [lower,upper,block,en,ru,uk] of SLABS){
  for(const id of [lower,upper]){T[id]=T[block];I18N.en.items[id]=en;I18N.ru.items[id]=ru;I18N.uk.items[id]=uk}
 }
 const QC_NETHER_GOLD=660,QC_CHORUS_FLOWER=661,QC_CHORUS_FRUIT=662,QC_MAGMA_EGG=663,QC_BAT_EGG=664;
+const QC_REINFORCED_DEEPSLATE=12090,QC_REINFORCED_DEEPSLATE_TILE=1490;
+if(qcAtlasClaim(QC_REINFORCED_DEEPSLATE_TILE,'reinforced-deepslate')){
+ const sx=qcAtlasTileX(QC_REINFORCED_DEEPSLATE_TILE),sy=qcAtlasPixelY(QC_REINFORCED_DEEPSLATE_TILE);
+ for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+  const grain=((Math.imul(x+3,71)^Math.imul(y+5,113))>>>2)&3;
+  const corner=(x<4||x>11)&&(y<4||y>11),outer=x===0||y===0||x===15||y===15;
+  const rail=x===2||x===13||y===2||y===13;
+  const rivet=(x===2||x===13)&&(y===2||y===13);
+  cx.fillStyle=rivet?'#a5aaa3':outer?'#14191c':corner?'#49504f':rail?'#68706b':y===6||y===11?'#252c32':['#333b40','#3c4448','#394046','#404950'][grain];
+  cx.fillRect(sx+x,sy+y,1,1);
+ }
+ COL[QC_REINFORCED_DEEPSLATE_TILE]='#424b4b';
+}
 const QC_DIM_BLOCKS=[
+ [QC_REINFORCED_DEEPSLATE,QC_REINFORCED_DEEPSLATE_TILE,'Reinforced Deepslate','Укреплённый глубинный сланец','Укріплений глибинний сланець','Pizarra profunda reforzada'],
  [QC_NETHER_GOLD,QC_EXTRA_MOB_TILES,'Nether Gold Ore','Незерская золотая руда','Незерська золота руда','Mena de oro del Nether'],
  [QC_CHORUS_FLOWER,QC_EXTRA_MOB_TILES+1,'Chorus Flower','Цветок хоруса','Квітка хоруса','Flor de chorus'],
  [467,171,'Glowstone','Светокамень','Світлокамінь','Piedra luminosa'],

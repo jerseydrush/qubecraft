@@ -2,7 +2,7 @@
 /* Resident AI. No timers outside the simulation and no terrain or save-ID changes. */
 // 9010 and 9011 are saved smooth-stone stair orientations. Never remap them.
 const QC_VILLAGER_LIMIT=20,QC_VILLAGER_EGG=15361,QC_ZOMBIE_VILLAGER_EGG=15362,QC_VILLAGER_CURE_MS=12000;
-const QC_VILLAGE_ROLES=Object.freeze({farmer:0x89733b,smith:0x4d535d,librarian:0xa24543,cartographer:0x527f74,unemployed:0x907051,nitwit:0x448541});
+const QC_VILLAGE_ROLES=Object.freeze({farmer:0x89733b,smith:0x4d535d,librarian:0xa24543,cartographer:0x527f74,mason:0x86635a,unemployed:0x907051,nitwit:0x448541});
 const QC_VILLAGE_STEPS=[[1,0],[-1,0],[0,1],[0,-1]];
 function qcVillagePath(start,target,walk,limit=140){
  const key=cell=>cell.join(','),cost=cell=>Math.abs(target[0]-cell[0])+Math.abs(target[1]-cell[1])+Math.abs(target[2]-cell[2]);
@@ -26,14 +26,68 @@ function qcVillagePath(start,target,walk,limit=140){
 }
 function qcVillageValidId(id){return typeof id==='string'&&/^[a-z0-9-]{1,56}$/.test(id)}
 function qcVillageRole(role){return typeof role==='string'&&Object.hasOwn(QC_VILLAGE_ROLES,role)}
-function qcVillageDoor(id){
- return id===58||id===60||id===113?DOOR_OPEN.get(id):0;
+const qcVillageOpenedDoors=new Map();
+let qcVillageDoorWorld=null,qcVillageDoorWriting=false,qcVillageDoorElapsed=0;
+function qcVillageDoorPair([x,y,z]){
+ const low=get(x,y,z),high=get(x,y+1,z),lo=QC_PANEL_FORMS.get(low),hi=QC_PANEL_FORMS.get(high);
+ if(lo?.door&&!lo.upper&&lo.metal===-1&&hi?.door&&hi.upper&&hi.base===lo.base&&hi.dir===lo.dir&&hi.open===lo.open)
+  return {open:lo.open,closed:[lo.base+lo.dir,lo.base+lo.dir+4],opened:[lo.base+lo.dir+8,lo.base+lo.dir+12]};
+ if(!DOOR.has(low)||!DOOR.has(high)||qcLegacyDoorBottom(x,y,z,low)!==y||qcLegacyDoorMateY(x,y,z,low)!==y+1)return null;
+ const closed=DOOR_CLOSED.has(low)?low:canonical(low);
+ if(DOOR_OPEN.get(closed)!==low&&low!==closed)return null;
+ const opened=DOOR_OPEN.get(closed);
+ if(!opened||![closed,opened].includes(high))return null;
+ return {open:low===opened&&high===opened,owned:low===closed&&high===closed,closed:[closed,closed],opened:[opened,opened]};
+}
+function qcVillageDoorEdited(x,y,z){
+ if(qcVillageDoorWriting||qcVillageDoorWorld!==data||!qcVillageOpenedDoors.size)return;
+ qcVillageOpenedDoors.delete(idx(x,y,z));
+ if(inside(x,y-1,z))qcVillageOpenedDoors.delete(idx(x,y-1,z));
+}
+function qcVillageDoorWrite([x,y,z],pair){
+ qcVillageDoorWriting=true;
+ try{setBlock(x,y,z,pair[0],true);setBlock(x,y+1,z,pair[1],true);}
+ finally{qcVillageDoorWriting=false}
+ if(Math.hypot(P.x-x-.5,P.y-y,P.z-z-.5)<9)sfx('plc',{x:x+.5,y:y+.5,z:z+.5});
+}
+function qcVillageDoorOpen(p){
+ const found=qcVillageDoorPair(p);
+ if(!found||found.open)return true;
+ const [x,y,z]=p,key=idx(...p);
+ if(qcVillageOpenedDoors.size>=128&&!qcVillageOpenedDoors.has(key))return false;
+ qcVillageDoorWrite(p,found.opened);
+ if(get(...p)!==found.opened[0]||get(x,y+1,z)!==found.opened[1])return false;
+ // Leave any already mixed legacy pair alone after repairing it. A clean
+ // player-opened pair is never registered in the first place.
+ if(found.owned!==false)qcVillageOpenedDoors.set(key,{p,opened:found.opened,closed:found.closed,clear:0});
+ return true;
+}
+function qcVillageDoorOccupied([x,y,z]){
+ const touches=(a,b,c,w=.38,h=1.8)=>a+w>x&&a-w<x+1&&c+w>z&&c-w<z+1&&b+h>y&&b<y+2;
+ if(P.hp>0&&touches(P.x,P.y,P.z,.43))return true;
+ if(typeof qc15Room!=='undefined'&&qc15Room?.host)
+  for(const a of qc15Room.accounts.values())if(a.hp>0&&a.p&&touches(a.p[0],a.p[1],a.p[2],.43))return true;
+ return mobs.some(m=>!m.dead&&m.hp>0&&touches(m.x,m.y,m.z,Math.max(.39,QC_TYPES[m.qcType]?.r??0),QC_TYPES[m.qcType]?.h??1.8));
+}
+function qcVillageDoorTick(dt){
+ if(qcVillageDoorWorld!==data){qcVillageDoorWorld=data;qcVillageOpenedDoors.clear();qcVillageDoorElapsed=0;return}
+ if(!qcVillageOpenedDoors.size)return;
+ qcVillageDoorElapsed+=dt;if(qcVillageDoorElapsed<.12)return;
+ const passed=qcVillageDoorElapsed;qcVillageDoorElapsed=0;
+ for(const [key,row] of qcVillageOpenedDoors){
+  const [x,y,z]=row.p;
+  if(get(x,y,z)!==row.opened[0]||get(x,y+1,z)!==row.opened[1]){qcVillageOpenedDoors.delete(key);continue}
+  if(qcVillageDoorOccupied(row.p)){row.clear=0;continue}
+  row.clear+=passed;
+  if(row.clear>=.65){qcVillageOpenedDoors.delete(key);qcVillageDoorWrite(row.p,row.closed)}
+ }
 }
 function qcVillageFeet(x,y,z){
  if(!inside(x,y+1,z)||!inside(x,y-1,z))return false;
  const low=get(x,y,z),high=get(x,y+1,z),floor=get(x,y-1,z);
- return qcSolid(floor)&&!isLava(floor)&&!QC_SPIKES.has(floor)&&floor!==QC_POWDER_SNOW&&
-  [low,high].every(id=>(!qcSolid(id)||qcVillageDoor(id)||OPEN_DOOR.has(id))&&!isLava(id)&&!isWater(id)&&!QC_SPIKES.has(id)&&id!==QC_POWDER_SNOW);
+ if(!qcSolid(floor)||isLava(floor)||QC_SPIKES.has(floor)||floor===QC_POWDER_SNOW)return false;
+ if(DOOR.has(low)||QC_PANEL_FORMS.get(low)?.door)return !!qcVillageDoorPair([x,y,z]);
+ return [low,high].every(id=>!qcSolid(id)&&!isLava(id)&&!isWater(id)&&!QC_SPIKES.has(id)&&id!==QC_POWDER_SNOW);
 }
 function qcVillagerModel(role,zombified=false){
  const mesh=new THREE.Group(),skin=zombified?0x739653:0xb88562,cloth=zombified?0x564038:QC_VILLAGE_ROLES[role],dark=0x3a302a;
@@ -59,9 +113,14 @@ function qcVillagerModel(role,zombified=false){
   p(hip,[.19,.13,.315],[0,-.46,.045],0x30241d);
  }
  mesh.userData.qcVillagerLegs=legs;
- if(role==='farmer')p(mesh,[.63,.072,.52],[0,1.755,0],0xd6b363);
+ if(role==='farmer'){
+  p(mesh,[.67,.066,.58],[0,1.752,0],0xdcb564);
+  p(mesh,[.47,.13,.41],[0,1.819,0],0xc79747);
+  p(mesh,[.48,.039,.42],[0,1.783,0],0x8f622d);
+ }
  if(role==='smith')p(mesh,[.39,.40,.055],[0,.95,.199],0x59483d);
  if(role==='librarian')p(mesh,[.33,.058,.029],[0,1.526,.232],0x4e3f37);
+ if(role==='mason')p(mesh,[.38,.39,.054],[0,.94,.20],0x726663);
  if(role==='cartographer')p(mesh,[.13,.115,.05],[.14,.87,.208],0xcbb689);
  return mesh;
 }
@@ -90,6 +149,7 @@ function qcAddVillager(row,zombified=false){
   qcVillageJob:Array.isArray(row.qcVillageJob)&&row.qcVillageJob.length===3&&row.qcVillageJob.every(Number.isInteger)?row.qcVillageJob.slice():null,
   qcCured:row.qcCured===true,qcCureAt:zombified&&Number.isFinite(row.qcCureAt)?clamp(row.qcCureAt,0,Date.now()+QC_VILLAGER_CURE_MS,0):0,
   qcVillageFedUntil:zombified?0:clamp(row.qcVillageFedUntil,0,Date.now()+60000,0),qcVillageBreedUntil:zombified?0:clamp(row.qcVillageBreedUntil,0,Date.now()+60000,0),
+  qcVillageSurplus:zombified?0:Math.min(16,Math.max(0,Number(row.qcVillageSurplus)||0))|0,
   qcVillagerJobWait:.7+Math.random()*.4,cd:0,pet:0,anger:0,wander:0};
  qcRestoreBreedState(m,row);
  if(zombified)qcLoadElixirState(m,row.elixirs,QC_MOB_ELIXIRS);
@@ -101,7 +161,7 @@ function qcVillageSave(){
  return residents.map(m=>({
   kind:m.kind,qcVillageId:m.qcVillageId,qcProfession:m.qcProfession,qcTradeStocks:m.qcTradeStocks.slice(),qcVillageJob:m.qcVillageJob,
   p:m.qcVillageSleeping&&m.qcVillageBerth?[m.qcVillageBerth.approach[0]+.5,m.qcVillageBerth.approach[1],m.qcVillageBerth.approach[2]+.5]:[m.x,m.y,m.z],home:m.home,work:m.work,hp:m.hp,yaw:m.qcVillageSleeping?m.qcVillageAwakeYaw:m.yaw,qcCured:m.qcCured||undefined,qcCureAt:m.qcCureAt||undefined,
-  qcBabyUntil:m.qcBabyUntil||undefined,qcVillageFedUntil:m.qcVillageFedUntil||undefined,qcVillageBreedUntil:m.qcVillageBreedUntil||undefined,
+  qcBabyUntil:m.qcBabyUntil||undefined,qcVillageFedUntil:m.qcVillageFedUntil||undefined,qcVillageBreedUntil:m.qcVillageBreedUntil||undefined,qcVillageSurplus:m.qcVillageSurplus||undefined,
   elixirs:m.kind==='zombie-villager'?qcElixirState(m,QC_MOB_ELIXIRS):undefined
  }));
 }
@@ -116,7 +176,12 @@ function qcRestoreVillagers(save){
   (igloo.kind==='villager'?qcAddVillager:qcAddZombieVillager)({qcVillageId:igloo.id,qcProfession:'unemployed',p:igloo.p});
  for(const site of qcVillageSites)for(const [i,house] of site.houses.entries()){
   const home=house.home;
-  qcAddVillager({qcVillageId:site.id+'-'+i,qcProfession:house.role,p:[home[0]+.5,home[1],home[2]+.5],home,work:house.work});
+  const farm=house.role==='farmer'?site.farm:null;
+  qcAddVillager({qcVillageId:site.id+'-'+i,qcProfession:house.role,p:[home[0]+.5,home[1],home[2]+.5],home,work:farm?.approach||house.work,qcVillageJob:farm?.composter});
+  if(house.mason){
+   const {home,work,job}=house.mason;
+   qcAddVillager({qcVillageId:site.id+'-mason',qcProfession:'mason',p:[home[0]+.5,home[1],home[2]+.5],home,work,qcVillageJob:job});
+  }
  }
 }
 function qcVillageWorkRole(id){
@@ -124,6 +189,7 @@ function qcVillageWorkRole(id){
  if(id===QC15_BLAST_FURNACE||id===453)return 'smith';
  if(id===QC15_LECTERN)return 'librarian';
  if(id===29)return 'cartographer';
+ if(id===QC_STONECUTTER)return 'mason';
  return '';
 }
 function qcSetVillageModel(m){
@@ -392,11 +458,13 @@ function qcUpdateVillager(m,dt){
  if(m.qcProfession==='unemployed'&&!(m.qcBaby>0)&&!isNight&&(m.qcVillagerJobWait-=dt)<=0){
   m.qcVillagerJobWait=2+Math.random();qcVillageFindWork(m,x,y,z);
  }
+ const summoned=(m.qcVillageBellUntil||0)>performance.now();
+ const threat=m.cooldown<=0?qcVillageThreat(m):m.qcVillageState==='flee';
+ const farmGoal=!(summoned||isNight||threat||m.qcVillageBerth)?qcVillageFarmGoal(m,[x,y,z],dt):null;
  if(m.cooldown<=0&&!m.qcVillageBerth){
-  const threat=qcVillageThreat(m);
-  const atHome=isNight||threat, target=atHome?m.home:m.work;
+  const atHome=isNight||threat||summoned, target=atHome?m.home:farmGoal||m.work;
   let goal=target.map(Math.floor);
-  if(!atHome&&(Math.hypot(m.x-target[0],m.z-target[2])<1.1||Math.random()<.24)){
+  if(!atHome&&!farmGoal&&(Math.hypot(m.x-target[0],m.z-target[2])<1.1||Math.random()<.24)){
    const px=goal[0],pz=goal[2];
    for(let i=0;i<10;i++){
     const a=px+(Math.random()*13|0)-6,b=pz+(Math.random()*13|0)-6;
@@ -404,7 +472,7 @@ function qcUpdateVillager(m,dt){
     if(height!==undefined){goal=[a,goal[1]+height,b];break}
    }
   }
-  const state=atHome?(threat?'flee':'home'):'work';
+  const state=atHome?(threat?'flee':'home'):farmGoal?'farm':'work';
   if(state!==m.qcVillageState||m.qcPathIndex>=m.qcPath.length||!m.qcPath.length){
    m.qcPath=qcVillagePath([x,y,z],goal,qcVillageFeet);m.qcPathIndex=0;m.qcVillageState=state;
   }
@@ -415,11 +483,8 @@ function qcUpdateVillager(m,dt){
   if(!qcVillageFeet(...next)||Math.abs(next[1]-y)>1){m.qcPath=[];m.cooldown=0;}
   else{
    const dx=next[0]+.5-m.x,dz=next[2]+.5-m.z,d=Math.hypot(dx,dz),pace=(m.qcVillageState==='flee'?2.75:1.35)*dt;
-   if(d<.8){
-    const [doorX,doorY,doorZ]=next,base=get(...next),opened=qcVillageDoor(base);
-    if(opened&&get(doorX,doorY+1,doorZ)===base){
-     setBlock(doorX,doorY,doorZ,opened);setBlock(doorX,doorY+1,doorZ,opened);
-    }
+   if(d<.83&&(DOOR.has(get(...next))||QC_PANEL_FORMS.get(get(...next))?.door)&&!qcVillageDoorOpen(next)){
+    m.qcPath=[];m.cooldown=0;return;
    }
    if(d<=pace){m.x=next[0]+.5;m.z=next[2]+.5;m.qcPathIndex++;}
    else{m.x+=dx/d*pace;m.z+=dz/d*pace;}

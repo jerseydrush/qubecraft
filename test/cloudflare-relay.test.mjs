@@ -35,7 +35,8 @@ test('Wrangler declares a free-tier SQLite Durable Object migration',async()=>{
  assert.equal(config.main,'worker.mjs');
  assert.equal(config.durable_objects.bindings[0].class_name,'QubecraftRelay');
  assert.deepEqual(config.migrations[0].new_sqlite_classes,['QubecraftRelay']);
- assert.equal(config.workers_dev,true);
+ assert.equal(config.workers_dev,false);
+ assert.equal(config.preview_urls,false);
 });
 test('1.5 handshake preserves auth, addon requirements, room code and generator gating',()=>{
  const f=instantiate({AUTH_TOKEN:'test-key',MAX_ROOMS:'1'});

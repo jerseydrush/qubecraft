@@ -1,7 +1,7 @@
 'use strict';
 // Chunk scheduler: gameplay mutations enqueue only; mesh work is amortized in rAF.
 // A revision covers every dirtiness path, including world/relay edits and lighting.
-const qc15MeshRevisions=new Map(),qc15MeshJobs=new Map(),qc15MeshLightEdits=new Map();
+const qc15MeshRevisions=new Map(),qc15MeshJobs=new Map(),qc15MeshLightEdits=new Set(),qc15ConfirmedMeshEdits=new Map();
 class QC15DirtyChunkSet extends Set {
  add(key){
   qc15MeshRevisions.set(key,(qc15MeshRevisions.get(key)||0)+1);
@@ -33,15 +33,41 @@ function qc15MarkMeshCell(x,z,radius=1,skip=-1){
 }
 function qc15QueueMeshLight(x,z,radius){
  if(radius<=1)return;
- const key=x+N*z;
- qc15MeshLightEdits.set(key,Math.max(radius,qc15MeshLightEdits.get(key)||0));
+ const minX=Math.max(0,Math.floor((x-radius)/C)),maxX=Math.min(CHUNKS-1,Math.floor((x+radius)/C));
+ const minZ=Math.max(0,Math.floor((z-radius)/C)),maxZ=Math.min(CHUNKS-1,Math.floor((z+radius)/C));
+ const nearLeft=Math.floor((x-1)/C),nearRight=Math.floor((x+1)/C);
+ const nearBack=Math.floor((z-1)/C),nearFront=Math.floor((z+1)/C);
+ for(let cz=minZ;cz<=maxZ;cz++)for(let cx=minX;cx<=maxX;cx++){
+  if(cx>=nearLeft&&cx<=nearRight&&cz>=nearBack&&cz<=nearFront)continue;
+  qc15MeshLightEdits.add(cx+cz*CHUNKS);
+ }
+}
+function qc15QueueConfirmedMesh(x,y,z,clearsShadow,viewer=null){
+ if(qc15MeshData!==data||!chunks[qc15OverlayKey(x,z)]||
+    Math.abs(x-(viewer?.[0]??P.x))>10||Math.abs(y-(viewer?.[1]??P.y))>10||Math.abs(z-(viewer?.[2]??P.z))>10)return;
+ const owner=idx(x,y,z),edit=qc15ConfirmedMeshEdits.get(owner);
+ if(edit){edit.clearsShadow||=clearsShadow;return;}
+ if(qc15ConfirmedMeshEdits.size>=64)qc15ConfirmedMeshEdits.delete(qc15ConfirmedMeshEdits.keys().next().value);
+ qc15ConfirmedMeshEdits.set(owner,{x,y,z,clearsShadow});
+}
+function qc15PaintConfirmedMeshes(deadline){
+ for(const [owner,edit] of qc15ConfirmedMeshEdits){
+  if(performance.now()>=deadline)return;
+  qc15ConfirmedMeshEdits.delete(owner);
+  const {x,y,z,clearsShadow}=edit,key=qc15OverlayKey(x,z);
+  if(!dirtyChunks.has(key)||Math.abs(x-P.x)>10||Math.abs(y-P.y)>10||Math.abs(z-P.z)>10)continue;
+  qc15MarkInteractiveMesh(x,z);
+  qc15PatchInteractiveMesh(x,y,z,clearsShadow);
+  return; // An authoritative nearby edit paints at most one bounded overlay each frame.
+ }
 }
 function qc15MeshDirtyLight(now,deadline){
  if(now<qc15MeshLightAt||!qc15MeshLightEdits.size)return;
  let processed=0;
- for(const [key,radius] of qc15MeshLightEdits){
+ for(const key of qc15MeshLightEdits){
   qc15MeshLightEdits.delete(key);
-  qc15MarkMeshCell(key%N,key/N|0,radius,1);
+  // A queued but not yet started build will already see the latest block/light state.
+  if(!dirtyChunks.has(key)||qc15MeshJobs.has(key))dirtyChunks.add(key);
   if(++processed>=16||performance.now()>=deadline)break;
  }
  qc15MeshLightAt=now+45;
@@ -49,7 +75,7 @@ function qc15MeshDirtyLight(now,deadline){
 function qc15ClearMeshJobs(){
  qc15ResetMeshOverlays();
  for(const job of qc15MeshJobs.values())if(job.request)qc15MeshWorker?.cancel(job.request);
- qc15MeshJobs.clear();qc15MeshRevisions.clear();qc15MeshLightEdits.clear();qc15InteractiveKeys.clear();qc15MeshData=data;
+ qc15MeshJobs.clear();qc15MeshRevisions.clear();qc15MeshLightEdits.clear();qc15ConfirmedMeshEdits.clear();qc15InteractiveKeys.clear();qc15MeshData=data;qc15MeshLightAt=0;
 }
 function qc15OpaqueMeshFlags(){
  if(qc15MeshFlags)return qc15MeshFlags;
@@ -194,7 +220,8 @@ function flushChunks(){
  const now=performance.now(),deadline=now+(profile==='low'?2:profile==='high'?4:3);
  if(qc15MeshData!==data)qc15ClearMeshJobs();
  qc15MeshDirtyLight(now,deadline);
- qc15RefreshOverlayPage(Math.min(deadline,now+1));
+ qc15PaintConfirmedMeshes(Math.min(deadline,now+1.5));
+ qc15RefreshOverlayPage(Math.min(deadline,now+1.5));
  if(!dirtyChunks.size&&!qcWorldMeshQueue.size)return;
  const maxDistance=(cfg.dist+18)**2;
  for(const [key,job] of qc15MeshJobs)if((qc15MeshRevisions.get(key)||0)!==job.revision||qcChunkDistance(key)>=maxDistance){

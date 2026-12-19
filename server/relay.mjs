@@ -118,7 +118,7 @@ export function createRelay(server,options,store,now=Date.now){
      if(!room){reject('room',options.standalone&&!code?'Enter the room code if several rooms are available':'Room not found');return;}
      if(!room.host.socket&&!m.resume){reject('room','Host offline');return;}
     }
-    const minGenerator=room.world?.generatorVersion||room.worldGenerator||13;
+    const minGenerator=Math.max(room.world?.generatorVersion||13,room.worldGenerator||13);
     const maxGenerator=Number.isInteger(m.generatorMax)&&m.generatorMax>=1&&m.generatorMax<=64?m.generatorMax:13;
     if(minGenerator>maxGenerator){reject('generator','Update Qubecraft: the world uses generator v'+minGenerator);return;}
     const missing=room.requiredAddons.filter(id=>!availableAddons.includes(id));

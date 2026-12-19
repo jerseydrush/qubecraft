@@ -186,6 +186,8 @@ const QC_MOB_VOICES={
  dragon:[['sawtooth',88,48,.71,0,.46],['n',331,114,.58,.12,.82],['sine',128,53,.68,.10,.77]]
 };
 const QC_EXTRA_FOLEY_CAPTIONS={
+ 'mob-hurt':['Creature takes damage','Существо получает урон','Істота зазнає шкоди','Una criatura recibe daño'],
+ 'tnt-blast':['TNT detonates','Взрывается динамит','Вибухає динаміт','Explota la dinamita'],
  villager:['Villager murmurs','Житель бормочет','Житель бурмоче','Murmura el aldeano'],
  'villager-greet':['Villager responds','Житель откликается','Житель відгукується','Responde el aldeano'],
  'villager-hurt':['Villager cries out','Житель вскрикивает','Житель скрикує','El aldeano se queja'],
@@ -214,6 +216,26 @@ const QC_EXTRA_FOLEY_CAPTIONS={
  wither:['Wither rasps','Визер хрипит','Візер хрипить','Jadea el Wither'],
  dragon:['Dragon roars','Дракон рычит','Дракон гарчить','Ruge el dragón']
 };
+// Fictional arcade blast: short crunch, rounded bass sweep, and falling rattle.
+const QC_TNT_BLAST_VOICE=[
+ ['n',2700,540,.14,0,.88],['triangle',129,43,.47,0,.94],
+ ['sine',81,34,.58,.018,.63],['n',610,165,.39,.058,.45],
+ ['n',1030,310,.13,.21,.23]
+];
+const QC_CRYSTAL_BLAST_VOICE=[['n',3300,466,.29,0,.85],['triangle',157,53,.44,0,1],['sine',718,363,.27,.07,.49],['sine',1090,588,.26,.1,.40]];
+function qcCrystalBlastSound(x,y,z){
+ if(![x,y,z].every(Number.isFinite)||!qcWorldAudioLive()||(!cfg.snd&&!cfg.captions))return;
+ const dist=Math.hypot(P.x-x,P.y+.8-y,P.z-z);if(dist>=39)return;
+ qcCaption('crystal-blast',{x,y,z});const vol=cfg.vol*(1-dist/39)**1.5;
+ if(!qcPackFx('crystal-blast',vol))qcFoleyVoice(QC_CRYSTAL_BLAST_VOICE,.38*vol);
+}
+function qcTntBlastSound(x,y,z){
+ if(![x,y,z].every(Number.isFinite)||!qcWorldAudioLive()||(!cfg.snd&&!cfg.captions))return;
+ const range=38,dist=Math.hypot(P.x-x,P.y+.8-y,P.z-z);if(dist>=range)return;
+ qcCaption('tnt-blast',{x,y,z});
+ const vol=cfg.vol*(1-dist/range)**1.5;
+ if(!qcPackFx('tnt-blast',vol))qcFoleyVoice(QC_TNT_BLAST_VOICE,.34*vol);
+}
 function qcFoleyVoice(voice,level,ui=false){
  if(ui?document.hidden:!qcWorldAudioLive())return;
  if(!cfg.snd||level<=0)return;
@@ -284,6 +306,35 @@ function qcVillagerTradeSound(){
  if(document.hidden||!cfg.snd||!cfg.vol)return;
  if(!qcPackFx('villager-trade',cfg.vol,true))qcFoleyVoice(QC_VILLAGER_CUES.trade,.063*cfg.vol,true);
 }
+// Some creatures have material/bespoke reactions; other species use
+// a short, higher-energy articulation of their own original voice.
+const QC_MOB_HURT_EXTRAS={
+ iron_golem:[['triangle',641,188,.12],['sine',1429,829,.20,.02,.47],['n',2104,562,.10,.012,.32]],
+ snow_golem:[['n',1940,890,.10],['sine',470,320,.13,.01,.60]],
+ 'zombie-villager':[['triangle',195,111,.22],['n',850,310,.13,.035,.57]],
+ turtle:[['n',540,303,.15],['triangle',191,112,.12,.03,.70]],
+ sulfur_cube:[['triangle',390,193,.11],['n',1100,280,.16,.034,.60]],
+ singer:[['triangle',830,391,.18],['sine',1046,587,.14,.03,.46]],
+ rabbit:[['sine',1140,660,.10],['triangle',920,414,.10,.036,.58]],
+ blab:[['triangle',781,362,.14],['sine',600,488,.12,.047,.84]]
+};
+const qcMobHurtAt=new WeakMap();
+function qcMobHurtSound(m){
+ const kind=qcFoleyMobKey(m);
+ if(kind==='villager'){qcVillagerVocal(m,'hurt');return;}
+ if(!qcWorldAudioLive()||(!cfg.snd&&!cfg.captions))return;
+ const range=['dragon','wither','warden','ghast'].includes(kind)?21:13,dist=Math.hypot(P.x-m.x,P.y+.45-m.y,P.z-m.z);
+ const now=performance.now();
+ if(dist>=range||now<(qcMobHurtAt.get(m)||0))return;
+ qcMobHurtAt.set(m,now+270+Math.random()*160);
+ qcFoleyMobLast.set(m,Math.max(qcFoleyMobLast.get(m)||0,now+1900));
+ const key='mob-'+kind+'-hurt',v=cfg.vol*(1-dist/range)**.9;
+ qcCaption('mob-hurt',m);
+ if(qcPackFx([key,'mob-hurt'],v))return;
+ const custom=QC_MOB_HURT_EXTRAS[kind],idle=QC_MOB_VOICES[kind];
+ const wave=custom||(idle?idle.slice(0,3).map(([shape,a,b,span,delay=0,w=1])=>[shape,a*1.34,b*.94,Math.max(.052,span*.63),delay*.64,w]):[['triangle',238,106,.12],['n',667,224,.10,.018,.48]]);
+ qcFoleyVoice(wave,.13*v);
+}
 const QC_ATTACK_FOLEY={
  bow:[['n',2250,680,.105],['triangle',272,138,.095,0,.62],['n',3610,2120,.095,.026,.43]],
  trident:[['n',780,2240,.18],['triangle',210,106,.13,.015,.49],['n',3300,1430,.14,.045,.50]],
@@ -334,7 +385,7 @@ if(location.protocol==='http:'||location.protocol==='https:')import(new URL('src
  .catch(()=>{});
 function qcFoleyClassify(x,y,z){
  const block=get(x,y,z);
- if(qcIsFire(block))return block;
+ if(qcIsFire(block)||qcCampfireLit(block))return block;
  const fluid=qcAquaticFluid(block);
  if(!qcFlowableWater(fluid)&&!isLava(fluid))return 0;
  if(get(x,y+1,z)&&!wl.get(idx(x,y,z))&&fluid!==LAVA_FLOW)return 0;
@@ -368,10 +419,10 @@ function qcFireFoley(dt,inMenu){
  qcFoleyFireNext=.55+Math.random()*.45;
  let nearest=null,best=6.8**2;
  qcVisitFoleySources((x,y,z,block)=>{
-  if(!qcIsFire(block))return;
+  if(!qcIsFire(block)&&!qcCampfireLit(block))return;
   const ds=(P.x-x-.5)**2+(P.y+.8-y-.4)**2+(P.z-z-.5)**2;
   if(ds>=best||get(x,y,z)!==block)return;
-  best=ds;nearest={x:x+.5,y:y+.4,z:z+.5,soul:block===QC_SOUL_FIRE};
+  best=ds;nearest={x:x+.5,y:y+.4,z:z+.5,soul:block===QC_SOUL_FIRE||qcCampfireSoul(block)};
  },true);
  if(!nearest)return;
  const now=performance.now(),soul=nearest.soul;

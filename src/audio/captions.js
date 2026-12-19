@@ -3,6 +3,8 @@
 
 const QC_CAPTIONS={
  ...QC_EXTRA_FOLEY_CAPTIONS,
+ 'crystal-blast':['End Crystal explodes','Кристалл Края взрывается','Кристал Енду вибухає','Explota un cristal del End'],
+ 'village-bell':['Village bell rings','Звонит колокол','Дзвонить дзвін','Suena la campana'],
  'portal-nether':['Nether portal hums','Гул портала в Незер','Гул порталу Незеру','Zumbido del portal del Nether'],
  'portal-end':['End portal pulses','Пульсация портала в Энд','Пульсація порталу Енду','Pulso del portal del End'],
  'portal-sift':['Sift portal sings','Пение портала в Сифт','Спів порталу Сіфту','Canto del portal de Sift'],

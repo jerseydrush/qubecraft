@@ -6,9 +6,9 @@ const {roles,offers,normalizeStocks,inspect}=globalThis.QCVillageTrade;
 const inventory=(stacks,{limit=64,usedSlots=0,maxSlots=36}={})=>({
  stacks:id=>stacks[id]||[],limit:()=>limit,usedSlots,maxSlots
 });
-test('four professions offer ready stock and reject unknown selections',()=>{
- assert.deepEqual(roles,['farmer','smith','librarian','cartographer','unemployed','nitwit']);
- for(const role of roles.slice(0,4)){
+test('five professions offer ready stock and reject unknown selections',()=>{
+ assert.deepEqual(roles,['farmer','smith','librarian','cartographer','mason','unemployed','nitwit']);
+ for(const role of roles.slice(0,5)){
   const trades=offers(role);
   assert.equal(trades.length,4);
   assert(trades.every(([input,paid,output,reward,stock])=>input!==output&&[input,paid,output,reward,stock].every(n=>Number.isInteger(n)&&n>0)));

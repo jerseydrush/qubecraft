@@ -297,11 +297,12 @@ function qcUseMusicBlock(pos,block,item){
  const had=P.inv[item]>0;
  if(had){qcTakeInvStack(item,qcHeldStack(item),1);renderBar()}
  qcRecords.set(k,{id:item,returnable:had});qcAudio.currentRecord=null;
+ if(typeof qcRSJukeboxChanged==='function')qcRSJukeboxChanged(pos);
  qcCaption('record');qcStartSound();showItemName(item);dirty=true;return true;
 }
 function qcEjectRecord(k,pos,toInventory=false){
  const r=qcRecords.get(k);if(!r)return;
- qcRecords.delete(k);
+ qcRecords.delete(k);if(typeof qcRSJukeboxChanged==='function')qcRSJukeboxChanged(pos);
  if(qcAudio.currentRecord===k){qcAudio.currentRecord=null;if(qcAudio.recordGain)qcAudio.recordGain.gain.setTargetAtTime(0,audio.currentTime,.11)}
  if(r.returnable){
   if(toInventory&&gameMode==='creative')giveToHotbar(r.id,1);

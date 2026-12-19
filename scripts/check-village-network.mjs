@@ -78,6 +78,15 @@ try {
  await open(guest,'Village guest',false,await host('qc15Room.code'));
  await connected(guest);
  await poll(()=>host("qc15Room.accounts.size===1"));
+ const bell=await host(`(()=>{
+  const [x,y,z]=[...qc15Room.accounts.values()][0].p.map(Math.floor),pos=[x,y,z+4];
+  setBlock(...pos,QC_VILLAGE_BELL,true);return pos;
+ })()`);
+ await poll(()=>guest('get('+bell.join(',')+')===QC_VILLAGE_BELL'));
+ assert.equal(await host('qcVillageRingBell('+JSON.stringify(bell)+')'),true);
+ await poll(()=>guest('qcVillageBellAnimation?.world===data&&qcVillageBellPose.value.x==='+String(bell[0]+.5)),5000);
+ assert.deepEqual(await guest('[qcVillageBellPose.value.x,qcVillageBellPose.value.z]'),[bell[0]+.5,bell[2]+.5]);
+ console.log('PASS '+mode+' bell block loaded and authoritative ring reached guest');
  const id='v-999-fixture';
  const deal=await evaluate(host,id=>{
   const account=[...qc15Room.accounts.values()][0],[x,y,z]=account.p;

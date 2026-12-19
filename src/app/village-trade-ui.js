@@ -5,6 +5,7 @@ const qcVillageTradeTarget=id=>mobs.find(m=>m.kind==='villager'&&m.qcVillageId==
 const qcVillageTradeNear=m=>!!m&&Math.hypot(m.x-P.x,m.y-P.y,m.z-P.z)<=QC_VILLAGE_TRADE_RANGE;
 const qcVillageTradeName=id=>tr().items[id]||I18N.en.items[id]||'#'+id;
 const qcVillageTradeRole=role=>({
+ mason:qc13Text('Mason','Каменщик','Муляр','Cantero'),
  farmer:qc13Text('Farmer','Фермер','Фермер','Granjero'),
  smith:qc13Text('Smith','Кузнец','Коваль','Herrero'),
  librarian:qc13Text('Librarian','Библиотекарь','Бібліотекар','Bibliotecario'),

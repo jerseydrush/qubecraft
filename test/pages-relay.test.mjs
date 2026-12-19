@@ -47,9 +47,9 @@ test('real local Pages and Worker binding create, join, and relay two WebSockets
   };
  };
  const host=await dial(),guest=await dial();
- host.send({type:'hello',mode:'host',nick:'PagesTestHost',version:'1.5',worldGenerator:16,generatorMax:16});
+ host.send({type:'hello',mode:'host',nick:'PagesTestHost',version:'1.5',worldGenerator:18,generatorMax:18});
  const room=await host.take(m=>m.type==='welcome');
- guest.send({type:'hello',mode:'join',nick:'PagesTestGuest',version:'1.5',code:room.code,generatorMax:16});
+ guest.send({type:'hello',mode:'join',nick:'PagesTestGuest',version:'1.5',code:room.code,generatorMax:18});
  const player=await guest.take(m=>m.type==='welcome');
  assert.equal(player.code,room.code);assert.notEqual(player.id,room.id);
  await host.take(m=>m.type==='join'&&m.id===player.id);

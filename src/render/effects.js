@@ -1,4 +1,85 @@
 'use strict';
+/* 1.6 potion families use offsets from stable legacy splash IDs, never insertion order. */
+const QC16_LINGERING=new Map(),QC16_LINGERING_BY_SPLASH=new Map(),QC16_TIPPED=new Map();
+for(const [splash,[,tint,en,ru,uk,es]] of QC_SPLASH_POTIONS){
+ const potion=12300+splash-6400,arrow=12400+splash-6400;
+ const names=[en.replace('Splash Potion','Lingering Potion'),ru.replace('Взрывное','Оседающее'),uk.replace('Вибухове','Осідаюче'),es.replace('arrojadiza','persistente')];
+ const arrowNames=[en.replace('Splash Potion','Arrow'),ru.replace('Взрывное зелье','Стрела'),uk.replace('Вибухове зілля','Стріла'),es.replace('Poción arrojadiza','Flecha')];
+ const row={potion,arrow,splash,tint,color:'#'+tint.toString(16).padStart(6,'0'),names,arrowNames};
+ QC16_LINGERING.set(potion,row);QC16_LINGERING_BY_SPLASH.set(splash,row);QC16_TIPPED.set(arrow,row);
+}
+const qc16IsArrow=id=>id===93||QC16_TIPPED.has(id);
+const qc16TippedRecipes=()=>[...QC16_TIPPED.values()].map(({arrow,potion})=>({out:arrow,n:8,req:[[93,8],[potion,1]]}));
+const qc16FletchingRecipes=()=>[...QC16_TIPPED.values()].map(({arrow,splash})=>({out:arrow,n:8,req:[[93,8],[splash,1]]}));
+function qc16BowAmmo(){
+ const off=qcOffHand?.[0],held=hotbar[activeSlot];
+ if(qc16IsArrow(off)&&(P.inv[off]>0||gameMode==='creative'))return [off,qcOffHand[1]||0];
+ if(qc16IsArrow(held)&&(P.inv[held]>0||gameMode==='creative'))return [held,qcHeldStack(held)];
+ for(let slot=0;slot<hotbar.length;slot++){const id=hotbar[slot];if(qc16IsArrow(id)&&P.inv[id]>0)return [id,qcHotStackRefs[slot]?.[1]??0]}
+ for(const id of [93,...QC16_TIPPED.keys()])if(P.inv[id]>0)return [id,0];
+ return gameMode==='survival'?null:[93,0];
+}
+function qc16PotionNames(){
+ return [...QC16_LINGERING.values()].flatMap(({potion,arrow,names,arrowNames})=>[[potion,'◇',...names],[arrow,'➶',...arrowNames]]);
+}
+const qc16PotionClouds=[];
+function qc16PotionAllowedForPlayer(cloud,id){
+ return gamerules.pvp||!cloud.owner||cloud.owner===id||!['weakness','poison','freezing'].includes(qcPotionInfo(cloud.id)?.key);
+}
+function qc16DeleteCloud(i){
+ const [cloud]=qc16PotionClouds.splice(i,1);scene.remove(cloud.mesh);
+ cloud.mesh.geometry.dispose();cloud.mesh.material.dispose();
+}
+function qc16ClearClouds(){for(let i=qc16PotionClouds.length-1;i>=0;i--)qc16DeleteCloud(i)}
+function qc16StartCloud(p,id,visualOnly=false,owner=null){
+ if(!visualOnly){const ground=p.clone();for(let k=0;k<14;k++){if(qcSplashAt(ground.x,ground.y-.06,ground.z)){p=ground;break}ground.y-=.15}}
+ if(!QC16_LINGERING.has(id))return false;
+ if(qc16PotionClouds.length>=12)qc16DeleteCloud(0);
+ const row=QC16_LINGERING.get(id),mesh=new THREE.Mesh(new THREE.CircleGeometry(1,24),new THREE.MeshBasicMaterial({
+  color:row.tint,side:THREE.DoubleSide,transparent:true,opacity:.22,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1
+ }));
+ mesh.rotation.x=-Math.PI/2;mesh.position.copy(p);mesh.position.y+=.035;mesh.scale.setScalar(2.65);scene.add(mesh);
+ qc16PotionClouds.push({id,row,mesh,ttl:20,pulse:0,visualOnly,owner,hit:new WeakMap(),remote:new Map()});
+ if(!visualOnly&&typeof qc16NetworkCloud==='function')qc16NetworkCloud(p,id);
+ return true;
+}
+function qc16TickClouds(dt){
+ for(let i=qc16PotionClouds.length-1;i>=0;i--){
+  const cloud=qc16PotionClouds[i];cloud.ttl-=dt;
+  if(cloud.ttl<=0){qc16DeleteCloud(i);continue}
+  const radius=2.65*(.45+.55*cloud.ttl/20),p=cloud.mesh.position;
+  cloud.mesh.scale.setScalar(radius);cloud.mesh.material.opacity=.23*Math.min(1,cloud.ttl/2);
+  if((cloud.pulse-=dt)>0)continue;
+  cloud.pulse=.55;
+  for(let j=0;j<3;j++){
+   const angle=Math.random()*Math.PI*2,d=radius*Math.sqrt(Math.random());
+   spawnParticles(p.x-.5+Math.cos(angle)*d,p.y-.40,p.z-.5+Math.sin(angle)*d,cloud.row.tint,1);
+  }
+  if(cloud.visualOnly)continue;
+  const apply=(target,y)=>{
+   if(!(target.hp>0)||target.dead||Math.abs(y-p.y)>1.5||Math.hypot(target.x-p.x,target.z-p.z)>radius)return;
+   if((cloud.hit.get(target)??Infinity)-cloud.ttl<3)return;
+   const aim=(qcSplashAim??=new THREE.Vector3()).set(target.x,y,target.z);
+   if(!qcSplashClear(p,aim))return;
+   cloud.hit.set(target,cloud.ttl);qcApplyPotion(cloud.id,target);
+  };
+  if(!qc15Room?.host||qc16PotionAllowedForPlayer(cloud,qc15Room.id))apply(P,P.y+.55);
+  for(const mob of mobs)apply(mob,mob.y+.55);
+  if(typeof qc16NetworkCloudTick==='function')qc16NetworkCloudTick(cloud,p,radius);
+ }
+}
+function qc16PaintArrow(c,id){
+ const row=QC16_TIPPED.get(id);if(!row)return false;
+ const color=row.color;
+ c.save();c.translate(16,16);c.rotate(Math.PI/4);
+ c.fillStyle='#543928';c.fillRect(-2,-9,4,19);
+ c.fillStyle='#dbc18b';c.fillRect(-1,-9,2,18);
+ c.fillStyle='#5e716c';c.fillRect(-5,8,10,4);
+ c.fillStyle='#cadacd';c.fillRect(-6,9,12,2);
+ c.fillStyle='#333c55';c.fillRect(-5,-12,10,5);c.fillRect(-2,-15,4,4);
+ c.fillStyle=color;c.fillRect(-4,-11,8,3);c.fillRect(-1,-14,2,4);
+ c.restore();return true;
+}
 const QC_EFFECTS={
  weakness:{prop:'qcWeakness',max:1,color:'#9690a7',names:['Weakness','Слабость','Слабкість','Debilidad'],aliases:['слабость','слабкість','debilidad']},
  healing:{prop:null,max:2,color:'#ff779c',names:['Healing','Лечение','Зцілення','Curación'],aliases:['instant_health','лечение']},
@@ -38,10 +119,10 @@ function qcActiveEffects(t){
  });
 }
 function qcPotionInfo(id){
- const splash=QC_SPLASH_POTIONS.get(id),v=splash?.[0]??id,strong=QC_STRONG_POTIONS.get(v),base=strong?.[0]??v;
+ const lingering=QC16_LINGERING.get(id),tipped=QC16_TIPPED.get(id),splash=QC_SPLASH_POTIONS.get((lingering??tipped)?.splash??id),v=splash?.[0]??id,strong=QC_STRONG_POTIONS.get(v),base=strong?.[0]??v;
  const def=QC_BASIC_POTION_EFFECTS.get(base);if(!def)return null;
- const baseTime=strong?.[3]??def[1],time=baseTime>0?Math.round(baseTime*(splash?1.10:1.25)):0;
- return {key:def[0],time,level:strong?2:1,base,splash:!!splash};
+ const baseTime=strong?.[3]??def[1],time=baseTime>0?Math.max(1,Math.round(baseTime*(tipped?.14:lingering?.28:splash?1.10:1.25))):0;
+ return {key:def[0],time,level:strong?2:1,base,splash:!!splash&&!lingering&&!tipped,scale:lingering?.5:tipped?.6:1};
 }
 function qcPotionDisplay(id){
  const f=qcPotionInfo(id);
@@ -76,7 +157,7 @@ function qcApplyEffect(t,key,level,seconds,hidden=false,force=false,scale=1,base
 }
 function qcApplyPotion(id,target=P,scale=1){
  const f=qcPotionInfo(id);
- if(f)qcApplyEffect(target,f.key,f.level,f.time*scale,false,false,scale,f.base);
+ if(f)qcApplyEffect(target,f.key,f.level,f.time*scale,false,false,scale*f.scale,f.base);
 }
 function qcEffectKey(s){
  const key=String(s||'').replace(/-/g,'_');
@@ -231,7 +312,7 @@ function qcThrowSplash(id){
  if(qcSplashShots.length>=10)return;
  const dir=qcEyeDirection(),mesh=new THREE.Sprite(new THREE.SpriteMaterial({map:qcItemDropTexture(id),transparent:true,depthWrite:false,rotation:.4}));
  mesh.scale.set(.37,.37,1);mesh.position.copy(qcEyeOrigin());
- scene.add(mesh);qcSplashShots.push({id,mesh,v:dir.multiplyScalar(11),time:4});
+ scene.add(mesh);qcSplashShots.push({id,mesh,v:dir.multiplyScalar(11),time:4,owner:typeof qc15Shooter==='function'?qc15Shooter():null});
  qcMobConsume(id);sfx('throw');haptic();
 }
 function qcStepSplashes(dt){
@@ -254,6 +335,6 @@ function qcStepSplashes(dt){
    });
    if(direct){hit=true;break}
   }
-  if(hit||o.time<=0){if(hit)qcSplashImpact(p,o.id,direct);disposeMesh(o.mesh,true);qcSplashShots.splice(i,1)}
+  if(hit||o.time<=0){if(hit){if(qc16StartCloud(p,o.id,false,o.owner))sfx('splash',{x:p.x,y:p.y,z:p.z});else qcSplashImpact(p,o.id,direct)}disposeMesh(o.mesh,true);qcSplashShots.splice(i,1)}
  }
 }

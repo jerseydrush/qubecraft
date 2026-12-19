@@ -613,9 +613,11 @@ function qcHeldFullDoor(id){
  model.rotation.set(.20,-.37,.10);model.position.y=.025;model.userData.kind='door';
  return model;
 }
-function qcMakeHeld(id,dye=0){
+function qcMakeHeld(id,dye=0,shieldBanner=0){
  if(id===QC_SHIELD||id===QC_COMPASS){
-  const group=new THREE.Group(),mat=materialForHand('item'+id,c=>c.drawImage(qcMakeItemIcon(id),0,0)).clone();
+  const group=new THREE.Group(),mat=materialForHand('item'+id+':'+shieldBanner,c=>{
+   c.drawImage(qcMakeItemIcon(id),0,0);if(shieldBanner)qcShieldBannerPaint(c,shieldBanner);
+  }).clone();
   const face=new THREE.Mesh(handCard,mat);group.add(face);group.scale.setScalar(id===QC_SHIELD?1.25:.76);
   group.userData.kind=id===QC_SHIELD?'shield':'compass';
   if(id===QC_COMPASS){
@@ -653,11 +655,11 @@ function syncHeld(){
  const wear=qcInvWear[id]?.[qcStackOffset(id,qcHeldStack(id))];
  qcHeldGlint.value=+qcIsGlintItem(id,wear);
  qcHeldEmission.value=qcHeldEmissivePower(id);
- const dye=qcArmorDye(id,wear),key=dye?id+':'+dye:id;
+ const dye=qcArmorDye(id,wear),banner=typeof qcShieldBanner==='function'?qcShieldBanner(id,wear):0,key=banner?id+':banner:'+banner:dye?id+':'+dye:id;
  if(key===handId)return;handId=key;
  if(handItem)heldPivot.remove(handItem);handItem=null;
  if(!validItem(id))return;
- if(!qcHeldModels.has(key))qcHeldModels.set(key,qcMakeHeld(id,dye));
+ if(!qcHeldModels.has(key))qcHeldModels.set(key,qcMakeHeld(id,dye,banner));
  handItem=qcHeldModels.get(key);
  handItem.traverse(o=>{if(o.material)for(const mat of [].concat(o.material))qcInstallGearGlint(mat,qcHeldGlint,qcHeldLight,qcHeldEmission)});
  heldPivot.add(handItem);
@@ -669,13 +671,13 @@ function qcRenderOffHand(t,avatar=false){
  const parent=avatar?qcAvatarLeftArm:handScene;
  if(qcOffPivot.parent!==parent)parent.add(qcOffPivot);
  const [id,i]=qcOffHand||[0,0],wear=qcInvWear[id]?.[qcStackOffset(id,i)];
- const dye=qcArmorDye(id,wear),key=dye?id+':'+dye:id;
+ const dye=qcArmorDye(id,wear),banner=typeof qcShieldBanner==='function'?qcShieldBanner(id,wear):0,key=banner?id+':banner:'+banner:dye?id+':'+dye:id;
  qcOffGlint.value=+qcIsGlintItem(id,wear);qcOffEmission.value=qcHeldEmissivePower(id);
  if(qcOffModelKey!==key){
   if(qcOffModel)qcOffPivot.remove(qcOffModel);qcOffModelKey=key;qcOffModel=null;
   if(validItem(id)){
    if(!qcOffModels.has(key)){
-    const model=qcMakeHeld(id,dye);
+    const model=qcMakeHeld(id,dye,banner);
     model.traverse(o=>{if(o.material){
      const clone=m=>{const n=m.clone();delete n.userData.qcGearGlint;qcInstallGearGlint(n,qcOffGlint,qcHeldLight,qcOffEmission);return n};
      o.material=Array.isArray(o.material)?o.material.map(clone):clone(o.material);

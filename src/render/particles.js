@@ -21,6 +21,7 @@ function qcFlushParticleQueue(){
    const p=particles.at(-1);p.m.position.set(job[0],job[1],job[2]);
    if(job[5]===1){p.qcLamp=true;p.life=.38+Math.random()*.12;p.vx=(Math.random()-.5)*.12;p.vz=(Math.random()-.5)*.12;p.vy=.26;p.m.scale.setScalar(job[6]);}
    else if(job[5]===2){p.vx=p.vz=0;p.vy=-1;}
+   else if(job[5]===4){p.qcCampfireSmoke=true;p.life=1.5+Math.random()*.4;p.vx=(Math.random()-.5)*.16;p.vz=(Math.random()-.5)*.16;p.vy=.66;p.m.scale.setScalar(job[6]);}
    else if(job[5]===3){p.m.scale.setScalar(.35);p.vx=p.vz=0;p.vy=.96;p.life=1.05;p.qcBubble=true;p.surface=job[7];}
   }
   left-=n;
@@ -53,6 +54,7 @@ function updateParticles(dt){
   const p=particles[i];p.life-=dt;
   if(p.life<=0){qcRemoveParticle(p);particles.splice(i,1);continue}
   if(p.qcLamp){p.m.position.x+=p.vx*dt;p.m.position.y+=p.vy*dt;p.m.position.z+=p.vz*dt;p.m.scale.multiplyScalar(Math.exp(-1.6*dt));continue}
+  if(p.qcCampfireSmoke){p.m.position.x+=p.vx*dt;p.m.position.y+=p.vy*dt;p.m.position.z+=p.vz*dt;p.m.scale.setScalar(Math.min(1.65,p.life*1.85));continue;}
   if(p.qcLavaDrip){
    p.vy-=11*dt;p.m.position.y+=p.vy*dt;
    if(p.m.position.y<=p.basin)p.life=0;

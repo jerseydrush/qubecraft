@@ -358,7 +358,7 @@ function qc15Dial(r){
  try{ws=new WebSocket(r.url)}catch{return qc15Close(false,qc15NetError())}
  r.ws=ws;let verified=false;
  const timeout=setTimeout(()=>{if(!verified&&ws===r.ws){ws.close();if(!r.token&&r===qc15Room)qc15Close(false,qc15NetError())}},8000);
- ws.onopen=()=>qc15Send({type:'hello',version:QC15_PROTOCOL,generatorMax:qcGeneratorForSave(null),...(r.host?{worldGenerator:generatorVersion}:{}),mode:r.host?'host':'join',resume:r.token,code:r.code,lan:r.lan,...(r.auth?{auth:r.auth}:{}),...(r.custom&&r.host?{disk:true}:{}),...qcAddonHandshake(r),
+ ws.onopen=()=>qc15Send({type:'hello',version:QC15_PROTOCOL,generatorMax:qcGeneratorForSave(null),...(r.host?{worldGenerator:Math.max(generatorVersion,qcGeneratorForSave(null))}:{}),mode:r.host?'host':'join',resume:r.token,code:r.code,lan:r.lan,...(r.auth?{auth:r.auth}:{}),...(r.custom&&r.host?{disk:true}:{}),...qcAddonHandshake(r),
   nick:r.nick,world:qc15WorldName(qc15SlotRow()),skin:typeof qc15SelectedSkinId==='function'?qc15SelectedSkinId():'explorer'},r);
  ws.onmessage=e=>{
   if(r!==qc15Room||ws!==r.ws||typeof e.data!=='string'||e.data.length>8*1024*1024)return;
@@ -371,7 +371,7 @@ function qc15Dial(r){
   clearTimeout(timeout);if(r!==qc15Room||ws!==r.ws)return;
   if(e.code===4001){qc15Close(false,qc15Text('Session moved to another tab','Сессия открылась в другой вкладке'));return;}
   if(!r.token)return qc15Close(false,qc15NetError());
-  r.ready=false;qc15Roster=[];qc15RenderTab();qc15SetBanner(qc15Text('Reconnecting…','Переподключение…'));
+  qc15PresenceReset(r);r.ready=false;qc15Roster=[];qc15RenderTab();qc15SetBanner(qc15Text('Reconnecting…','Переподключение…'));
   if(!r.until)r.until=Date.now()+110000;
   if(Date.now()>r.until)return qc15Close(false,qc15Text('Room closed','Комната закрыта'));
   r.retry=setTimeout(()=>qc15Dial(r),Math.min(10000,700*2**r.attempt++));
@@ -381,7 +381,7 @@ async function qc15Close(send,message=''){
  const r=qc15Room;if(!r){qc15Status.textContent=message;return}
  if(r.host&&(!r.persistent||r.canSave)){if(send&&r.persistent)qc15SaveRoom(r);save();qc15RoomArchive=qc15ArchivePlayers(r)}
  if(send){qc15Send({type:'leave'},r);if(!r.persistent||!r.host)safe(()=>sessionStorage.removeItem(qc15SessionKey(r)))}
- qc15Room=null;qc15CancelSleep();clearTimeout(r.retry);r.ws?.close();qc15Roster=[];qc15ClearRemote();qc15SetBanner();qc15ShowTab(false);
+ qc15PresenceReset(r);qc15Room=null;qc15CancelSleep();clearTimeout(r.retry);r.ws?.close();qc15Roster=[];qc15ClearRemote();qc15SetBanner();qc15ShowTab(false);
  if(typeof qc15CancelSleep==='function')qc15CancelSleep();
  if(!r.host){
   if(qcChestOpen){qcChestOpen=null;$('qc-chest-panel').classList.add('hide')}

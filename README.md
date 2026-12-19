@@ -1,4 +1,4 @@
-[![Version](https://img.shields.io/badge/version-1.5-green.svg)](https://github.com/jerseydrush/qubecraft)
+[![Version](https://img.shields.io/badge/version-1.6-green.svg)](https://github.com/jerseydrush/qubecraft)
 [![License](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
 
 # Qubecraft
@@ -192,3 +192,14 @@ See [multiplayer setup and current limits](MULTIPLAYER.md). The static website d
 - Spawn eggs no longer compete with the ordinary wildlife cap. Aquatic eggs can target water directly, and an unsuccessful spawn does not consume the egg.
 - Golden apples grant 4 absorption HP and brief regeneration. Enchanted golden apples grant 16 absorption HP, longer regeneration, and two minutes of fire resistance and damage resistance. Brew regeneration with a ghast tear, absorption with a golden apple, resistance with an iron ingot, and fire resistance with magma cream. All use Awkward Potions; add gunpowder for splash versions.
 - Potion effects work and show their timers in Creative. Add glowstone dust to selected potions for a stronger level II; gunpowder still creates splash versions. Status effects emit small colored bubbles. Use /effect <effect> <level> <seconds> [hideParticles], /effect list or /effect clear [effect].
+
+# Qubecraft 1.6
+
+- Villages have biome palettes, a fenced well, a bell that sends villagers home, and working farms with composters. Iron golems guard villages and can be built from iron blocks and a pumpkin.
+- Redstone now includes wiring, signal components, target blocks, lamps, item ejection, pistons, controls, and redstone-only iron doors and trapdoors. Rails, minecarts, and hoppers use the same signal system.
+- Lingering potions, tipped arrows, smithing templates, workstations, maps, banners, patterns, mob heads and additional music discs expand crafting and exploration.
+- New worlds use generator 18. The Nether now varies its biomes, roof, floor, tunnels and lava with the seed. Existing worlds keep their original generator. In new worlds, the Sift gate uses reinforced deepslate.
+- Existing worlds may be opened without conversion. The WebSocket envelope is still protocol 1.5; a 1.6 host requires an updated game client for new blocks, inventories, and craft actions.
+- The Pages relay still uses the same /ws path and internal Worker service binding. The Wrangler configuration keeps direct workers.dev and version URLs disabled on redeploy.
+
+The redstone system and decoration options are Qubecraft implementations, not a block-for-block Minecraft implementation. This release does not change the project license or ship copied game assets.
