@@ -2760,7 +2760,9 @@ function qcPlayerClimbable(x,y,z,h){
  const lava=isLava(b1)||isLava(b2);
  const hasInput=Math.hypot(f,s)>.05;
  const forwardSprint=qcForwardSprint&&qcHeld('forward')||qcJoyForwardSprint;
- const wantsSprint=forwardSprint||qcHeld('sprint')||touchSprint||Math.hypot(joy.x,joy.y)>.85;
+ // Pushing the stick all the way only auto-sprints in the forward cone.
+ const joyFullForward=-joy.y>=Math.abs(joy.x)*.9&&Math.hypot(joy.x,joy.y)>.85;
+ const wantsSprint=forwardSprint||qcHeld('sprint')||touchSprint||joyFullForward;
  if(qcResumeSwim){
   if(!water||lava||P.fly||sneakDown()||wantsSprint||(qcSwimMoved&&!hasInput))qcResumeSwim=false;
   else if(hasInput)qcSwimMoved=true;

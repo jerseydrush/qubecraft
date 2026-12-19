@@ -113,8 +113,29 @@ try {
   const pressed=width<height;
   await poll(()=>run('touchSprint==='+pressed+' && $("sprint-btn").getAttribute("aria-pressed")==="'+pressed+'"'));
  }
+ for(const [width,height] of [[390,844],[844,390]]){
+  await resize(width,height);
+  await poll(()=>run('innerWidth==='+width+' && innerHeight==='+height));
+  const stick=await run(()=>{
+   const r=$('joy').getBoundingClientRect();
+   return {x:r.x+r.width/2,y:r.y+r.height/2,unit:r.width*.375};
+  });
+  const point=(x,y)=>({x:stick.x+x*stick.unit,y:stick.y+y*stick.unit});
+  await run('qcResetJoyForward(); P.fly=false; P.yaw=0; P.pitch=0');
+  await dispatch('touchStart',[point(0,0)]);
+  await dispatch('touchMove',[point(0,-.65)]);
+  await poll(()=>run('joy.y<-.55 && joy.y>-.75 && !qcSprintLens && P.vz<-1'));
+  await dispatch('touchMove',[point(0,-1.05)]);
+  await poll(()=>run('joy.y<-.97 && qcSprintLens && P.vz<-5'));
+  await dispatch('touchMove',[point(1.05,0)]);
+  await poll(()=>run('joy.x>.97 && !qcSprintLens && P.vx>2'));
+  await dispatch('touchMove',[point(0,1.05)]);
+  await poll(()=>run('joy.y>.97 && !qcSprintLens && P.vz>2'));
+  await dispatch('touchEnd',[]);
+  await poll(()=>run('joy.x===0 && joy.y===0 && !qcSprintLens'));
+ }
  assert.deepEqual(log,[]);
- console.log('PASS mobile SVG controls, localized accessible label, live text option and preview, persisted mode, real touch jump, and compact sprint toggle in portrait and landscape');
+ console.log('PASS mobile SVG controls, localized accessible label, live text option and preview, persisted mode, real touch jump, and compact sprint toggle, gradual walk, full forward sprint and no sideways/backward auto-sprint in both orientations');
 } finally {
  ws?.close();child.kill();await game.close();
  await rm(root,{recursive:true,force:true,maxRetries:7,retryDelay:200});
