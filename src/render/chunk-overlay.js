@@ -122,19 +122,20 @@ function qc15EditShadowOffsets(x,y,z){
  }
  return affected;
 }
-function qc15PatchInteractiveMesh(x,y,z,clearsShadow=false){
+function qc15PatchInteractiveMesh(x,y,z,clearsShadow=false,pairedY=null){
  if(qc15MeshData!==data){qc15MeshOverlayStats.reason='world';return false;}
  if(!chunks[qc15OverlayKey(x,z)]){qc15MeshOverlayStats.reason='no-mesh';return false;}
  const start=performance.now(),patches=new Map(),low=qcQualityProfile?.name==='low';
  const cellLimit=low?320:qc15OverlayCellLimit,pageLimit=low?24:qc15OverlayPageLimit;
- const affected=clearsShadow?qc15EditShadowOffsets(x,y,z):qc15OverlayNeighbours;
+ const affected=clearsShadow?qc15EditShadowOffsets(x,y,z):pairedY===null?qc15OverlayNeighbours:
+  [...qc15OverlayNeighbours,...qc15OverlayNeighbours.map(([dx,dy,dz])=>[dx,dy+pairedY-y,dz])];
  for(const [dx,dy,dz] of affected){
   const a=x+dx,b=y+dy,c=z+dz;if(!inside(a,b,c))continue;
   const key=qc15OverlayKey(a,c),group=chunks[key];
   // An unloaded neighbour has no old geometry to hide; don't stall the visible chunk.
   if(!group)continue;
   if(!patches.has(key)&&group.some(mesh=>!mesh.userData.qcMeshOverlay&&!mesh.userData.qcChunkOwners)){
-   if(clearsShadow)return qc15PatchInteractiveMesh(x,y,z);
+   if(clearsShadow)return qc15PatchInteractiveMesh(x,y,z,false,pairedY);
    qc15MeshOverlayStats.reason='no-spans:'+key;qc15InvalidateOverlayBlock(x,y,z);return false;
   }
   let patch=patches.get(key);
@@ -154,13 +155,13 @@ function qc15PatchInteractiveMesh(x,y,z,clearsShadow=false){
    let cells=changed.get(pageId);
    if(!cells)changed.set(pageId,cells=new Set(patch.pages.get(pageId)?.cells));
    cells.add(owner);
-   if(!patch.cells.has(owner))newOwners.push(owner);
+   if(!patch.cells.has(owner)&&!newOwners.includes(owner))newOwners.push(owner);
   }
   const newPages=[...changed.keys()].filter(pageId=>!patch.pages.has(pageId)).length;
   // Never roll back already-painted blocks. Under sustained edits past the cap,
   // the authoritative mesh publishes the remaining cells in the regular queue.
   if(patch.cells.size+newOwners.length>cellLimit||patch.pages.size+newPages>pageLimit){
-   if(clearsShadow)return qc15PatchInteractiveMesh(x,y,z);
+   if(clearsShadow)return qc15PatchInteractiveMesh(x,y,z,false,pairedY);
    qc15MeshOverlayStats.reason='limit';qc15InvalidateOverlayBlock(x,y,z);return false;
   }
   next.push([key,patch,newOwners,[...changed].map(([pageId,cells])=>[pageId,cells,qc15OverlayGeometry(key,cells)])]);

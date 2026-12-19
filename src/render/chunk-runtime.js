@@ -50,6 +50,12 @@ function qc15QueueConfirmedMesh(x,y,z,clearsShadow,viewer=null){
  if(qc15ConfirmedMeshEdits.size>=64)qc15ConfirmedMeshEdits.delete(qc15ConfirmedMeshEdits.keys().next().value);
  qc15ConfirmedMeshEdits.set(owner,{x,y,z,clearsShadow});
 }
+function qc15DoorMeshMate(x,y,z,id=get(x,y,z)){
+ const form=QC_PANEL_FORMS.get(id);
+ if(!form?.door)return DOOR.has(id)?qcLegacyDoorMateY(x,y,z,id):null;
+ const mateY=y+(form.upper?-1:1),mate=QC_PANEL_FORMS.get(get(x,mateY,z));
+ return mate?.door&&mate.base===form.base&&mate.dir===form.dir&&mate.upper!==form.upper?mateY:null;
+}
 function qc15PaintConfirmedMeshes(deadline){
  for(const [owner,edit] of qc15ConfirmedMeshEdits){
   if(performance.now()>=deadline)return;
@@ -57,8 +63,10 @@ function qc15PaintConfirmedMeshes(deadline){
   const {x,y,z,clearsShadow}=edit,key=qc15OverlayKey(x,z);
   if(!dirtyChunks.has(key)||Math.abs(x-P.x)>10||Math.abs(y-P.y)>10||Math.abs(z-P.z)>10)continue;
   qc15MarkInteractiveMesh(x,z);
-  qc15PatchInteractiveMesh(x,y,z,clearsShadow);
-  return; // An authoritative nearby edit paints at most one bounded overlay each frame.
+  const mateY=qc15DoorMeshMate(x,y,z),mateOwner=mateY===null?null:idx(x,mateY,z);
+  if(mateOwner!==null)qc15ConfirmedMeshEdits.delete(mateOwner);
+  qc15PatchInteractiveMesh(x,y,z,clearsShadow,mateY);
+  return; // One bounded overlay per frame, including both halves of a door.
  }
 }
 function qc15MeshDirtyLight(now,deadline){

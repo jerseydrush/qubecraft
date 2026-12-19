@@ -2238,12 +2238,13 @@ function updatePosture(){
  if(desired<bodyHeight||!collides(P.x,P.y,P.z,desired))bodyHeight=desired;
  else if(bodyHeight<CROUCH_HEIGHT&&desired>CROUCH_HEIGHT&&!collides(P.x,P.y,P.z,CROUCH_HEIGHT))bodyHeight=CROUCH_HEIGHT;
 }
-function collides(px,py,pz,height=playerHeight()){
+function collides(px,py,pz,height=playerHeight(),ignoreFeetLayer=null){
  if(gameMode==='spectator')return false;
  for(let x=Math.floor(px-.3);x<=Math.floor(px+.3);x++)
  for(let y=Math.floor(py)-1;y<=Math.floor(py+height);y++)
  for(let z=Math.floor(pz-.3);z<=Math.floor(pz+.3);z++){
   if(x<0||z<0||x>=N||z>=N||py<MIN_Y||py>H+80)return true;
+  if(y===ignoreFeetLayer)continue;
   const id=get(x,y,z);
   if(id===QC_POWDER_SNOW){
    if(qcPowderBoots()&&P.y>=y+.965&&py<y+1&&py>=y+.52)return true;
@@ -2258,12 +2259,28 @@ function collides(px,py,pz,height=playerHeight()){
  }
  return false;
 }
+let qcFootEscapeLayer=null,qcIceJumpCarry=false;
+function qcTryFootEscape(){
+ if(P.fly||gameMode==='spectator'||qcFootEscapeLayer!==null)return false;
+ const floor=Math.floor(P.y),top=floor+1,height=playerHeight();
+ if(!collides(P.x,P.y,P.z,height)||
+    collides(P.x,P.y,P.z,height,floor)||collides(P.x,top,P.z,height))return false;
+ // Only the low voxel layer currently touching the feet may be exited.
+ qcFootEscapeLayer=floor;P.vy=8.8;P.ground=false;
+ sfx('jump');return true;
+}
 function move(axis,d,impact=false){
  const q={x:P.x,y:P.y,z:P.z};q[axis]+=d;
  if(axis==='y'&&gameMode==='spectator')q.y=Math.max(MIN_Y+.05,Math.min(H+79,q.y));
  const edgeGuard=!impact&&axis!=='y'&&bodyHeight<STAND_HEIGHT&&!qcSwimming&&!P.fly&&P.vy<=0&&collides(P.x,P.y-.08,P.z)&&!collides(q.x,q.y-.08,q.z);
  if(edgeGuard){P[axis==='x'?'vx':'vz']=0;return}
- if(!collides(q.x,q.y,q.z)){P[axis]=q[axis];return}
+ const escaping=axis==='y'&&d>0&&qcFootEscapeLayer!==null&&Math.floor(P.y)===qcFootEscapeLayer;
+ if(!collides(q.x,q.y,q.z,playerHeight(),escaping?qcFootEscapeLayer:null)){
+  P[axis]=q[axis];
+  if(escaping&&q.y>=qcFootEscapeLayer+1)qcFootEscapeLayer=null;
+  return;
+ }
+ if(escaping)qcFootEscapeLayer=null;
  if(impact)return;
  if(axis=='y'){
   if(d<0){const f=Math.floor(q.y),t=[f+.0625,f+.5,f+.5625,f+1].find(v=>v>=q.y&&!collides(P.x,v,P.z));if(t!==undefined&&t<=P.y)P.y=t;P.ground=true}
@@ -2745,6 +2762,8 @@ function qcPlayerClimbable(x,y,z,h){
  }
  qcSwimming=qcResumeSwim||(water&&!lava&&!P.fly&&hasInput&&wantsSprint&&!sneakDown()&&!qcShieldBlocking());
  updatePosture();
+ if(qcFootEscapeLayer!==null&&(P.vy<=0||P.fly||Math.floor(P.y)!==qcFootEscapeLayer||!collides(P.x,P.y,P.z)))qcFootEscapeLayer=null;
+ if(!water&&!lava&&(qcHeld('jump')||jumping))qcTryFootEscape();
  const crawl=bodyHeight===CRAWL_HEIGHT,crouch=bodyHeight<STAND_HEIGHT;
  const guarding=qcShieldBlocking();
  const sprint=wantsSprint&&!water&&!crouch&&!guarding;
@@ -2759,7 +2778,8 @@ function qcPlayerClimbable(x,y,z,h){
  const snowDrag=!P.fly&&qcPowderAt(P.x,P.y+.06,P.z)?.61:1;
  if(hasInput&&!water&&!lava)qcFrostWalk(dt);
  const groundSpeed=(!P.fly&&qcPlayerOnBlock(QC_HONEY_BLOCK,qcHoneyMaterial)?.59:1)*snowDrag*(water||lava?1:qcSoulWalk());
- const targetVx=hasInput?dirX*spd*groundSpeed:0,targetVz=hasInput?dirZ*spd*groundSpeed:0;
+ const iceRun=ice&&P.ground&&sprint?1.20:1;
+ const targetVx=hasInput?dirX*spd*groundSpeed*iceRun:0,targetVz=hasInput?dirZ*spd*groundSpeed*iceRun:0;
  if(P.fly||water||lava){
   P.vx=targetVx;P.vz=targetVz;
  }else if(ice){
@@ -2767,7 +2787,7 @@ function qcPlayerClimbable(x,y,z,h){
   P.vx+=(targetVx-P.vx)*Math.min(1,k*dt);
   P.vz+=(targetVz-P.vz)*Math.min(1,k*dt);
  }else{
-  const k=P.ground?18:6;
+  const k=P.ground?18:qcIceJumpCarry?1.35:6;
   P.vx+=(targetVx-P.vx)*Math.min(1,k*dt);
   P.vz+=(targetVz-P.vz)*Math.min(1,k*dt);
  }
@@ -2790,7 +2810,11 @@ function qcPlayerClimbable(x,y,z,h){
    const vertical=qcHeld('jump')||jumping?5.8:spd*f*Math.sin(P.pitch)/len;
    P.vy+=(vertical-P.vy)*(1-Math.exp(-14*dt/4));
   }else{
-   if((qcHeld('jump')||jumping)&&(P.ground&&!crawl||water||lava)){P.vy=lava?3.8:water?5.8:([8,10.5,12.65,14.35,15.9][qcEffectLevel(P,'jump_boost')]??8);if(P.ground)sfx('jump')}
+   if((qcHeld('jump')||jumping)&&(P.ground&&!crawl||water||lava)){
+    qcIceJumpCarry=P.ground&&!water&&!lava&&onIce();
+    P.vy=lava?3.8:water?5.8:([8,10.5,12.65,14.35,15.9][qcEffectLevel(P,'jump_boost')]??8);
+    if(P.ground)sfx('jump');
+   }
    P.vy=Math.max(lava?-3.2:water?-2.2:-18,P.vy-(lava?12:water?10:24)*dt/4);
   }
   if(column>0){
@@ -2822,6 +2846,7 @@ function qcPlayerClimbable(x,y,z,h){
    qcFluidContact(P,Math.max(0,-impact));
    if(!P.fly&&impact<-3&&!wasWet&&P.ground&&!wetFeet&&!lava){qcSoundStep(-impact);stepT=0}
    if(P.ground){
+     qcIceJumpCarry=false;
      let damage=track?Math.max(0,fallDamage(P.fallPeak,P.y)-qcEffectLevel(P,'jump_boost')):0;P.fallPeak=null;
      if(track&&impact<-4.5&&!wetFeet){
       const y=Math.floor(P.y-.1),cx=Math.floor(P.x),cz=Math.floor(P.z);
@@ -2846,7 +2871,7 @@ let qcContainsVoxelPoint=(shapes,x,y,z)=>{
  return false
 };
 import(new URL('src/render/ray.mjs',document.baseURI).href).then(({containsVoxelPoint})=>{qcContainsVoxelPoint=containsVoxelPoint}).catch(()=>{});
-function ray(includeWater=false,lightOverlay=false,campfireInteract=false){
+function ray(includeWater=false,lightOverlay=false,campfireInteract=false,pickLava=false){
  const ox=P.x,oy=P.y+eyeOffset,oz=P.z,pitchCos=Math.cos(P.pitch);
  const dx=-Math.sin(P.yaw)*pitchCos,dy=Math.sin(P.pitch),dz=-Math.cos(P.yaw)*pitchCos;
  const fromWater=includeWater&&isWater(get(Math.floor(ox),Math.floor(oy),Math.floor(oz)));
@@ -2858,7 +2883,7 @@ function ray(includeWater=false,lightOverlay=false,campfireInteract=false){
    lastX=x;lastY=y;lastZ=z;id=get(x,y,z);
    overlay=lightOverlay&&inside(x,y,z)&&qcLightRows.has(idx(x,y,z));
    fluid=includeWater&&!fromWater&&qcFlowableWater(qcAquaticFluid(id));
-   pass=!id||isWater(id)||id===LAVA_FLOW;
+   pass=!id||isWater(id)||(id===LAVA_FLOW&&!pickLava);
    cube=!pass&&(id===QC_STRING||campfireInteract&&qcCampfireId(id)||!SHAPED.has(id)&&!isLava(id));
    shape=qcCoralWet(id)?QC_CORAL.get(id).shape:qcIsPickle(id)?qcPickleModel(id):(!pass&&!cube?qcHopperId(id)?[[1,10,1,15,16,15],...qcHopperVisual(id)]:boxes(x,y,z,id):null);
    plant=qcAquaticPlant(id);
@@ -4386,11 +4411,12 @@ function qcIsoPaint(c,id){
   for(const y of [5,15])for(const x of [2,13])box([x,y,2,x+1,y+1,14],null,0xbd72da);
  }else{
   const model=(typeof qcTrophyHead==='function'&&qcTrophyHead(id))||qcRSAttachable(id)||QC_BEDS.has(id)||T[id]&&(QC_LANTERNS.has(id)||qcCampfireId(id)||QC_PANEL_FORMS.has(id)||QC_PANE_IDS.has(id)||FENCE.has(id)||
-   GATE.has(id)||OPEN_GATE.has(id)||DOOR.has(id)||qcWalls.has(id)||qcStairs.has(id)||SLAB_VARIANTS.has(id)||
+   GATE.has(id)||OPEN_GATE.has(id)||DOOR.has(id)||qcWalls.has(id)||id===49||qcStairs.has(id)||SLAB_VARIANTS.has(id)||
    QC_SPIKES.has(id)||qcForgeParts.has(id)||qcIsTorch(id)||QC_CARPETS.has(id)||QC_BEDS.has(id)||id===489||
    id===48||qcJoinedChestId(id)||id===QC_DRAGON_EGG||id===QC_ENCHANT_TABLE||id===QC15_LECTERN);
   if(!model)return false;
-  let pieces=qcHeldParts(id);
+  // Show the tread and riser from the front, independent of the saved stair facing.
+  let pieces=id===49||qcStairs.has(id)?[[0,0,0,16,8,16,T[id]],[0,8,0,16,16,8,T[id]]]:qcHeldParts(id);
   if(id===QC_ENCHANT_TABLE)pieces=[[0,0,0,16,12,16,T[id]],[4,12,6,12,13,11,null,0x673849],[4,13,6,8,14,11,null,0xf1dbc1],[8,13,6,12,14,11,null,0xe6bf94]];
   if(GATE.has(id)&&!QC_BAMBOO_GATE_FORMS.has(id))pieces=[
    [0,0,6,2,16,10,T[id]],[14,0,6,16,16,10,T[id]],[2,6,7,14,9,9,T[id]],[2,12,7,14,15,9,T[id]],[7,7,7,9,14,9,T[id]]
@@ -4798,6 +4824,26 @@ const QC_WOOD14_VARIANTS=[
  [QC_END_LOG,QC_END_PLANKS,'End','Дерево Края','Дерево Енду','End',['#694784','#8d64a3','#ac87ba','#cfa4d4']],
  [7600,7601,'Bamboo','Бамбук','Бамбук','bambú',['#9e7c41','#bb994f','#d5b365','#eaca83']]
 ];
+// Keep legacy oak, bamboo and End IDs. Only the previously missing families get new IDs.
+const qcWoodStairItems=new Map([[4,49],[QC_END_PLANKS,QC_END_STAIRS],[QC_BAMBOO_PLANKS,QC_BAMBOO_STAIRS]]);
+const qcWoodStairRecipes=[];
+for(const [index,[planks,en,ru,uk,es]] of [
+ [20,'Birch','Берёзовые ступени','Березові сходи','abedul'],
+ [22,'Spruce','Еловые ступени','Ялинові сходи','abeto'],
+ [101,'Jungle','Тропические ступени','Тропічні сходи','jungla'],
+ [251,'Crimson','Багровые ступени','Багряні сходи','madera carmesí'],
+ [252,'Warped','Искажённые ступени','Химерні сходи','madera distorsionada'],
+ [253,'Sift Wood','Ступени из дерева Сифта','Сходи з дерева Сіфта','madera de Sift']
+].entries()){
+ const stairs=13300+index*8;
+ qcWoodStairItems.set(planks,stairs);
+ qcWoodStairRecipes.push({out:stairs,n:4,req:[[planks,6]]});
+ for(let variant=0;variant<8;variant++){
+  const id=stairs+variant;
+  qcStairs.set(id,{block:planks,stairs,dir:variant%4,top:variant>=4});
+  T[id]=T[planks];SHAPED.add(id);QC_AXE_BLOCKS.add(id);qcNameItem(id,[en+' Stairs',ru,uk,'Escaleras de '+es]);
+ }
+}
 const qcWood14Strip=new Map(),qcWood14All=[],qcWood14Recipes=[],qcWood14FireLogs=new Set();
 const qcLadders=new Map();
 const qcLadderBars=[[2,0,0,4,16,2],[12,0,0,14,16,2],[4,2,0,12,4,2],[4,7,0,12,9,2],[4,12,0,12,14,2]];
@@ -5718,7 +5764,9 @@ const RECIPES=[
  {out:101,n:4,req:[[100,1]]},{out:111,n:4,req:[[101,4]]},{out:112,n:2,req:[[101,2]]},{out:113,n:3,req:[[101,6]]},...dyeRecipes,
  {out:42,n:1,req:[[38,1],[406,1]]},
  ...qcCampfireRecipes(),...qcMeatRecipes(),
- {out:QC_COPPER_NUGGET,n:9,req:[[QC_COPPER_INGOT,1]]},{out:QC_COPPER_INGOT,n:1,req:[[QC_COPPER_NUGGET,9]]}, {out:227,n:1,req:[[349,4]]}
+ {out:QC_COPPER_NUGGET,n:9,req:[[QC_COPPER_INGOT,1]]},{out:QC_COPPER_INGOT,n:1,req:[[QC_COPPER_NUGGET,9]]}, {out:227,n:1,req:[[349,4]]},
+ // Append only: multiplayer sends the recipe index.
+ ...qcWoodStairRecipes
 ];
 {
  const oakLabels=[
@@ -5941,10 +5989,12 @@ function qcLoadStacks(s){
  if(Array.isArray(off)&&off.length===2&&validItem(off[0])&&Number.isInteger(off[1])&&off[1]>=0&&qcStackList(off[0])[off[1]])qcOffHand=off.slice();
  qcSyncHotStacks();
 }
+qcNameItem(LAVA_SOURCE,['Lava Block','Блок лавы','Блок лави','Bloque de lava']);
 const foldItemName=s=>String(s??'').toLowerCase().replace(/ё/g,'е').normalize('NFKC').replace(/[’'ʼ`]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 function matchCreativeItem(id,query){
  const words=foldItemName(query).split(' ').filter(Boolean);
  const names=['en','ru','uk','es'].map(l=>foldItemName(I18N[l].items[id]));
+ if(id===LAVA_SOURCE)names.push(foldItemName('Lava Lava Block Лава Блок лавы Источник лавы Джерело лави Bloque de lava'));
  if(id===QC_RS_QUARTZ)names.push(foldItemName('Незерский кварц Незерський кварц'));
  const book=QC_ENCHANT_BOOKS.get(id);
  if(book){
@@ -6284,6 +6334,11 @@ function qcCreativeInventoryGroups(creative=true){
   ['Food','Еда','Їжа',[QC_CHEESE,QC_CHEESE_BLOCK,QC_CAKE,QC_TABLE_EGG,QC_DRIED_KELP,QC_DRIED_KELP_BLOCK,...QC_FARM14_EDIBLES.map(a=>a[0]),QC_GOLD_APPLE,QC_ENCHANTED_APPLE,...qcMeatTiles.keys(),15,16,17,18,105,QC_ROTTEN_FLESH,341,342,344,345,346,QC14_GOLD_CARROT]],
   ['Concrete','Бетон','Бетон',[...qcConcreteByPowder.keys(),...qcConcreteBlocks]],
   ['Terrain & ores','Природа и руды','Природа й руди',[QC_END_SOIL,QC_RS_QUARTZ_ORE,...qcRawMetals.map(row=>row[1]),QC_ROOTED_DIRT,QC_COARSE_DIRT,QC_DEEPSLATE,QC_COBBLED_DEEPSLATE,...qcDeepOreById.keys(),QC_POWDER_SNOW,QC14_NETHERITE_BLOCK,1,2,3,23,5,64,55,56,83,106,11,24,25,26,88,QC_EMERALD_ORE,QC_IRON_BLOCK,QC_DIAMOND_BLOCK,QC_EMERALD_BLOCK,9,87,52,...QC_CAVE_BLOCKS.filter(id=>id!==212),229,235,...QC_DUNGEON_BRICKS,466,QC_REDSTONE_ORE,QC_MAGMA_BLOCK,QC_LAPIS_ORE,QC_LAPIS_BLOCK]],
+  ['Wood','Дерево','Дерево',QC_WOOD14_VARIANTS.flatMap(([log,planks],i)=>{
+   const fence=qcExtraFences.find(row=>row[0]===planks)?.[1];
+   const rails=planks===4?[53,54]:planks===101?[111,112]:planks===QC_BAMBOO_PLANKS?[QC_BAMBOO_FENCE,QC_BAMBOO_GATE]:planks===QC_END_PLANKS?[QC_END_FENCE,QC_END_GATE]:[fence,fence+1];
+   return [log,...qcWood14All.slice(i*3,i*3+3),planks,qcWoodStairItems.get(planks),SLABS.find(row=>row[2]===planks)?.[0],...rails];
+  })],
   ['Dimensions','Измерения','Виміри',[QC_PEARL_BLOCK,QC_SOUL_SOIL,...QC_DIM_BLOCKS.map(b=>b[0]).filter(id=>id===236||!QC_PORTAL_BLOCKS.has(id)&&![234,240,241].includes(id)),...QC_DIM_ITEMS.map(i=>i[0]).filter(id=>![240,241,300,305,306].includes(id)),239]],
   ['Stonework','Каменные блоки','Кам’яні блоки',[QC_SNOW_BRICKS,...qcStoneCatalog.filter(id=>id!==QC_STONECUTTER),...qcFarmBuilds,...qcFoodBuildCatalog,qc141CheeseForms.lower,qc141CheeseForms.stairs,qc141CheeseForms.wall,...QC_FARM14_BLOCKS.slice(2).map(a=>a[0])]],
   ['Doors & trapdoors','Двери и люки','Двері й люки',[...DOOR_CLOSED,QC_RS_IRON_DOOR,QC_RS_IRON_HATCH,QC_END_DOOR,QC_BAMBOO_DOOR,...QC_COPPER_PANEL_ITEMS.filter(id=>QC_PANEL_FORMS.get(id).door),...QC_HATCH_ITEMS,...QC_COPPER_PANEL_ITEMS.filter(id=>!QC_PANEL_FORMS.get(id).door)]],
@@ -7133,7 +7188,8 @@ function qcPlaceBlock(id,h,target){
      if(gameMode==='survival'){qcTakeInvStack(id,qcHeldStack(id),1);renderBar()}placeSound(id,h.c);haptic();return true;
     }
    }
-   const replaceHere=h.water||qcReplaceableGrass(target)||isSnowLayer(target)&&id!==83;
+   const coversLava=!soft(id)&&!isLava(id);
+   const replaceHere=h.water||coversLava&&isLava(target)||qcReplaceableGrass(target)||isSnowLayer(target)&&id!==83;
    let p=replaceHere?h.c:h.prev;
    if(id===QC_STRING&&(target===77||target===102)){
     const [x,y,z]=h.c;let top=y;
@@ -7160,7 +7216,7 @@ function qcPlaceBlock(id,h,target){
    if(id===QC_TALL_GRASS&&!(old===0||overgrowth))return;
   const torchMount=qcAnyTorch(id)||qcLadders.has(id)?qcSideAxis(p,h):0;
    if(qcAnyTorch(id)&&(old!==0&&!overgrowth||p[1]<h.c[1]||!qcTorchSupported(...p,torchMount)))return;
-   if(old!==0&&!qcFlowableWater(qcAquaticFluid(old))&&old!==LAVA_FLOW&&!overgrowth&&!(old===81&&qcWashableFlowers.has(id)))return;
+   if(old!==0&&!qcFlowableWater(qcAquaticFluid(old))&&old!==LAVA_FLOW&&!(coversLava&&old===LAVA_SOURCE)&&!overgrowth&&!(old===81&&qcWashableFlowers.has(id)))return;
    if(qcWashableFlowers.has(id)&&isWater(old)){
     if(gameMode==='survival'){
      qcTakeInvStack(id,qcHeldStack(id),1);
@@ -7475,7 +7531,7 @@ function qcActImpl(put,done,frameChecked=false){
  }
  // Water is a placement target, but remains transparent to mining and bucket selection.
  const eggType=put?EGGS.get(id)?.[0]:null,aquaticEgg=qcIsAquaticEgg(eggType)||eggType==='turtle';
- const h=ray(put&&id!==81&&(placeable(id)||id===QC_REDSTONE_DUST||QC_BEDS.has(id)||aquaticEgg));if(!h)return false;
+ const h=ray(put&&id!==81&&(placeable(id)||id===QC_REDSTONE_DUST||QC_BEDS.has(id)||aquaticEgg),false,false,put&&placeable(id)&&!soft(id));if(!h)return false;
  if(put&&eggType){
   const surface=get(...h.c),snow=isSnowLayer(surface);
   const p=snow||aquaticEgg&&isWater(surface)?h.c:h.prev;
@@ -7699,7 +7755,11 @@ function* qcWeatherSamples(rate,kind){
  for(let i=0;i<n;i++){
   const white=rng()*2-1,t=i/n*2*Math.PI;
   low+=(white-low)*.08;soft+=(white-soft)*.011;
-  if(kind==='rain')out[i]=.061*(white-low)+.43*low;
+  if(kind==='rain'){
+   grain+=(white-grain)*.23;
+   const swell=1+.065*Math.sin(t*3+.4)+.04*Math.cos(t*7-.6);
+   out[i]=swell*(.48*low+.068*(grain-low)+.012*(white-grain));
+  }
   else if(kind==='sand'){
    grain+=(white-grain)*.26;
    const gust=(.51+.22*Math.sin(t*2-.7)+.18*Math.cos(t*3+.9)+.09*Math.sin(t*5))**1.5;
@@ -7713,10 +7773,14 @@ function* qcWeatherSamples(rate,kind){
  }
  if(kind==='rain'){
   for(let k=0;k<156;k++){
-   const start=Math.floor(rng()*n),seconds=.027+rng()*.066,vol=.040+rng()*.23,f=380+rng()*1420,len=Math.floor(seconds*rate);
+   const start=Math.floor(rng()*n),seconds=.03+rng()*.07,vol=.038+rng()*.21,f=420+rng()*1060,len=Math.floor(seconds*rate);
+   const decay=2.35+rng()*.65;
+   let splash=0;
    for(let j=0;j<len;j++){
-    const t=j/rate,envelope=Math.sin(Math.PI*.5*Math.min(1,j/(rate*.007)))**2*(1-j/len)**(2+rng()*.65);
-    out[(start+j)%n]+=vol*envelope*(.25*(rng()*2-1)+.75*Math.sin(2*Math.PI*f*t*(1-4*t)));
+    const t=j/rate,envelope=Math.sin(Math.PI*.5*Math.min(1,j/(rate*.008)))**2*(1-j/len)**decay;
+    splash+=.21*(rng()*2-1-splash);
+    const tone=Math.sin(2*Math.PI*f*t*(1-3.5*t));
+    out[(start+j)%n]+=vol*envelope*(.28*splash+.72*tone);
     if((j&127)===127)yield;
    }
   }
@@ -9043,7 +9107,7 @@ function qcToggleMouse(){
  else lock();
 }
 $('qc-mouse-toggle').onclick=qcToggleMouse;
-function resetControls(){qcShieldUse=null;qcTridentCancel();qcTridentDash=null;qcSprintLens=false;qcFlightPress.key=-Infinity;qcCancelTouchControls();qcBowCancel();qc14ResetMouseLook();qcForwardSprint=qcResumeSwim=qcSwimMoved=false;qcForwardTap=-Infinity;qcRestoredPose=0;qcSwimming=false;qcHeldBlock=0;mining=false;jumping=false;touchCrouch=false;crawlHeld=false;lastSneakTap=-Infinity;joy.x=joy.y=0;for(const k in keys)keys[k]=false;$('knob').style.translate='';}
+function resetControls(){qcFootEscapeLayer=null;qcIceJumpCarry=false;qcShieldUse=null;qcTridentCancel();qcTridentDash=null;qcSprintLens=false;qcFlightPress.key=-Infinity;qcCancelTouchControls();qcBowCancel();qc14ResetMouseLook();qcForwardSprint=qcResumeSwim=qcSwimMoved=false;qcForwardTap=-Infinity;qcRestoredPose=0;qcSwimming=false;qcHeldBlock=0;mining=false;jumping=false;touchCrouch=false;crawlHeld=false;lastSneakTap=-Infinity;joy.x=joy.y=0;for(const k in keys)keys[k]=false;$('knob').style.translate='';}
 let panoramaMenu=true;
 function qcWorldShowWhenVisible(capture=false){
  if(!worldLoaded||qcWorldLoading)return false;
@@ -10137,12 +10201,13 @@ function pickedEgg(m){
 }
 function pickBlock(){
  if(qcChatOpen()||gameMode==='spectator')return;
- const h=ray(false,gameMode==='creative'&&qcIsLightTool(hotbar[activeSlot])),target=qcFrameAt(Math.min(h?.dist??6,6));
+ const creative=gameMode==='creative',h=ray(false,creative&&qcIsLightTool(hotbar[activeSlot]),false,creative),target=qcFrameAt(Math.min(h?.dist??6,6));
  const m=gameMode==='creative'&&![236,239].includes(get(...(h?.c||[-1,-1,-1])))?aimMob(target?.[2]??h?.dist??6):null;
  const light=h?.light?QC_LIGHT_BASE+qcLightRows.get(idx(...h.c)).level:0;
- const egg=m?pickedEgg(m):0,id=light||egg||(target?(target[1].item||qcFrameItemOf(target[1])):h?((get(...h.c)===48||get(...h.c)===116)&&qcBedColors.get(idx(...h.c))||canonical(get(...h.c))):0);
+ const block=h?get(...h.c):0,egg=m?pickedEgg(m):0;
+ const id=light||egg||(target?(target[1].item||qcFrameItemOf(target[1])):
+  creative&&isLava(block)?LAVA_SOURCE:h?((block===48||block===116)&&qcBedColors.get(idx(...h.c))||canonical(block)):0);
  if(!validItem(id)||gameMode==='survival'&&(qcCreativeOnly(id)||!(P.inv[id]>0)))return;
- if(gameMode==='creative'&&!(P.inv[id]>0)&&!qcCreativeAcquire(id,1))return;
  let slot=hotbar.slice(0,qcVisibleSlots()).indexOf(id);
  if(slot<0){
   // Favor the nearest empty hotbar slot over replacing a held item.
@@ -10153,8 +10218,12 @@ function pickBlock(){
    if(right<qcVisibleSlots()&&!hotbar[right]){slot=right;break}
    if(left>=0&&!hotbar[left]){slot=left;break}
   }
-  qcSetHotStack(slot,id,0);
  }
+ const index=hotbar[slot]===id?(qcHotStackRefs[slot]?.[1]??0):0;
+ if(creative&&!P.inv[id]&&!qcInventoryRoom(id)){qcInventoryFull();return}
+ if(qc15Action('select',{slot,id,index,pick:true}))return;
+ if(creative&&!P.inv[id]&&!qcCreativeAcquire(id,1))return;
+ if(hotbar[slot]!==id&&!qcSetHotStack(slot,id,index))return;
  activeSlot=slot;
  dirty=true;renderBar();if(egg||target){save();haptic()}showItemName(id);
 }

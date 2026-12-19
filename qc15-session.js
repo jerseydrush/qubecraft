@@ -545,7 +545,9 @@ function qc15RemoteAction(r,{id,action,data}){
   }else if(action==='select'){
    if(Number.isInteger(data.id)&&validItem(data.id)&&Number.isInteger(data.index)&&data.index>=0){
     if(!qcStackList(data.id)[data.index]&&gameMode==='creative'&&data.index===0)qcCreativeAcquire(data.id,1,true);
-    qcSetHotStack(data.slot,data.id,data.index);
+    if(data.pick===true){
+     if(Number.isInteger(data.slot)&&data.slot>=0&&data.slot<hotbar.length&&qcSetHotStack(data.slot,data.id,data.index))activeSlot=data.slot;
+    }else qcSetHotStack(data.slot,data.id,data.index);
    }
   }else if(action==='drop')dropHeldItem(data.all===true);
   else if(action==='hit'){

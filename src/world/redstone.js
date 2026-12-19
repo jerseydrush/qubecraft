@@ -627,7 +627,7 @@ function qcRSWoodPanelTick(p,id){
  const state=want?opened:closed;
  let changed=false;
  for(const [i,pos] of positions.entries())if(state[i]&&get(...pos)!==state[i]){
-  setBlock(...pos,state[i],true);changed=true;
+  setBlock(...pos,state[i],true);qc15QueueConfirmedMesh(...pos,false);changed=true;
  }
  if(changed)sfx('plc',{x:x+.5,y:y+.5,z:z+.5});
 }

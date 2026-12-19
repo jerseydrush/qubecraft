@@ -369,6 +369,43 @@ try {
    [door,hatch,woodDoor,woodHatch].every(orient)&&topBottom,!qcRSSpectatorUse({c:canonicalPos})&&get(...canonicalPos)===hatch];
  }),[true,true,true,true,true]);
  console.log('PASS distinct iron door/hatch icon silhouettes and held shapes, metal-only power and modern panel orientations');
+
+ assert.deepEqual(await host(()=>{
+  playing=false;
+  qcWorldMeshQueue.clear();dirtyChunks.clear();qc15ClearMeshJobs();
+  const x=53,z=69,y=33,key=qc15OverlayKey(x,z);
+  build(key%CHUNKS,Math.floor(key/CHUNKS));
+  Object.assign(P,{x:x+.5,y,z:z+3.5});
+  const lower=[x,y,z],upper=[x,y+1,z],source=[x+1,y+1,z];
+  setBlock(x,y-1,z,3);
+  qc15ConfirmedMeshEdits.clear();
+  const cases=[[58,58,72,72],[QC_END_DOOR,QC_END_DOOR+4,QC_END_DOOR+8,QC_END_DOOR+12],[QC_RS_IRON_DOOR,QC_RS_IRON_DOOR+4,QC_RS_IRON_DOOR+8,QC_RS_IRON_DOOR+12]];
+  return cases.map(([closed,before,opened,after])=>{
+   setBlock(...source,0);setBlock(...lower,0);setBlock(...upper,0);
+   if(typeof qcRSPowered!=='undefined'){qcRSPowered.delete(idx(...lower));qcRSPowered.delete(idx(...upper))}
+   setBlock(...lower,closed);setBlock(...upper,before);setBlock(...source,QC_REDSTONE_BLOCK);
+   qc15ConfirmedMeshEdits.clear();
+   qcRSRunOne(idx(...lower),lower);
+   const hostAtomic=get(...lower)===opened&&get(...upper)===after&&qc15DoorMeshMate(...lower)===y+1;
+   // Render batch from the host, then the same two cells closing in one received patch.
+   let calls=[];
+   const paint=qc15PatchInteractiveMesh;
+   qc15PatchInteractiveMesh=(...args)=>{const ok=paint(...args);calls.push({args,ok});return ok};
+   try{
+    qc15PaintConfirmedMeshes(Infinity);
+    const batched=()=>calls.length===1&&calls[0].ok&&[calls[0].args[1],calls[0].args[4]].sort((a,b)=>a-b).join()===y+','+(y+1);
+    const host=batched();calls=[];
+    qc15ConfirmedMeshEdits.clear();
+    qc15ApplyPatch([[...lower,closed,0,null,null,null,null],[...upper,before,0,null,null,null,null]]);
+    qc15PaintConfirmedMeshes(Infinity);
+    const cells=qc15MeshOverlays.get(key)?.cells;
+    return hostAtomic&&host&&batched()&&cells?.has(qc15OverlayOwner(...lower))&&cells?.has(qc15OverlayOwner(...upper))&&
+     get(...lower)===closed&&get(...upper)===before&&!qc15ConfirmedMeshEdits.size;
+   }finally{qc15PatchInteractiveMesh=paint;}
+  });
+ }),[true,true,true]);
+ console.log('PASS legacy, modern and iron door halves render in one atomic host and received-patch update');
+
   assert.deepEqual(log,[]);
 }finally{
  ws?.close();child.kill();await game.close();

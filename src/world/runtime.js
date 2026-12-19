@@ -2440,10 +2440,12 @@ function qcPanelChange(pos,form,to){
  const [x,y,z]=pos;
  if(form.door){
   const mateY=y+(form.upper?-1:1),mate=QC_PANEL_FORMS.get(get(x,mateY,z));
-  if(mate?.door&&mate.upper!==form.upper&&mate.base===form.base&&mate.dir===form.dir&&mate.open===form.open)
+  if(mate?.door&&mate.upper!==form.upper&&mate.base===form.base&&mate.dir===form.dir){
    setBlock(x,mateY,z,form.base+((to-form.base)^4),true);
+  }
  }
  setBlock(x,y,z,to,true);
+ if(!qc15UserMeshDepth)qc15QueueConfirmedMesh(x,y,z,false);
 }
 function qcPanelToggle(pos,id){
  const form=QC_PANEL_FORMS.get(id);if(!form)return false;

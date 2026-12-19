@@ -80,6 +80,75 @@ try {
   check('Plants',[240,241]);
   check('Workstations',[29,30,QC15_SMOKER,QC15_BLAST_FURNACE,QC16_SMITH,QC16_FLETCH,QC16_CARTO,QC_STONECUTTER,QC_GRINDSTONE,QC_LOOM]);
   check('Chests',[QC_BARREL,QC_CHEST,QC_ENDER_CHEST,...(typeof QC_TRAPPED_CHEST==='number'?[QC_TRAPPED_CHEST]:[])]);
+
+  const wood=groups.find(g=>g[0]==='Wood')[3];
+  const shapes=new Set();
+  for(const [log,planks] of QC_WOOD14_VARIANTS){
+   const stairs=qcWoodStairItems.get(planks),slab=SLABS.find(row=>row[2]===planks)?.[0];
+   check('Wood',[log,planks,stairs,slab]);
+   if(wood.indexOf(stairs)!==wood.indexOf(planks)+1||wood.indexOf(slab)!==wood.indexOf(stairs)+1)throw Error('Wood order: '+planks);
+   for(const [id,input,output] of [[stairs,6,4],[slab,3,6]]){
+    if(!RECIPES.some(r=>r.out===id&&r.n===output&&r.req.length===1&&r.req[0][0]===planks&&r.req[0][1]===input))throw Error('Missing wood recipe '+id);
+    const art=qcMakeItemIcon(id),pixels=art.getContext('2d').getImageData(0,0,32,32).data;
+    const alpha=pixels.filter((_,i)=>i%4===3);if(!alpha.some(v=>v===0)||!alpha.some(v=>v===255))throw Error('Blank/flat wood icon '+id);
+    shapes.add(art.toDataURL());
+   }
+   if(stairs!==49&&Array.from({length:8},(_,i)=>stairs+i).some(id=>qcStairs.get(id)?.block!==planks||!T[id]?.every((tile,i)=>tile===T[planks][i])))throw Error('Stair variants: '+planks);
+  }
+  if(shapes.size!==18)throw Error('Wood icons overlap: '+shapes.size);
+  // Actual player physics: one occupied foot cell can be exited, two cannot.
+  const x=45,y=36,z=43;
+  show(false);gameMode='survival';
+  setBlock(x,y-1,z,3);setBlock(x,y,z,5);
+  const reset=()=>{Object.assign(P,{x:x+.5,y,z:z+.5,yaw:0,pitch:0,vx:0,vy:0,vz:0,fly:false,ground:true,hp:20,fallPeak:null});qcFootEscapeLayer=null;qcIceJumpCarry=false;bodyHeight=STAND_HEIGHT;};
+  reset();jumping=true;
+  for(let i=0;i<18;i++)physics(1/60);
+  if(P.y<y+1||get(x,y,z)!==5)throw Error('Feet stayed trapped: '+P.y);
+  setBlock(x,y+1,z,3);reset();jumping=true;
+  for(let i=0;i<18;i++)physics(1/60);
+  if(P.y!==y)throw Error('Jump passed through torso obstruction: '+P.y);
+  jumping=false;
+  // The same approach and headroom allow a longer leap from slippery ice.
+  const jumpDistance=(floor,row,ceiling)=>{
+   for(let a=20;a<=56;a++){
+    setBlock(a,y-1,row,floor);
+    if(ceiling)setBlock(a,y+2,row,56);
+   }
+   Object.assign(P,{x:23.5,y,z:row+.5,yaw:0,vx:0,vy:0,vz:0,ground:true,fly:false,hp:20,fallPeak:null});
+   qcFootEscapeLayer=null;qcIceJumpCarry=false;bodyHeight=STAND_HEIGHT;joy.x=1;
+   for(let i=0;i<68;i++)physics(1/60);
+   const before=P.x;jumping=true;physics(1/60);jumping=false;
+   for(let i=0;i<70&&!P.ground;i++)physics(1/60);
+   joy.x=0;return P.x-before;
+  };
+  const ice=[jumpDistance(3,38,false),jumpDistance(56,40,false),jumpDistance(3,47,true),jumpDistance(56,49,true)];
+  if(!(ice[1]>ice[0]*1.07&&ice[3]>ice[2]*1.05))throw Error('Ice jump distance: '+JSON.stringify(ice));
+  // Leave creative search fixture in its starting state.
+  show(true);gameMode='creative';
+  if(!matchCreativeItem(LAVA_SOURCE,'лава')||!matchCreativeItem(LAVA_SOURCE,'блок лавы')||matchCreativeItem(LAVA_SOURCE,'ведро лавы'))throw Error('Lava block search');
+  for(const fluid of [LAVA_SOURCE,LAVA_FLOW]){
+   setBlock(41,36,56,fluid,true);Object.assign(P,{x:41.5,y:36,z:59.5,yaw:0,pitch:-.42});
+   pickBlock();if(hotbar[activeSlot]!==LAVA_SOURCE)throw Error('Pick lava '+fluid);
+   const hit=ray(false,false,false,true);
+   if(get(...hit.c)!==fluid)throw Error('Aim at lava '+fluid);
+   qcPlaceBlock(3,hit,fluid);
+   if(get(41,36,56)!==3||lavaSources.has(idx(41,36,56)))throw Error('Solid did not replace lava '+fluid);
+  }
+
+  // Dropping a whole stack from a full inventory frees room immediately.
+  const originalInv=P.inv,originalBar=hotbar.slice(),originalSlot=activeSlot,originalStacks=qcStackSave(),originalRefs=qcHotStackRefs.map(r=>r?.slice()??null);
+  try{
+   P.inv={4:64*QC_INVENTORY_CAP};hotbar.fill(0);activeSlot=0;
+   qcLoadStacks(null);qcSetHotStack(0,4,0);
+   if(qcInventoryUsed()!==QC_INVENTORY_CAP||qcInventoryRoom(LAVA_SOURCE)!==0)throw Error('Full inventory fixture');
+   dropHeldItem(false);
+   if(qcInventoryUsed()!==QC_INVENTORY_CAP)throw Error('Dropping one item freed a non-empty stack');
+   dropHeldItem(true);
+   if(qcInventoryUsed()!==QC_INVENTORY_CAP-1||!qcCreativeAcquire(LAVA_SOURCE,1))throw Error('Dropped stack did not free a slot');
+  }finally{
+   P.inv=originalInv;hotbar=originalBar;activeSlot=originalSlot;qcLoadStacks({invStacks:originalStacks,hotStacks:originalRefs});
+  }
+
   const queries=[['White Disc','Music & lighting',QC_GHAST_DISC],['Незерский кварц','Materials',QC_RS_QUARTZ],['Iron Nugget','Materials',323],['Magenta Dye','Wool & dyes',QC_MAGENTA_DYE]];
   openInv(false,false);
   for(const [query,group,id] of queries){
