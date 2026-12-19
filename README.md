@@ -1,4 +1,4 @@
-[![Version](https://img.shields.io/badge/version-1.4.4-green.svg)](https://github.com/jerseydrush/qubecraft)
+[![Version](https://img.shields.io/badge/version-1.5-green.svg)](https://github.com/jerseydrush/qubecraft)
 [![License](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
 
 # Qubecraft
@@ -7,7 +7,7 @@
 
 Qubecraft is an independent fan project for web browsers and Telegram Mini Apps. It is not owned by, affiliated with, or endorsed by Mojang or Microsoft. Minecraft and associated marks belong to their respective owners.
 
-[English](#english) · [Українська](#українська) · [Русский](#русский) · [Español](#español) · [Changelog 1.4.4](#144)
+[English](#english) · [Українська](#українська) · [Русский](#русский) · [Español](#español) · [Changelog 1.5](#15) · [Multiplayer setup](MULTIPLAYER.md)
 
 ## English
 
@@ -28,7 +28,7 @@ Qubecraft is an independent fan project for web browsers and Telegram Mini Apps.
 - **Worlds and saves:** Normal, flat or single-biome worlds from a seed; new worlds are 128×128, with 96 vertical layers in the Overworld. Saves are local, with JSON export and import. Generation improvements do not replace existing terrain.
 - **Chat:** `/tp x y z`, `/seed`, `/give`, `/gamemode`, `/time`, `/weather`, `/locate` and `/gamerule`. Press ↑ to recall a previous command. The world keeps running while chat is open.
 
-To play locally, open `index.html` in a browser. The page loads Three.js from a CDN, so the first load needs internet.
+To play locally, run `npm ci` followed by `npm start` and open `http://localhost:3000/`. Serve the complete checkout, including `src/`. Three.js is loaded from a CDN.
 
 ## Українська
 
@@ -88,6 +88,18 @@ A pack is one JSON file (`.qcpack` or `.json`, up to 8 MiB), with `format: "qube
 Download the example from Settings → Resource pack. Old texture-only packs still work; Minecraft ZIP packs do not.
 
 ## Changelog
+
+[Modernization and verification](MODERNIZATION.md) · [Standalone server](server/README.md)
+
+### 1.5
+
+- Multiple local worlds, opt-in LAN or relay rooms, in-game player names, chat and a player list with ping and skin portraits.
+- Four built-in skins, exact slider values and main-menu FOV preview.
+- New-world generator v13, four difficulty presets, gentler hostile spawning, and updated podzol/rooted dirt. Older worlds keep their generator and the panorama retains its seed.
+- Off-hand swapping, shields and spawn compasses. Oriented beds, sleep voting, bookshelf drops and lecterns.
+- Smokers and blast furnaces, more fuel options, better fishing and projectile pickup, targeted /kill, and correct drops from combined slabs.
+
+See [multiplayer setup and current limits](MULTIPLAYER.md). The static website does not include a running Internet relay.
 
 ### 1.4.4
 

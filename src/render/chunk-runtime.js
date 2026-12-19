@@ -1,0 +1,171 @@
+'use strict';
+// Chunk scheduler: gameplay mutations enqueue only; mesh work is amortized in rAF.
+// A revision covers every dirtiness path, including world/relay edits and lighting.
+const qc15MeshRevisions=new Map(),qc15MeshJobs=new Map(),qc15MeshLightEdits=new Map();
+class QC15DirtyChunkSet extends Set {
+ add(key){
+  qc15MeshRevisions.set(key,(qc15MeshRevisions.get(key)||0)+1);
+  return super.add(key);
+ }
+}
+const dirtyChunks=new QC15DirtyChunkSet();
+let qc15MeshData=null,qc15MeshApi=null,qc15MeshWorker=null,qc15MeshFlags=null,qc15MeshLightAt=0;
+const qc15MeshMaxJobs=(navigator.deviceMemory>0&&navigator.deviceMemory<=4||navigator.hardwareConcurrency>0&&navigator.hardwareConcurrency<=4)?2:3;
+const qc15MeshStats={workerPlans:0,workerBatches:0,fallbacks:0,slices:0,commits:0,maxSliceMs:0};
+const qc15MeshUrl=path=>new URL('src/render/'+path,document.baseURI);
+if(location.protocol!=='file:')import(qc15MeshUrl('mesher.mjs').href).then(api=>{
+ qc15MeshApi=api;
+ qc15MeshWorker=api.createMeshWorker(qc15MeshUrl('mesh-worker.mjs'),()=>{qc15MeshWorker=null});
+}).catch(()=>{});
+function qc15MarkMeshCell(x,z,radius=1,skip=-1){
+ const minX=Math.max(0,Math.floor((x-radius)/C)),maxX=Math.min(CHUNKS-1,Math.floor((x+radius)/C));
+ const minZ=Math.max(0,Math.floor((z-radius)/C)),maxZ=Math.min(CHUNKS-1,Math.floor((z+radius)/C));
+ for(let cz=minZ;cz<=maxZ;cz++)for(let cx=minX;cx<=maxX;cx++){
+  if(skip>=0&&cx>=Math.floor((x-skip)/C)&&cx<=Math.floor((x+skip)/C)&&
+     cz>=Math.floor((z-skip)/C)&&cz<=Math.floor((z+skip)/C))continue;
+  dirtyChunks.add(cx+cz*CHUNKS);
+ }
+}
+function qc15QueueMeshLight(x,z,radius){
+ if(radius<=1)return;
+ const key=x+N*z;
+ qc15MeshLightEdits.set(key,Math.max(radius,qc15MeshLightEdits.get(key)||0));
+}
+function qc15MeshDirtyLight(now,deadline){
+ if(now<qc15MeshLightAt||!qc15MeshLightEdits.size)return;
+ let processed=0;
+ for(const [key,radius] of qc15MeshLightEdits){
+  qc15MeshLightEdits.delete(key);
+  qc15MarkMeshCell(key%N,key/N|0,radius,1);
+  if(++processed>=16||performance.now()>=deadline)break;
+ }
+ qc15MeshLightAt=now+45;
+}
+function qc15ClearMeshJobs(){
+ for(const job of qc15MeshJobs.values())if(job.request)qc15MeshWorker?.cancel(job.request);
+ qc15MeshJobs.clear();qc15MeshRevisions.clear();qc15MeshLightEdits.clear();qc15MeshData=data;
+}
+function qc15OpaqueMeshFlags(){
+ if(qc15MeshFlags)return qc15MeshFlags;
+ const flags=new Uint8Array(65536);
+ // Only ordinary cubes participate in the worker's conservative culling. Special
+ // shapes/materials/transparent neighbours must reach the legacy emitter.
+ for(const raw of Object.keys(T)){
+  const id=Number(raw);
+  if(id<=0||id>65535||id===56||id===208||id===452||id===QC_BARRIER||
+     SHAPED.has(id)||PLANT.has(id)||QC_GLASS.has(id)||isLava(id)||isWater(id)||isLeaf(id)||
+     QC_PORTAL_BLOCKS.has(id)||id===QC_LILY_PAD||id===QC_CAULDRON||QC_CORAL.has(id)||
+     qcIsPickle(id)||qcSunflower(id)||qcSiftPlantArt.has(id)||qcAquaticFluid(id)!==id)continue;
+  flags[id]=1;
+ }
+ return qc15MeshFlags=flags;
+}
+function qc15FaceSnapshot(cx,cz){
+ const width=C+2,plane=width*width,height=H-MIN_Y,voxels=new Uint16Array(plane*(height+2));
+ const x0=cx*C-1,z0=cz*C-1,fromX=Math.max(0,x0),toX=Math.min(N,x0+width),offsetX=fromX-x0;
+ for(let y=MIN_Y;y<H;y++)for(let dz=0;dz<width;dz++){
+  const z=z0+dz;if(z<0||z>=N)continue;
+  const base=idx(fromX,y,z),write=plane*(y-MIN_Y+1)+dz*width+offsetX;
+  voxels.set(data.subarray(base,base+toX-fromX),write);
+ }
+ return {voxels,flags:qc15OpaqueMeshFlags(),width:C,height};
+}
+function qc15MeshScore(key,target,player){
+ const urgent=dirtyChunks.has(key),d=qcChunkDistance(key);
+ return urgent?(key===target?-750000:key===player?-650000:-300000)+d:(key===target?-110000:key===player?-100000:0)+d;
+}
+function qc15MeshPrepare(key){
+ const cx=key%CHUNKS,cz=key/CHUNKS|0,job={key,cx,cz,revision:qc15MeshRevisions.get(key)||0,phase:'rows'};
+ job.lights={sky:new Map(),faces:new Map(),ambient:new Map(),soft:new Map(),torches:new Map()};
+ qc15MeshJobs.set(key,job);
+ if(qc15MeshWorker){
+  const payload=qc15FaceSnapshot(cx,cz);
+  job.phase='visibility';
+  job.request=qc15MeshWorker.submit('faces',payload,[payload.voxels.buffer],plan=>{
+   if(qc15MeshJobs.get(key)!==job)return;
+   if(plan)qc15MeshStats.workerPlans++;else qc15MeshStats.fallbacks++;
+   job.plan=plan;job.phase='rows';job.request=0;
+  });
+  if(!job.request)job.phase='rows';
+ }else qc15MeshStats.fallbacks++;
+ return job;
+}
+function qc15MeshTypedBatches(geo){
+ return geo.map((batch,type)=>{
+  if(!batch.i.length)return null;
+  const IndexType=batch.p.length/3>65535?Uint32Array:Uint16Array;
+  const packed={type,p:new Float32Array(batch.p),u:new Float32Array(batch.u),c:new Float32Array(batch.c),i:new IndexType(batch.i)};
+  if(type===0)packed.source=new Float32Array(batch.source);
+  if(type===6)packed.saw=new Float32Array(batch.saw);
+  if(type===7)packed.book=new Float32Array(batch.book);
+  return packed;
+ });
+}
+function qc15MeshAdvance(job,deadline){
+ if(job.phase==='rows'){
+  job.rows??=qcBuildMeshRows(job.cx,job.cz,job.plan);
+  const begin=performance.now();
+  qcMeshLighting=job.lights;qcLavaLightCache.clear();qcLavaLightBuilding=true;
+  try{
+   do{
+    const next=job.rows.next();
+    if(next.done){job.geometry=next.value;job.phase='typed';break;}
+   }while(performance.now()<deadline);
+  }finally{
+   qcMeshLighting=null;qcLavaLightCache.clear();qcLavaLightBuilding=false;
+   qc15MeshStats.slices++;qc15MeshStats.maxSliceMs=Math.max(qc15MeshStats.maxSliceMs,performance.now()-begin);
+  }
+ }
+ if(job.phase==='typed'&&performance.now()<deadline){
+  if(!qc15MeshWorker||!qc15MeshApi){job.phase='publish';return;}
+  const batches=qc15MeshTypedBatches(job.geometry);
+  job.phase='packing';
+  job.request=qc15MeshWorker.submit('pack',{batches,centerX:(job.cx+.5)*C,centerZ:(job.cz+.5)*C},qc15MeshApi.batchTransfers(batches),packed=>{
+   if(qc15MeshJobs.get(job.key)!==job)return;
+   if(packed)qc15MeshStats.workerBatches++;
+   job.packed=packed;job.phase='publish';job.request=0;
+  });
+  if(!job.request)job.phase='publish';
+ }
+ if(job.phase==='publish'&&performance.now()<deadline){
+  qcInstallChunkMesh(job.cx,job.cz,scene,chunks,mats,job.packed||job.geometry,!!job.packed);
+  qc15MeshJobs.delete(job.key);dirtyChunks.delete(job.key);qcWorldMeshQueue.delete(job.key);qc15MeshStats.commits++;
+ }
+}
+function flushChunks(){
+ const profile=typeof qcQualityProfile!=='undefined'?qcQualityProfile?.name:null;
+ const now=performance.now(),deadline=now+(profile==='low'?2:profile==='high'?4:3);
+ if(qc15MeshData!==data)qc15ClearMeshJobs();
+ qc15MeshDirtyLight(now,deadline);
+ if(!dirtyChunks.size&&!qcWorldMeshQueue.size)return;
+ for(const [key,job] of qc15MeshJobs)if((qc15MeshRevisions.get(key)||0)!==job.revision){
+  if(job.request)qc15MeshWorker?.cancel(job.request);
+  qc15MeshJobs.delete(key);
+ }
+ const maxDistance=(cfg.dist+18)**2,player=(Math.floor(P.x/C)+Math.floor(P.z/C)*CHUNKS);
+ const target=mark.visible?Math.floor(mark.position.x/C)+Math.floor(mark.position.z/C)*CHUNKS:-1;
+ function pick(excludeOnline){
+  let picked=-1,score=Infinity;
+  for(const source of [dirtyChunks,qcWorldMeshQueue])for(const key of source){
+   const job=qc15MeshJobs.get(key);
+   if(excludeOnline&&job||!excludeOnline&&(!job||job.phase==='visibility'||job.phase==='packing')||qcChunkDistance(key)>=maxDistance)continue;
+   const current=qc15MeshScore(key,target,player);
+   if(current<score){picked=key;score=current;}
+  }
+  return picked;
+ }
+ const next=pick(true);
+ if(next>=0&&performance.now()<deadline){
+  if(qc15MeshJobs.size>=qc15MeshMaxJobs&&dirtyChunks.has(next)){
+   let worst=null,worstScore=qc15MeshScore(next,target,player)+.1;
+   for(const job of qc15MeshJobs.values()){
+    const score=qc15MeshScore(job.key,target,player);
+    if(score>worstScore){worst=job;worstScore=score;}
+   }
+   if(worst){if(worst.request)qc15MeshWorker?.cancel(worst.request);qc15MeshJobs.delete(worst.key);}
+  }
+  if(qc15MeshJobs.size<qc15MeshMaxJobs)qc15MeshPrepare(next);
+ }
+ const ready=pick(false);
+ if(ready>=0&&performance.now()<deadline)qc15MeshAdvance(qc15MeshJobs.get(ready),deadline);
+}

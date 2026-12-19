@@ -1,0 +1,76 @@
+'use strict';
+// Qubecraft audio: synth. Ordered compatibility script for the existing gameplay bindings.
+
+/* WebAudio synthesizer + gentle ambient */
+let audio,ambStarted=false,ambGain,noise,qcAudioGesture=false;
+function startAmbient(){qcStartSound()}
+const QC_SYNTH_TONES={
+   click:['square',520,520,.05,.07],brk:['sawtooth',160,90,.08,.11],plc:['square',300,360,.06,.08],
+   jump:['sine',240,480,.05,.12],hurt:['sawtooth',140,60,.12,.18],eat:['triangle',420,620,.07,.12],
+   hit:['square',210,110,.08,.1],step:['triangle',110,80,.02,.04],hiss:['sawtooth',600,200,.1,.35],
+   craft:['sine',440,660,.07,.15],thunder:['sawtooth',90,35,.45,.9]
+  };
+Object.assign(QC_SYNTH_TONES,{
+   'portal-nether':['triangle',110,73,.075,.8],
+   'portal-end':['sine',227,113,.08,.72],
+   'portal-sift':['sine',493,620,.071,.62],
+   'step-water':['sine',570,240,.042,.128],
+   'step-soft':['triangle',175,68,.035,.087],
+   'step-stone':['triangle',375,155,.04,.073],
+   rabbit:['sine',950,530,.042,.10],
+   'rabbit-hop':['triangle',275,125,.027,.067],
+   bow:['triangle',1230,146,.052,.115],
+   throw:['sine',620,195,.035,.095]
+  });
+function sfx(type,src){
+ if(type==='mob'&&qcMobVoice(src))return;
+ qcCaption(type,src);if(!cfg.snd)return;
+ if(qcPackFx(type,cfg.vol))return;
+ if(type==='blab'||type==='blab-pet'){qcBlabTone(type,src);return}
+ startAmbient();if(!cfg.vol)return;
+ safe(()=>{
+  if(!audio||audio.state!=='running')return;
+  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
+  const [tp,f1,f2,vol,dur]=type==='mob'?['triangle',180+Math.random()*140,120+Math.random()*80,.04,.12]:QC_SYNTH_TONES[type]||QC_SYNTH_TONES.click;
+  o.type=tp;o.frequency.setValueAtTime(f1,t);o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+  g.gain.setValueAtTime(Math.max(.001,vol*cfg.vol),t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(audio.destination);o.onended=()=>{o.disconnect();g.disconnect()};o.start(t);o.stop(t+dur+.01);
+ });
+}
+
+function qcStartSound(){
+ if(!qcAudioGesture||!cfg.snd||document.hidden)return;
+ safe(()=>{
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  if(audio.state==='suspended'||audio.state==='interrupted')audio.resume().catch(()=>{});
+  if(qcAudio.voices)return;
+  const master=audio.createGain(),bed=audio.createGain(),wind=audio.createGain(),filter=audio.createBiquadFilter(),recordGain=audio.createGain(),menuGain=audio.createGain();
+  qcAudio.voices=[audio.createOscillator(),audio.createOscillator()];
+  qcAudio.voices.forEach((o,i)=>{o.type='sine';o.frequency.value=i?165:110;o.connect(bed);o.start()});
+  const buf=audio.createBuffer(1,audio.sampleRate*2,audio.sampleRate),samples=buf.getChannelData(0);
+  for(let i=0,prev=0;i<samples.length;i++){prev=.33*(Math.random()*2-1)+.67*prev;samples[i]=prev}
+  const source=audio.createBufferSource();source.buffer=buf;source.loop=true;filter.type='lowpass';filter.frequency.value=530;
+  master.gain.value=bed.gain.value=wind.gain.value=recordGain.gain.value=menuGain.gain.value=0;
+  source.connect(filter).connect(wind).connect(master);bed.connect(master);master.connect(audio.destination);recordGain.connect(audio.destination);menuGain.connect(audio.destination);source.start();
+  qcAudio.bed=bed;qcAudio.wind=wind;qcAudio.filter=filter;qcAudio.recordGain=recordGain;qcAudio.menuGain=menuGain;
+  ambGain=master;ambStarted=true;
+ });
+}
+function qcChime(f,h=.29,v=.06,delay=0,shape='sine',dest=null){
+ if(!audio||audio.state!=='running'||!cfg.snd)return;
+ const t=audio.currentTime+Math.max(0,delay),o=audio.createOscillator(),g=audio.createGain();
+ o.type=shape;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(.0001,t);
+ g.gain.linearRampToValueAtTime(Math.max(.001,v),t+.016);
+ g.gain.exponentialRampToValueAtTime(.0001,t+h);
+ o.connect(g).connect(dest||audio.destination);o.onended=()=>{o.disconnect();g.disconnect()};o.start(t);o.stop(t+h+.024);
+}
+
+function qcNoiseBuffer(){
+ if(!noise){
+  noise=audio.createBuffer(1,audio.sampleRate/2,audio.sampleRate);
+  const samples=noise.getChannelData(0);
+  for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+ }
+ return noise;
+}
+
