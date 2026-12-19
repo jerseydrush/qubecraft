@@ -158,7 +158,7 @@ function qc15RemoveAvatar(id){
  const a=qc15Avatars.get(id);if(!a)return;
  scene.remove(a.root);a.root.traverse(o=>{
   if(o.geometry&&!o.isSprite)o.geometry.dispose();
-  if(o.material?.map)o.material.map.dispose();o.material?.dispose();
+  for(const material of Array.isArray(o.material)?o.material:[o.material]){material?.map?.dispose();material?.dispose();}
  });qc15Avatars.delete(id);
 }
 function qc15ClearRemote(){
@@ -189,7 +189,13 @@ function qc15Avatar(id,p){
   const mesh=new THREE.Mesh(new THREE.BoxGeometry(w*units,h*units,d*units),new THREE.MeshBasicMaterial({map:tex2}));
   const joint=new THREE.Group();joint.position.set(x,y,z);joint.add(mesh);pose.add(joint);return [joint,mesh];
  }
- const [head]=add(8,8,8,0,1.57,0,8,8);add(8,12,4,0,1.015,0,20,20);
+ const head=new THREE.Group();head.position.y=1.57;pose.add(head);
+ const headUV=[0,0,8,8,8],headOverlay=[32,0];
+ const headMesh=new THREE.Mesh(new THREE.BoxGeometry(8*units,8*units,8*units),
+  skin?Array.from({length:6},()=>new THREE.MeshBasicMaterial({color:0xffffff,alphaTest:.25})):new THREE.MeshBasicMaterial({color:0x60a6be}));
+ head.add(headMesh);
+ if(skin)qcApplyWorldAvatarSkin(skin,[{mesh:headMesh,uv:headUV,overlay:headOverlay}]);
+ add(8,12,4,0,1.015,0,20,20);
  const limbs=[add(4,12,4,-.335,1.35,0,44,20),add(4,12,4,.335,1.35,0,36,52),
               add(4,12,4,-.112,.68,0,4,20),add(4,12,4,.112,.68,0,20,52)];
  for(const [,mesh] of limbs)mesh.position.y=-.336;
@@ -205,12 +211,12 @@ function qc15DrawAvatars(dt){
   const [x,y,z,yaw,pitch]=a.target;
   const d=Math.hypot(a.root.position.x-x,a.root.position.z-z);
   const smoothing=d>8?1:1-Math.exp(-Math.max(dt,0)*17);
-  a.root.position.lerp(new THREE.Vector3(x,y,z),smoothing);a.root.rotation.y=yaw+Math.PI;
-  a.pose.rotation.x=a.bed?-Math.PI/2:0;a.pose.position.y=a.bed?.2:0;
-  a.root.children[1].position.y=a.bed?.75:2.15;a.head.rotation.x=a.bed?0:-pitch;
+  a.root.position.lerp(new THREE.Vector3(x,y,z),smoothing);a.root.rotation.y=yaw;
+  a.pose.rotation.x=a.bed?Math.PI/2:0;a.pose.position.set(0,a.bed?.2:0,a.bed?-.85:0);
+  a.root.children[1].position.y=a.bed?.75:2.15;a.head.rotation.x=a.bed?0:pitch;
   a.walking+=dt*9;
   for(const [i,[joint]] of a.limbs.entries())joint.rotation.x=a.bed?0:Math.sin(a.walking)*(i===0||i===3?1:-1)*Math.min(.6,d*2.5);
-  const light=qcEntityLight(x,y,z);a.pose.traverse(o=>{if(o.isMesh)o.material.color.setScalar(light)});
+  const light=qcEntityLight(x,y,z);a.pose.traverse(o=>{if(!o.isMesh)return;if(Array.isArray(o.material))for(const material of o.material)material.color.setScalar(light);else o.material.color.setScalar(light);});
  }
 }
 function qc15Snapshot(r,id){

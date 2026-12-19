@@ -2584,6 +2584,23 @@ function qcSpecialInteract(put,held){
 
 const soft=id=>!id||id===QC_POWDER_SNOW||id===QC_REDSTONE_TORCH||id===QC_STRING||id===9||id===210||QC_CARPETS.has(id)||QC_PORTAL_BLOCKS.has(id)||PLANT.has(id)||qcIsTorch(id)||QC_LANTERNS.has(id)||id===81||isSnowLayer(id)||isLava(id);
 const qcChorusFlowerBox=[[4,3,4,12,13,12]];
+// Generated doorways keep their own orientation, independent of which jambs are still standing.
+const qcVillageDoorways=new Map();
+function qcVillageDoorway(x,y,z,id){
+ const door=qcVillageDoorways.get(idx(x,y,z));
+ return door&&(door.base===id||DOOR_OPEN.get(door.base)===id)?door:null;
+}
+function qcLegacyDoorBottom(x,y,z,id){
+ const village=qcVillageDoorway(x,y,z,id);if(village)return village.y;
+ let bottom=y;while(bottom>MIN_Y&&get(x,bottom-1,z)===id)bottom--;
+ return y-((y-bottom)&1);
+}
+function qcLegacyDoorMateY(x,y,z,id){
+ const bottom=qcLegacyDoorBottom(x,y,z,id),mateY=y===bottom?y+1:y-1,mate=get(x,mateY,z);
+ if(mate===id)return mateY;
+ const village=qcVillageDoorway(x,y,z,id);
+ return village&&(mate===village.base||mate===DOOR_OPEN.get(village.base))?mateY:null;
+}
 function boxes(x,y,z,id){
  if(qcIsPickle(id))return qcPickleModel(id);
  const coral=QC_CORAL.get(id);if(coral?.form)return coral.shape;
@@ -2632,7 +2649,7 @@ function boxes(x,y,z,id){
   return parts;
  }
  if(id===49)return[[0,0,0,16,8,16],[0,8,8,16,16,16]];
- const full=(a,b)=>{const n=get(a,y,b);return !soft(n)&&!SHAPED.has(n)};
+ const full=(a,b,level=y)=>{const n=get(a,level,b);return !soft(n)&&!SHAPED.has(n)};
  if(FENCE.has(id)){
   const o=[[6,0,6,10,16,10]],link=(a,b)=>qcWallLink(x,y,z,a-x,b-z);
   for(const h of [6,12]){
@@ -2645,7 +2662,11 @@ function boxes(x,y,z,id){
  if(GATE.has(id))return[[0,5,7,16,15,9]];
  if(OPEN_GATE.has(id))return[[0,5,7,2,15,16],[14,5,7,16,15,16]];
  if(DOOR.has(id)){
-  const ax=full(x-1,z)||full(x+1,z),open=OPEN_DOOR.has(id);
+  const open=OPEN_DOOR.has(id),door=qcVillageDoorway(x,y,z,id);
+  if(door)return [open?(door.entry>0?[0,0,0,3,16,16]:[13,0,0,16,16,16]):
+   (door.entry>0?[0,0,13,16,16,16]:[0,0,0,16,16,3])];
+  const bottom=qcLegacyDoorBottom(x,y,z,id);
+  const ax=full(x-1,z,bottom)||full(x+1,z,bottom)||full(x-1,z,bottom+1)||full(x+1,z,bottom+1);
   return[open?(ax?[0,0,0,3,16,16]:[0,0,0,16,16,3]):(ax?[0,0,6,16,16,9]:[6,0,0,9,16,16])];
  }
  return[[0,0,0,16,16,16]];
@@ -4532,7 +4553,7 @@ function qcPowderDriftDepth(x,z){
 }
 function* generateTerrain(surfacePreview=false){
  if(!surfacePreview){
-  qcAzaleaSurfaceHeights=null;qcVillageSites.length=0;qcIglooVillagers.length=0;
+  qcAzaleaSurfaceHeights=null;qcVillageSites.length=0;qcVillageDoorways.clear();qcIglooVillagers.length=0;
   qcHives.clear();qcGeneratedHives.clear();qcAxolotlPools.length=0;
  }
  if(qcDimension()!=='overworld'){yield* qcGenerateDimension();return}
@@ -4771,11 +4792,17 @@ function qcVillageStairPair(roof){
  }
  return result;
 }
-function qcVillageHouse(centerX,centerZ,floor,offset,style,roofEdges){
+function qcVillageHouse(centerX,centerZ,floor,offset,style,roofEdges,closeNewDoors){
  const [deltaX,deltaZ,role]=offset,[beam,wall,door,stone]=style;
  const x=centerX+deltaX,z=centerZ+deltaZ,entry=deltaZ<0?1:-1,level=floor+1;
  const put=(dx,dy,dz,id)=>{data[idx(x+dx,level+dy,z+dz)]=id};
- const windowBlock=QC_CLEAR_PANE,roof=wall;
+ const windowBlock=QC_CLEAR_PANE,roof=wall,doorway={y:level,base:door,entry};
+ for(let half=0;half<2;half++){
+  const key=idx(x,level+half,z+entry*3);
+  qcVillageDoorways.set(key,doorway);
+  // Keep old seed-plus-edits baselines (including old clients); new worlds store closed doors as ordinary edits.
+  if(closeNewDoors)edits[key]=door;
+ }
  for(let dz=-3;dz<=3;dz++)for(let dx=-3;dx<=3;dx++){
   put(dx,-1,dz,wall);
   if(Math.abs(dx)!==3&&Math.abs(dz)!==3)continue;
@@ -4799,8 +4826,8 @@ function qcVillageHouse(centerX,centerZ,floor,offset,style,roofEdges){
  const home=[x-1,level,z-entry],work=[x+1,level,z-entry];
  return {home,work,role};
 }
-function qcGenerateVillages(){
- qcVillageSites.length=0;
+function qcGenerateVillages(closeNewDoors=false){
+ qcVillageSites.length=0;qcVillageDoorways.clear();
  const heights=qcAzaleaSurfaceHeights;
  if(generatorVersion<15||qcDimName!=='overworld'||!heights||!qcStructuresEnabled()||worldConfig.type==='flat')return;
  const candidates=[];
@@ -4833,7 +4860,7 @@ function qcGenerateVillages(){
    if(!channel)data[idx(x+dx,floor+1,z+dz)]=QC_WHEAT_START+1+Math.floor(qcCaveRandom(x+dx,19004,z+dz)*3);
   }
   const edges=qcVillageStairPair(roof);
-  const houses=qcVillageLots.map(lot=>qcVillageHouse(x,z,floor,lot,style,edges));
+  const houses=qcVillageLots.map(lot=>qcVillageHouse(x,z,floor,lot,style,edges,closeNewDoors));
   qcVillageSites.push({id:'village-'+x+'-'+z,center:[x,floor+1,z],houses});
   if(qcVillageSites.length>=2)break;
  }
@@ -5990,10 +6017,8 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
   const joined=qcJoinedChestId(id)?qcChestJoin(x,y,z,id):null;
   const panel=QC_PANEL_FORMS.get(id),texturedTorch=qcIsTorch(id),wallTorch=texturedTorch&&qcTorchMount(x,y,z)>0;
   let doorHalf=panel?.door?Number(panel.upper):-1;
-  if(DOOR.has(id)){
-   let below=y;while(below>MIN_Y&&get(x,below-1,z)===id)below--;
-   doorHalf=(y-below)&1;
-  }
+  const villageDoor=DOOR.has(id)?qcVillageDoorway(x,y,z,id):null;
+  if(DOOR.has(id))doorHalf=y-(villageDoor?.y??qcLegacyDoorBottom(x,y,z,id));
   const litOre=qcDeepRedOre(id)&&qc14OreGlow.has(idx(x,y,z));
   const bedCell=id===48||id===116,bedKey=bedCell?idx(x,y,z):0;
   const bedDir=bedCell?(qc15BedDirs.get(bedKey)||0):0;
@@ -6030,7 +6055,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
    let doorFace;
    if(doorHalf>=0&&!n[1]){
     const longX=bx[3]-bx[0]>bx[5]-bx[2];
-    const front=panel?QC_PANEL_AXES[panel.door&&panel.open?(panel.dir+1)%4:panel.dir]:longX?[0,1]:[1,0];
+    const front=panel?QC_PANEL_AXES[panel.door&&panel.open?(panel.dir+1)%4:panel.dir]:villageDoor?(longX?[0,villageDoor.entry]:[villageDoor.entry,0]):longX?[0,1]:[1,0];
     if(n[0]===front[0]&&n[2]===front[1])doorFace='front';else if(n[0]===-front[0]&&n[2]===-front[1])doorFace='back';
    }
    const partTile=Array.isArray(bx[6])?bx[6][n[1]>0?0:n[1]<0?2:1]:bx[6];
@@ -6632,8 +6657,8 @@ function qcGameBlast(x,y,z,cause,owner=null,mobTriggered=false){
     if(id===48&&get(a,b,c+1)===116)setBlock(a,b,c+1,0,true);
     if(id===116&&get(a,b,c-1)===48)setBlock(a,b,c-1,0,true);
     if(!QC_PANEL_FORMS.has(id)&&DOOR.has(id)){
-     const dy=get(a,b-1,c)===id?-1:get(a,b+1,c)===id?1:0;
-     if(dy)setBlock(a,b+dy,c,0,true);
+     const mateY=qcLegacyDoorMateY(a,b,c,id);
+     if(mateY!==null)setBlock(a,mateY,c,0,true);
     }
     if(id===56&&qcFrostWalkIce.has(idx(a,b,c)))qcThawWalkIce(a,b,c);else setBlock(a,b,c,0);if(qcLeafTreeTrunks.has(id))queueLeaves(a,b,c);
    }

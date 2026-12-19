@@ -161,6 +161,57 @@ try{
   }
  }
  console.log('PASS all 15 bed inventory colors, explicit resource-pack icon priority, held bed and both placed halves in all four facings');
+ const skins=await tab.run(`(()=>{
+  const bytes=canvas=>Array.from(canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data);
+  const rectBytes=(canvas,[x,y,w,h])=>Array.from(canvas.getContext("2d").getImageData(x,y,w,h).data);
+  const same=(a,b)=>a.join()===b.join();
+  const uv=qcAvatarUV([0,0,8,8,8]),results=[];
+  const roster=qc15Roster.slice();
+  qc15SkinPresets();
+  for(const id of Object.keys(qc15SkinLabels)){
+   const art=qc15BuiltInSkin(id);
+   qc15ChooseSkin(id);
+   const localMaps=qcAvatarHead.children.find(child=>Array.isArray(child.material)&&child.material[0].map.image.width===8).material.map(m=>m.map.image);
+   const expected=uv.map(r=>rectBytes(art,r));
+   const preset=document.querySelector("[data-skin="+id+"] canvas");
+   const expectedPreview=qcSkinNew(16,16),previewCtx=expectedPreview.getContext("2d");
+   previewCtx.imageSmoothingEnabled=false;qcSkinLayer(previewCtx,art,uv[5],null,0,0,16,16);
+   qc15RosterSet([...roster,{id:"skin-test",nick:"Skin Test",skin:id,ping:0}]);
+   const remote=qc15Avatar("skin-test",[4,20,4,.7,.3]);
+   const materials=remote.head.children[0].material,remoteMaps=materials.map(m=>m.map.image);
+   const disposal=[0,0];
+   for(const m of materials){m.addEventListener("dispose",()=>disposal[0]++);m.map.addEventListener("dispose",()=>disposal[1]++);}
+   qc15DrawAvatars(.1);
+   const aim=remote.root.rotation.y===.7&&remote.head.rotation.x===.3;
+   let sleeping=true;
+   for(const [dx,dz] of QC15_BED_DIRS){
+    qc15MoveAvatar("skin-test",[25,20,25,Math.atan2(dx,dz),0],true);qc15DrawAvatars(.1);
+    remote.root.updateMatrixWorld(true);
+    const head=remote.head.getWorldPosition(new THREE.Vector3()).sub(remote.root.position);
+    const faceUp=new THREE.Vector3(0,0,-1).applyQuaternion(remote.head.getWorldQuaternion(new THREE.Quaternion()));
+    sleeping&&=Math.abs(head.x-.72*dx)<.001&&Math.abs(head.z-.72*dz)<.001&&faceUp.y>.999;
+   }
+   qc15RemoveAvatar("skin-test");
+   results.push({id,unique:new Set(expected.map(a=>a.join())).size,allOpaque:expected.every(face=>face.every((v,i)=>i%4!==3||v===255)),
+    local:localMaps.every((c,i)=>same(bytes(c),expected[i])),
+    remote:remoteMaps.every((c,i)=>same(bytes(c),expected[i])),
+    preview:same(bytes(preset),bytes(expectedPreview)),aim,sleeping,disposal});
+  }
+  qc15RosterSet(roster);
+  // Imported player PNGs still use their supplied front and transparent overlays.
+  const custom=qcSkinNew(64,64),c=custom.getContext("2d");
+  c.fillStyle="#112233";c.fillRect(8,8,8,8);c.fillStyle="#ff0088";c.fillRect(40,8,1,1);
+  qcApplySkin(custom);const customFace=qcAvatarHead.children.find(child=>Array.isArray(child.material)&&child.material[0].map.image.width===8).material[5].map.image;
+  const imported=[rectBytes(customFace,[0,0,1,1]),rectBytes(customFace,[1,0,1,1])];
+  qc15ChooseSkin("explorer");return {results,imported};
+ })()`);
+ assert.deepEqual(skins.results.map(row=>row.id),['explorer','ranger','miner','diver']);
+ for(const row of skins.results){
+  assert(row.unique>=5&&row.allOpaque&&row.local&&row.remote&&row.preview&&row.aim&&row.sleeping,JSON.stringify(row));
+  assert.deepEqual(row.disposal,[6,6]);
+ }
+ assert.deepEqual(skins.imported,[[255,0,136,255],[17,34,51,255]]);
+ console.log('PASS preset heads in selection menu, local third-person and remote avatars, disposal and imported PNG overlay');
  if(process.env.QC_RENDER_LIFECYCLE==='1'){
   const life=await tab.run("(async()=>{\n const rules={...DEFAULT_RULES,doMobSpawning:false};\n const enter=seed=>qcEnterWorld([true,null,seed,'creative',{type:'flat',biome:'Plains',structures:false},rules],'overworld');\n if(!await enter(68570))throw Error('Could not start disposable world');\n playing=false;\n const watched={},watch=(key,object)=>{watched[key]=0;object.addEventListener('dispose',()=>watched[key]++)};\n const woodCalls=[],drawWood=qcAnimateDimWoodEnds;\n qcAnimateDimWoodEnds=phase=>{woodCalls.push(phase);return drawWood(phase)};\n try{for(const t of [12000,12200,12400,12600,12800,13000,13201])qcAnimateLiquids(t)}\n finally{qcAnimateDimWoodEnds=drawWood}\n const oldChunk=chunks.filter(Boolean).flat()[0];if(!oldChunk)throw Error('Warm world has no chunks');\n watch('chunk',oldChunk.geometry);watch('worldMaterial',oldChunk.material);\n const bolt=qcArrowModel();let firstBolt;bolt.traverse(o=>{if(o.geometry&&!firstBolt)firstBolt=o});\n watch('bolt',firstBolt.geometry);scene.add(bolt);qcMobShots.push({mesh:bolt});\n const elemental=new THREE.Mesh(qcShotGeo,new THREE.MeshBasicMaterial());watch('sharedShotGeo',qcShotGeo);watch('shotMat',elemental.material);scene.add(elemental);qcMobShots.push({mesh:elemental});\n qcMakeParticles(P.x,P.y,P.z,'#ffffff',2);watch('particleMat',particles[0].m.material);watch('sharedParticleGeo',pGeo);\n qcEffectBubble(P,{color:0xffa500});watch('bubbleMap',qcBubbleFxTexture);watch('bubbleMats',qcEffectBubbles[0].sprite.material);\n const id=[...QC_SPLASH_POTIONS.keys()][0];qcThrowSplash(id);watch('potionMap',qcItemDropTexture(id));watch('potionMat',qcSplashShots[0].mesh.material);\n spawnDrop(P.x+.7,P.y,P.z,QC_CARVED_PUMPKIN);\n const g=qcDropModels.get(QC_CARVED_PUMPKIN);let mesh;g.traverse(o=>{if(o.geometry&&!mesh)mesh=o});\n watch('dropMesh',mesh.geometry);watch('dropSharedMaterial',mesh.material);\n handItem=qcMakeHeld(QC_CARVED_PUMPKIN);qcHeldModels.set(QC_CARVED_PUMPKIN,handItem);heldPivot.add(handItem);\n let hand;handItem.traverse(o=>{if(o.geometry&&!hand)hand=o});watch('handMesh',hand.geometry);\n const spriteM=new THREE.Sprite(new THREE.SpriteMaterial());watch('spriteGeom',spriteM.geometry);watch('spriteMat',spriteM.material);disposeMesh(spriteM);\n if(!await enter(68571))throw Error('Could not switch disposable world');\n return {watched,woodCalls:woodCalls.length,state:{mobs:qcMobShots.length,particles:particles.length,splashes:qcSplashShots.length,bubbles:qcEffectBubbles.length,oldChunk:!!oldChunk.parent,holding:!!handItem,dropModel:qcDropModels.has(QC_CARVED_PUMPKIN)}};\n})()");
   assert.equal(life.woodCalls,2);

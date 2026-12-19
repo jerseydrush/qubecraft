@@ -1981,7 +1981,7 @@ function* qcStartWorldSteps(fresh,custom,customSeed,customMode,newConfig,newRule
  qcNaturalSpikeRoots.length=0;yield* qcGenerateWorldSteps();yield [1,24];
  qcGenerateOverworldGates();qcPrepareSiftSave(s);yield;
  qcRedstoneDeposits();qcMagmaDeposits();qcLapisDeposits();qcBalanceDiamondOre();yield [1,34];
- yield* qcGenerateDeepslate();yield* qcSupplementalSulfurPools();qcAzaleaSurface();qcCompleteNativeSpikes();qcOceanRuins();qcCoralReef();qcGenerateSiftCoral();qcGeneratePickles();qcDirtPockets();yield* qcMountainOrePass();qcGenerateVillages();qcGenerateIgloos();yield [2,44];
+ yield* qcGenerateDeepslate();yield* qcSupplementalSulfurPools();qcAzaleaSurface();qcCompleteNativeSpikes();qcOceanRuins();qcCoralReef();qcGenerateSiftCoral();qcGeneratePickles();qcDirtPockets();yield* qcMountainOrePass();qcGenerateVillages(!s);qcGenerateIgloos();yield [2,44];
  for(const k in edits)data[k]=edits[k];
  qcFrostWalkIce.clear();qcFrostWalkClock=qcFrostWalkMeltClock=0;
  for(const row of (Array.isArray(s?.qcFrostWalkIce)?s.qcFrostWalkIce:[]).slice(0,QC_FROST_WALK_CAP)){
@@ -7139,7 +7139,7 @@ function qcActImpl(put,done,frameChecked=false){
   if(QC_PANEL_FORMS.has(target)&&!sneakDown()){qcPanelToggle(h.c,target);return true}
   if((GATE.has(target)||OPEN_GATE.has(target)||DOOR.has(target))&&!(sneakDown()&&QC_CARPETS.has(id))){
    const to=(QC_BAMBOO_GATE_FORMS.get(target)?.isOpen?QC_BAMBOO_GATE_FORMS.get(target).closed:0)||GATE.get(target)||DOOR_OPEN.get(target)||canonical(target),[x,y,z]=h.c;
-   if(DOOR.has(target))for(const d of [-1,1])if(get(x,y+d,z)===target)setBlock(x,y+d,z,to);
+   if(DOOR.has(target)){const mateY=qcLegacyDoorMateY(x,y,z,target);if(mateY!==null)setBlock(x,mateY,z,to);}
    setBlock(x,y,z,to);sfx('plc');return true;
   }
   if(target===78&&id===79){ignite(...h.c,2.5);qcWearItem(id);sfx('hiss');return true}
@@ -7197,7 +7197,7 @@ function qcActImpl(put,done,frameChecked=false){
   const qc15SlabDrop=qc15DoubleSlabs.get(idx(...h.c));
   const qcBedDrop=(target===48||target===116)?qcBedColors.get(idx(...h.c)):null;
   if(target===48||target===116){const mate=qc15BedPair(h.c,target);if(get(...mate)===(target===48?116:48))setBlock(...mate,0);}
-  if(DOOR.has(target))for(const d of [-1,1])if(get(h.c[0],h.c[1]+d,h.c[2])===target)setBlock(h.c[0],h.c[1]+d,h.c[2],0);
+  if(DOOR.has(target)){const [x,y,z]=h.c,mateY=qcLegacyDoorMateY(x,y,z,target);if(mateY!==null)setBlock(x,mateY,z,0);}
   setBlock(...h.c,target===81?9:0);
   for(let y=h.c[1]+1;;y++){
    const up=get(h.c[0],y,h.c[2]);if(up===QC_COBWEB||qcAquaticPlant(up)||qcIsBerryVine(up)||qcNetherVineDir(up)||qcLadders.has(up)||qcIsChorus(up)||!PLANT.has(up)&&up!==61&&!isSnowLayer(up))break;
@@ -9813,12 +9813,45 @@ function qcSkinLanguage(){
  $('qc-skin-example').textContent=qc13Text('Download example skin','Скачать пример скина','Завантажити приклад скіна','Descargar ejemplo de aspecto');
  $('qc-skin-status').textContent=labels[{saved:6,bad:7,volatile:8}[qcSkinLanguage.status]]||'';if(qc15SkinPresets.ready)qc15SkinPresets();
 }
+function qcPaintPresetHead(id,p,palette){
+ const [ink,hair,skin,light,shade,coat,edge,stripe,scarf,scarfDark]=palette;
+ const side=(x,c)=>p(x,8,8,8,c),face=(x,y,w,h,c)=>p(8+x,8+y,w,h,c);
+ const stripes=(x,y,ys,c)=>{for(const offset of ys)p(x,y+offset,8,1,c)};
+ // The head UV atlas has a top/underside row and four independent side faces.
+ p(8,0,8,8,hair);p(16,0,8,8,shade);
+ side(0,skin);side(8,light);side(16,skin);side(24,hair);
+ p(0,8,8,3,hair);p(16,8,8,3,hair);p(0,13,3,3,hair);p(21,13,3,3,hair);
+ p(4,11,2,4,shade);p(18,11,2,4,shade);p(4,12,1,2,light);p(19,12,1,2,light);
+ p(26,13,4,1,ink);p(24,15,8,1,shade);
+ face(0,0,8,2,hair);face(0,2,1,2,hair);face(7,1,1,3,hair);
+ face(1,3,2,1,ink);face(5,3,2,1,ink);face(3,6,2,1,shade);face(0,7,8,1,skin);
+ if(id==='ranger'){
+  p(8,0,8,8,edge);p(9,1,6,3,coat);p(11,0,2,8,stripe);
+  for(const x of [0,16,24]){side(x,edge);p(x+1,9,6,5,coat);p(x,15,8,1,ink)}
+  face(0,0,8,2,coat);face(0,1,1,6,edge);face(7,1,1,6,edge);face(2,0,4,1,stripe);
+  p(2,9,2,1,stripe);p(19,10,4,1,stripe);p(27,9,2,6,edge);
+ }else if(id==='miner'){
+  p(8,0,8,8,scarf);p(11,0,2,8,stripe);p(9,1,1,5,scarfDark);
+  for(const x of [0,8,16,24]){p(x,8,8,2,scarf);p(x,10,8,1,scarfDark)}
+  face(2,0,4,2,ink);face(3,0,2,1,'#fff0a9');face(1,3,2,1,ink);face(5,3,2,1,ink);
+  p(25,11,6,3,hair);p(25,14,6,1,ink);
+ }else if(id==='diver'){
+  p(8,0,8,8,coat);p(16,0,8,8,edge);p(11,1,2,6,stripe);
+  for(const x of [0,8,16,24]){side(x,coat);stripes(x,8,[0,7],edge);p(x+1,9,1,6,stripe)}
+  face(1,2,6,4,ink);face(2,3,4,2,'#8ddae1');face(4,3,2,1,'#e3fbff');face(3,6,2,1,scarf);
+  p(2,10,4,4,edge);p(18,10,4,4,edge);p(3,11,2,2,scarf);p(19,11,2,2,scarf);
+  p(26,10,4,4,edge);p(27,11,2,2,stripe);
+ }else{
+  p(9,1,5,1,'#62415f');p(10,2,4,1,'#52324f');
+  face(0,0,2,1,'#62415f');face(2,1,3,1,'#52324f');face(6,2,2,1,'#62415f');
+  face(2,3,1,1,'#e3b893');face(6,3,1,1,'#e3b893');
+ }
+}
 function qcDefaultSkin(id='explorer'){
  const image=qcSkinNew(64,64),c=image.getContext('2d'),p=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)};
- const [ink,hair,skin,light,shade,coat,edge,stripe,scarf,scarfDark,boot]=qc15SkinPalettes[id]||['#282039','#392644','#ac745d','#cf9270','#874e4b','#57446e','#382a54','#8065a0','#43b3aa','#227574','#332d48'];
- // Base UV rectangles, including faces not visible in the preview.
- p(0,0,32,16,skin);p(0,0,32,9,hair);p(8,9,8,7,light);p(7,9,3,4,hair);p(14,9,2,3,hair);
- p(9,11,2,1,ink);p(13,11,2,1,ink);p(11,14,2,1,shade);p(16,10,16,6,shade);
+ const palette=qc15SkinPalettes[id]||['#282039','#392644','#ac745d','#cf9270','#874e4b','#57446e','#382a54','#8065a0','#43b3aa','#227574','#332d48'];
+ const [,,skin,light,,coat,edge,stripe,scarf,scarfDark,boot]=palette;
+ qcPaintPresetHead(id,p,palette);
  p(0,16,16,16,edge);p(16,16,24,16,coat);p(40,16,16,16,coat);p(16,48,16,16,edge);p(32,48,16,16,coat);
  for(const [x,y] of [[44,20],[36,52]]){
   p(x,y,4,2,stripe);p(x,y+7,4,2,stripe);p(x,y+9,4,3,light);p(x,y+11,4,1,skin);
@@ -9828,23 +9861,17 @@ function qcDefaultSkin(id='explorer'){
  p(20,22,1,10,stripe);p(21,30,6,2,edge);p(23,25,1,1,'#f3bd77');p(24,28,1,1,'#f3bd77');
  p(4,20,4,7,'#55516b');p(20,52,4,7,'#55516b');p(0,27,16,5,boot);p(16,59,16,5,boot);
  p(4,28,4,1,'#7c7491');p(20,60,4,1,'#7c7491');
- // Keep the explorer's violet coat and teal scarf distinctive at the standard skin proportions.
- p(8,8,8,2,hair);p(8,8,2,1,'#62415f');p(10,9,3,1,'#52324f');p(14,10,2,1,'#62415f');
- p(10,11,1,1,'#e3b893');p(14,11,1,1,'#e3b893');p(11,15,2,1,skin);
  p(32,20,8,2,scarfDark);p(32,20,3,1,scarf);p(35,22,2,6,edge);
  p(22,26,4,1,stripe);p(22,27,1,2,stripe);p(24,26,1,1,'#f3bd77');
  for(const [x,y] of [[40,24],[32,56]]){p(x,y,4,2,edge);p(x+1,y,2,1,stripe)}
  p(5,25,2,2,'#625b77');p(21,57,2,2,'#625b77');
  if(id==='ranger'){
-  p(0,0,32,9,edge);p(8,8,8,2,coat);p(8,9,3,2,coat);p(13,10,3,1,coat);p(10,8,4,1,stripe);
   for(let k=0;k<7;k++)p(21+k,21+k,1,2,scarfDark);
   p(25,25,2,2,scarf);p(23,28,3,2,edge);
  }else if(id==='miner'){
-  p(0,0,32,9,scarf);p(8,8,8,2,scarfDark);p(10,8,4,2,ink);p(11,8,2,1,'#fff0a9');
   p(21,22,1,8,scarf);p(26,22,1,8,scarf);p(22,26,4,4,edge);p(22,26,4,1,stripe);
  }else if(id==='diver'){
-  p(0,0,32,9,edge);p(8,8,8,7,coat);p(9,10,6,4,ink);p(10,11,4,2,'#8ddae1');p(13,11,1,1,'#e3fbff');
-  p(10,14,4,2,scarf);p(22,24,4,4,edge);p(23,25,2,2,scarf);p(34,22,4,7,stripe);
+  p(22,24,4,4,edge);p(23,25,2,2,scarf);p(34,22,4,7,stripe);
  }
  return image;
 }

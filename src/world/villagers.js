@@ -455,10 +455,13 @@ function qcTryVillageInteract(){
  }
  const off=!qcVillageFood(qcHandItem(false)),food=qcHandItem(off);
  if(qcVillageFood(food)){
+  qcVillagerVocal(target,'greet');
   if(qc15Guest())qc15Action('use',{villager:target.qcVillageId,villageVerb:'feed'});else qcWithOffHand(off,()=>qcVillageFeed(target,food));return true;
  }
- if(target.qcBaby>0)return true;
- if(!qcOpenVillageTrade(target))addChat(qc13Text('This villager has no trades.','Этот житель пока не торгует.','Цей селянин поки не торгує.','Este aldeano no comercia.'));
+ if(target.qcBaby>0){qcVillagerVocal(target,'greet');return true}
+ const tradeOpened=qcOpenVillageTrade(target);
+ qcVillagerVocal(target,'greet',tradeOpened);
+ if(!tradeOpened)addChat(qc13Text('This villager has no trades.','Этот житель пока не торгует.','Цей селянин поки не торгує.','Este aldeano no comercia.'));
  return true;
 }
 if(typeof globalThis!=='undefined')globalThis.QCVillageLogic=Object.freeze({path:qcVillagePath,spawnRole:qcVillageSpawnRole});
