@@ -1897,7 +1897,7 @@ function qcWorldYield(){
 async function qcWithWorldLoading(dim,work){
  if(qcWorldLoading)return false;
  const screen=$('qc-world-loading'),wasPlaying=playing;
- qcWorldLoading=true;playing=false;resetControls();qc14ReleaseMouse();qcWorldLoadStage=-1;
+ qcWorldLoading=true;playing=false;qcStopWorldAudio();resetControls();qc14ReleaseMouse();qcWorldLoadStage=-1;
  if(qcChatOpen())toggleChat(false,false);
  screen.hidden=false;qcWorldLoadLabel(dim);qcWorldLoadProgress(0,1);
  try{
@@ -1915,8 +1915,7 @@ function qcChunkDistance(k){
  const x=k%CHUNKS*C+C/2-P.x,z=(k/CHUNKS|0)*C+C/2-P.z;return x*x+z*z;
 }
 function* qcWarmWorldMeshes(){
- for(const group of chunks)if(group)for(const mesh of group){scene.remove(mesh);mesh.geometry.dispose()}
- chunks.length=0;dirtyChunks.clear();qc15ClearMeshJobs();grassTint.clear();waterTint.clear();qcPearlBiomeTints.clear();
+ qcClearWorldChunkMeshes();dirtyChunks.clear();qc15ClearMeshJobs();grassTint.clear();waterTint.clear();qcPearlBiomeTints.clear();
  const keys=Array.from({length:CHUNKS*CHUNKS},(_,k)=>k).sort((a,b)=>qcChunkDistance(a)-qcChunkDistance(b));
  qcWorldMeshQueue=new Set(keys);
  // Keep the blocking warm-up to the spawn and seams within one short step.
@@ -1944,6 +1943,7 @@ async function start(...args){
  }
 }
 function* qcStartWorldSteps(fresh,custom,customSeed,customMode,newConfig,newRules){
+ if(typeof qcCloseVillageTrade==='function')qcCloseVillageTrade(false);
  qcClearPlayerImpact();
  qc14OreGlow.clear();qc14ClearLightning();qcClearBubbleColumns();
  qcSpawnerClear();
@@ -1973,7 +1973,7 @@ function* qcStartWorldSteps(fresh,custom,customSeed,customMode,newConfig,newRule
  qcNaturalSpikeRoots.length=0;yield* qcGenerateWorldSteps();yield [1,24];
  qcGenerateOverworldGates();qcPrepareSiftSave(s);yield;
  qcRedstoneDeposits();qcMagmaDeposits();qcLapisDeposits();qcBalanceDiamondOre();yield [1,34];
- yield* qcGenerateDeepslate();yield* qcSupplementalSulfurPools();qcAzaleaSurface();qcCompleteNativeSpikes();qcOceanRuins();qcCoralReef();qcGenerateSiftCoral();qcGeneratePickles();qcDirtPockets();yield* qcMountainOrePass();yield [2,44];
+ yield* qcGenerateDeepslate();yield* qcSupplementalSulfurPools();qcAzaleaSurface();qcCompleteNativeSpikes();qcOceanRuins();qcCoralReef();qcGenerateSiftCoral();qcGeneratePickles();qcDirtPockets();yield* qcMountainOrePass();qcGenerateVillages();yield [2,44];
  for(const k in edits)data[k]=edits[k];
  qcFrostWalkIce.clear();qcFrostWalkClock=qcFrostWalkMeltClock=0;
  for(const row of (Array.isArray(s?.qcFrostWalkIce)?s.qcFrostWalkIce:[]).slice(0,QC_FROST_WALK_CAP)){
@@ -1998,7 +1998,7 @@ function* qcStartWorldSteps(fresh,custom,customSeed,customMode,newConfig,newRule
  activeSlot=clamp(s?.activeSlot,0,qcVisibleSlots()-1,0)|0;qcLoadStacks(s);
  dirty=true;worldLoaded=true;qcAddonEvent('world:load');qcEchoCooldown=0;qcMineVibration=0;qcClearFishing();waterQueue.length=0;waterTimer=0;waterDirty=true;qcFluidContacts.delete(P);qcFluidTimer=0;qcGrassDue.clear();qcGrassTime=qcGrassTick=0;fuses.forEach(f=>disposeMesh(f.m));fuses.length=0;
  drops.forEach(d=>disposeMesh(d.m,true));drops.length=0;falling.forEach(f=>disposeMesh(f.m));falling.length=0;
- shots.forEach(q=>disposeMesh(q.m,q.kind!=='arrow'));shots.length=0;qcTridentClear();for(const q of qcStuckBolts)disposeMesh(q.mesh);qcStuckBolts.length=0;qcClearPlayerArrows();particles.forEach(p=>{scene.remove(p.m);if(--p.m.material.userData.remaining===0)p.m.material.dispose()});particles.length=0;qcParticleQueue.length=0;leafQueue.length=0;nightSpawnT=caveHostileT=0;hgTimer=0;hurtFlash=0;snowTick=qcFreezeSurfaceTick=0;
+ shots.forEach(q=>disposeMesh(q.m,q.kind!=='arrow'));shots.length=0;qcTridentClear();for(const q of qcStuckBolts)disposeMesh(q.mesh);qcStuckBolts.length=0;qcClearPlayerArrows();qcClearWorldParticles();qcClearWorldItemModels();leafQueue.length=0;nightSpawnT=caveHostileT=0;hgTimer=0;hurtFlash=0;snowTick=qcFreezeSurfaceTick=0;
  for(const d of Array.isArray(s?.drops)?s.drops.slice(0,1000):[])if(validItem(qcSavedItem(d.id))&&[d.x,d.y,d.z].every(Number.isFinite)&&d.x>=0&&d.x<N&&d.z>=0&&d.z<N&&d.y>=MIN_Y&&d.y<H+80&&!(d.age>=QC_DROP_LIFE)&&!qcStuckRestore(d))spawnDrop(d.x,d.y-.3,d.z,qcSavedItem(d.id),0,0,0,0,clamp(Math.floor(d.count),1,100000,1),d.wear,clamp(d.age,0,QC_DROP_LIFE,0));
  for(const f of Array.isArray(s?.falling)?s.falling:[])if((f?.id===QC_DRAGON_EGG||QC_SPIKES.has(f?.id))&&[f.x,f.y,f.z].every(Number.isFinite)&&Number.isInteger(f.x)&&Number.isInteger(f.z)&&inside(f.x,Math.max(MIN_Y+1,Math.floor(f.y)),f.z))(QC_SPIKES.has(f.id)?qcDropIcicle:qcEggFall)(f.x,f.y,f.z,f.id);else if(f&&loose(f.id)&&[f.x,f.y,f.z].every(Number.isFinite)&&Number.isInteger(f.x)&&Number.isInteger(f.z)&&inside(f.x,Math.max(MIN_Y+1,Math.floor(f.y)),f.z))qcLooseStartFall(f.x,f.y,f.z,f.id);
  for(const q of Array.isArray(s?.leafQueue)?s.leafQueue.slice(0,2000):[])if(inside(q.x,q.y,q.z))leafQueue.push({...q,t:clamp(q.t,0,5,1)});
@@ -2039,6 +2039,7 @@ function* qcStartWorldSteps(fresh,custom,customSeed,customMode,newConfig,newRule
  yield [2,58];refreshLava();yield;qcPrimeNetherLava();iceHeat.clear();icicleHeat.clear();iceHeatTick=0;
  if(qcDimension()==='overworld')spawnMobs();else{mobs.forEach(m=>disposeMesh(m.mesh));mobs.length=0}
  if(typeof qcSpawnDimensionMobs==='function')qcSpawnDimensionMobs(s);
+ qcRestoreVillagers(s);
  if(qcDimName==='end'&&(qcProgress.endDefeated||s?.qcBossFlags?.dragon===true))qcAwardDragonEgg();
  if(Array.isArray(s?.eggMobs))for(const m of s.eggMobs.slice(0,80))if(m&&[m.x,m.y,m.z].every(Number.isFinite))spawnEggMob(m.id,m.x,m.y,m.z,m);
  qcSpawnerRestore(s);
@@ -2746,6 +2747,7 @@ function setBlock(x,y,z,id,noWater,axis=0){
  else if(qcIsTorch(was)){torchSet.delete(k);qcSoftTorchSet(k,x,y,z,false)}
  // Keep the voxel and its immediate faces current. Wider light borders are
  // coalesced separately from the edit so placement never scans distant sources.
+ if(cfg.smoothLighting&&(isLeaf(was)!==isLeaf(id)||Boolean(qcOccludesSky(was))!==Boolean(qcOccludesSky(id))))qc15QueueMeshLight(x,z,QC_CANOPY_RADIUS+1);
  if(cfg.smoothLighting&&qcAmbientSolid(was)!==qcAmbientSolid(id)){
   if(torchSet.size)qc15QueueMeshLight(x,z,QC_SOFT_TORCH_MARGIN);
   else if(qcNetherLights.size||qcLavaLightBins.size||qcLanterns.size)qc15QueueMeshLight(x,z,5);
@@ -2785,7 +2787,10 @@ function setBlock(x,y,z,id,noWater,axis=0){
   for(const [a,b] of horizontal)for(let d=-1;d<=1;d++)if(get(x+a,gy+d,z+b)===2)qcQueueGrass(x+a,gy+d,z+b);
  }
  qc15MarkMeshCell(x,z);
- if(qc15UserMeshDepth>0&&playing&&!qcWorldLoading)qc15MarkInteractiveMesh(x,z);
+ if(qc15UserMeshDepth>0&&playing&&!qcWorldLoading){
+  qc15MarkInteractiveMesh(x,z);
+  if(typeof qc15Remote!=='function'||!qc15Remote())qc15PatchInteractiveMesh(x,y,z,was,id);
+ }else qc15InvalidateOverlayBlock(x,y,z);
  if(qcIsTorch(id)||qcIsTorch(was))qc15QueueMeshLight(x,z,cfg.smoothLighting?QC_SOFT_TORCH_MARGIN:5);
  else if(qcJoinedChestId(id)||qcJoinedChestId(was))qc15QueueMeshLight(x,z,3);
  else if(id===0&&!cfg.smoothLighting)qc15QueueMeshLight(x,z,5);
@@ -6848,6 +6853,7 @@ function act(put,done,frameChecked=false){
  try{return qcActImpl(put,done,frameChecked)}finally{qc15UserMeshDepth--;}
 }
 function qcActImpl(put,done,frameChecked=false){
+ if(put&&qcTryVillageInteract())return true;
  if(qcAdventure&&!put&&done)return false;
  if(typeof qc15Action==='function'&&qc15Action(put?'use':'hit',{done:!!done}))return false;
  if((qcChatOpen()&&!(typeof qc15Remote==='function'&&qc15Remote()))||gameMode==='spectator')return false;
@@ -7209,7 +7215,7 @@ function qcWeatherLayers(ctx){
  rainGain=master;return bus;
 }
 function updateRainSound(level=wetView){
- const live=playing&&worldLoaded&&!document.hidden&&qcDimName==='overworld';
+ const live=qcWorldAudioLive()&&qcDimName==='overworld'&&isRaining;
  const open=clamp(weatherOpen,0,1),exposure=live&&level>.005?qcWeatherExposure(open):0;
  const wet=live?clamp(level,0,1):0,snow=clamp(snowView,0,1),sand=clamp(sandView,0,1);
  const liquid=Math.max(0,1-snow-sand);
@@ -7246,6 +7252,7 @@ function qc14ClearLightning(){
  qc14Flash=0;
 }
 function qc14Thunder(x,z){
+ if(!qcWorldAudioLive())return;
  qcCaption('thunder',{x,y:P.y,z});if(!cfg.snd||!cfg.vol)return;
  safe(()=>{
   startAmbient();if(!audio||audio.state!=='running')return;
@@ -7261,7 +7268,7 @@ function qc14Thunder(x,z){
   }
   const dist=Math.hypot(x-P.x,z-P.z),src=audio.createBufferSource(),lp=audio.createBiquadFilter(),g=audio.createGain(),t=audio.currentTime;
   src.buffer=qc14ThunderBuf;lp.type='lowpass';lp.frequency.value=Math.max(380,6500/(1+dist*.30));
-  g.gain.value=cfg.vol*(.69/(1+dist*.035));src.connect(lp);lp.connect(g);g.connect(audio.destination);
+  g.gain.value=cfg.vol*(.69/(1+dist*.035));src.connect(lp);lp.connect(g);g.connect(qcAudio.worldFxGain);
   src.start(t+.09+Math.min(.43,dist*.015));src.onended=()=>{src.disconnect();lp.disconnect();g.disconnect()};
  });
 }
@@ -7396,16 +7403,23 @@ function qcChatLogText(key){
 function qcChatLogLine(msg){
  const line=document.createElement('div');line.textContent=msg;return line;
 }
+let qcChatAuditView=false;
+function qcChatPanelLines(){return qcChatAuditView?qcCommandAuditLines():qcChatLog}
 function qcShowChatLog(){
- const list=$('qc-chat-history'),copy=$('qc-chat-copy');
- $('qc-chat-history-label').textContent=qcChatLogText('title');
- copy.textContent=qcChatLogText('copy');copy.disabled=!qcChatLog.length;
- list.replaceChildren(...(qcChatLog.length?qcChatLog:[qcChatLogText('empty')]).map(qcChatLogLine));
+ const list=$('qc-chat-history'),copy=$('qc-chat-copy'),audit=$('qc-chat-audit'),lines=qcChatPanelLines();
+ const title=qc13Text('Command journal','Журнал команд','Журнал команд','Registro de comandos');
+ $('qc-chat-history-label').textContent=qcChatAuditView?title:qcChatLogText('title');
+ audit.textContent=qcChatAuditView?qc13Text('Chat','Чат','Чат','Chat'):qc13Text('Commands','Команды','Команди','Comandos');
+ audit.setAttribute('aria-pressed',String(qcChatAuditView));
+ copy.textContent=qcChatLogText('copy');copy.disabled=!lines.length;
+ const empty=qcChatAuditView?qc13Text('No commands yet','Команд пока нет','Команд ще немає','Todavía no hay comandos'):qcChatLogText('empty');
+ list.replaceChildren(...(lines.length?lines:[empty]).map(qcChatLogLine));
  list.scrollTop=list.scrollHeight;
 }
 async function qcCopyChatLog(){
- if(!qcChatLog.length)return;
- const label=$('qc-chat-history-label'),text=qcChatLog.join('\n');
+ const lines=qcChatPanelLines();
+ if(!lines.length)return;
+ const label=$('qc-chat-history-label'),text=lines.join('\n');
  let copied=false;
  try{await navigator.clipboard.writeText(text);copied=true}
  catch{
@@ -7424,7 +7438,7 @@ function addChat(msg){
  qcChatLog.push(msg);
  if(qcChatLog.length>QC_CHAT_LOG_LIMIT)qcChatLog.shift();
  try{sessionStorage.setItem(QC_CHAT_LOG_KEY,JSON.stringify(qcChatLog))}catch{}
- if(!$('chat-box').classList.contains('hide')){
+ if(!$('chat-box').classList.contains('hide')&&!qcChatAuditView){
   if(wasEmpty)qcShowChatLog();
   else{
    const list=$('qc-chat-history'),atEnd=list.scrollHeight-list.scrollTop-list.clientHeight<16;
@@ -7904,7 +7918,7 @@ function qcCommandMoreSuggestions(raw){
   return parts.length===2&&modes.includes(parts[0])?matches([1000,6000,10000,24000].map(n=>parts[0]+' '+n),parts.join(' ')):matches(modes);
  }
  if(command==='time')return qcTimeSuggestions(arg);
- if(command==='gamemode')return matches(['creative','survival','spectator']);
+ if(command==='gamemode')return matches(['creative','survival','adventure','spectator']);
  if(command==='dimension')return matches(QC_DIMENSIONS);
  if(command==='locate')return matches(['end','sift','deep_dark']);
  if(command==='gamerule'){
@@ -7946,11 +7960,15 @@ function qcChatChoices(){
  const value=$('chat-in').value.trimStart();
  const aimedEffect=()=>gameMode!=='spectator'&&!qcHardcore&&qcEffectMobById(qcChatTargetMobId)?['/effect '+qcChatTargetMobId+' ']:[];
  const choices=!value&&qcChatTargetMobId?[...qcMobSuggestions('/tp '),...aimedEffect()]:[...qcExtraCommandChoices(value),...qcClearCompletions(value)];
- return [...new Set([...(typeof qc15NetworkSuggestions==='function'?qc15NetworkSuggestions(value):[]),...choices])].filter(t=>t.trimEnd().toLowerCase()!==value.toLowerCase()).slice(0,12);
+ return [...new Set([...(typeof qc15NetworkSuggestions==='function'?qc15NetworkSuggestions(value):[]),...choices])].filter(t=>{
+  if(t.trimEnd().toLowerCase()===value.toLowerCase())return false;
+  const entry=QCCommandSyntax.parse(t);
+  return entry&&qcCommandAccess(entry)==='submitted';
+ }).slice(0,12);
 }
 function qcApplyChatChoice(text){
  const input=$('chat-in');
- const tail=/^\/(?:clear|summon|tp|give|gamerule|enchant|effect|weather|time|gamemode|difficulty|locate|dimension|teleport|setblock|fill|say|me|spawnpoint|setworldspawn)$|^\/time (?:set|query|add)$|^\/tp mob(?: id| name| nearest)?$|^\/enchant (?!list$)\S+$|^\/gamerule \w+$/i;
+ const tail=/^\/(?:clear|summon|tp|give|gamerule|enchant|effect|weather|time|gamemode|difficulty|locate|dimension|teleport|setblock|fill|say|me|spawnpoint|setworldspawn|kill)$|^\/time (?:set|query|add)$|^\/tp mob(?: id| name| nearest)?$|^\/enchant (?!list$)\S+$|^\/gamerule \w+$/i;
  const summonSubject=/^\/summon (.+)$/iu.exec(text)?.[1];
  const needsSpace=/^\/effect (?:clear(?: #?m[1-9]\d*)?|#?m[1-9]\d*)$/u.test(text);
  input.value=text+(tail.test(text)||needsSpace||summonSubject&&qcSummonVariants(qcSummonLookup(summonSubject)).length?' ':'');
@@ -8015,8 +8033,8 @@ function runCmd(raw){
  if(!txt.startsWith('/')){if(!(typeof qc15NetworkCommand==='function'&&qc15NetworkCommand(txt)))addChat('<'+qcProfileName()+'> '+txt);return}
  const entry=qcParseGameCommand(txt);if(!entry)return;
  const command=entry.head===entry.source?entry.raw:'/'+entry.head+(entry.body?' '+entry.body:'');
- if(typeof qc15NetworkCommand==='function'&&qc15NetworkCommand(command)){if(!qc15Guest())qcCommandAuditEntry(entry);return}
- qcCommandAuditEntry(entry);
+ qcCommandAuditEntry(entry,'submitted');
+ if(typeof qc15NetworkCommand==='function'&&qc15NetworkCommand(command))return;
  if(qcModernCommand(entry))return;
  const p=[entry.head,...entry.tokens.map(v=>v.toLowerCase())];
  if(p[0]==='difficulty'){qc15DifficultyCommand(p.slice(1));return}
@@ -8095,7 +8113,7 @@ function toggleChat(open,relock=true){
  if(open){
   qcChatHadLock=cfg.captureMouse;
   qc14ReleaseMouse();
-  qcHistoryAt=-1;qcChatDraft='';qcShowChatLog();if(!touch)input.focus({preventScroll:true});qcRefreshCommandCompletions();
+  qcHistoryAt=-1;qcChatDraft='';qcChatAuditView=false;qcShowChatLog();if(!touch)input.focus({preventScroll:true});qcRefreshCommandCompletions();
  }else{
   input.blur();
   if(playing&&relock){
@@ -8108,6 +8126,7 @@ $('btn-chat').onclick=()=>toggleChat($('chat-box').classList.contains('hide'));
 $('chat-close').onclick=()=>toggleChat(false);
 $('chat-send').onclick=qcSubmitChat;
 $('qc-chat-copy').onclick=qcCopyChatLog;
+$('qc-chat-audit').onclick=()=>{qcChatAuditView=!qcChatAuditView;qcShowChatLog()};
 $('chat-in').oninput=()=>{qcHistoryAt=-1;qcRefreshCommandCompletions()};
 $('chat-in').onkeydown=e=>{
  if(e.isComposing||e.keyCode===229){e.stopPropagation();return;}
@@ -8313,10 +8332,10 @@ function resetControls(){qcShieldUse=null;qcTridentCancel();qcTridentDash=null;q
 let panoramaMenu=true;
 function show(game){
  if(typeof qc15Remote==='function'&&qc15Remote())return;
- if(game&&(qcHardcoreDead||P.hp===0)){panoramaMenu=false;playing=false;if(qcChatOpen())toggleChat(false,false);resetControls();$('menu').classList.add('hide');$('hud').classList.add('hide');$('dead').classList.remove('hide');qcRefreshDeathLabels();return}
+ if(game&&(qcHardcoreDead||P.hp===0)){panoramaMenu=false;playing=false;qcStopWorldAudio();if(qcChatOpen())toggleChat(false,false);resetControls();$('menu').classList.add('hide');$('hud').classList.add('hide');$('dead').classList.remove('hide');qcRefreshDeathLabels();return}
  panoramaMenu=false;
- playing=game;resetControls();
- if(!game){qc14ReleaseMouse();if(!$('chat-box').classList.contains('hide'))toggleChat(false,false)}
+ playing=game;if(game)qcAudioExited=false;resetControls();
+ if(!game){qcStopWorldAudio(true);qc14ReleaseMouse();if(!$('chat-box').classList.contains('hide'))toggleChat(false,false)}
  else{qcUpdateMouseButton();qc14ShowCaptureHint()}
  $('knob').style.translate='';
  $('hud').classList.toggle('hide',!game);$('menu').classList.toggle('hide',game);
@@ -8806,7 +8825,7 @@ click('play',async()=>{
 click('save',()=>{$('save').textContent=save()?tr().saved:tr().saveFail});
 click('worlds-btn',()=>qcWorldShowList());
 click('pause-export',()=>void qcWorldExport());
-click('to-main',async()=>{if(qc15Room)await qc15Close(true);save();panoramaMenu=true;for(const id of ['play','save','pause-export','to-main'])$(id).classList.add('hide');$('worlds-btn').classList.remove('hide');if(typeof qcPackSetWorldProfile==='function')qcPackSetWorldProfile(null)});
+click('to-main',async()=>{qcLeaveWorldAudio();if(qc15Room)await qc15Close(true);save();panoramaMenu=true;for(const id of ['play','save','pause-export','to-main'])$(id).classList.add('hide');$('worlds-btn').classList.remove('hide');if(typeof qcPackSetWorldProfile==='function')qcPackSetWorldProfile(null)});
 function qcNewSeed(){
  const prior=worldLoaded?seed:(typeof qc15LoadSlot==='function'?qc15LoadSlot():load('qc_world'))?.seed;
  let raw=Math.floor(Math.random()*4294967296);
@@ -9014,7 +9033,7 @@ addEventListener('keydown',e=>{
   return;
  }
  if(!$('chat-box').classList.contains('hide')){if(e.code==='Escape'){e.preventDefault();toggleChat(false)}return}
- if(e.target.matches?.('input,select,textarea'))return;
+ if(e.target.matches?.('input,select,textarea')||e.target.isContentEditable||e.isComposing)return;
  if(!$('inv').classList.contains('hide')){
   const i=hotbar.slice(0,qcVisibleSlots()).findIndex((_id,n)=>qcIsKey('slot'+(n+1),e.code));
   if(i>=0&&gameMode!=='spectator'){e.preventDefault();if(!e.repeat)qcUseInventorySlot(i);return}
@@ -9052,7 +9071,8 @@ addEventListener('keydown',e=>{
  }
  if(qcIsKey('jump',e.code)&&!e.repeat)qcPressFlight('key',performance.now());
  const idx=hotbar.slice(0,qcVisibleSlots()).findIndex((_id,i)=>qcIsKey('slot'+(i+1),e.code));if(idx>=0){activeSlot=idx;renderBar();showItemName(hotbar[idx])}
- if(qcIsKey('pause',e.code)||e.code==='Escape')pause();
+ if(e.code==='Escape'||(!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&
+    $('settings').classList.contains('hide')&&$('inv').classList.contains('hide')&&qcIsKey('pause',e.code)))pause();
  if(qcIsKey('jump',e.code))e.preventDefault();
 });
 addEventListener('keyup',e=>{
@@ -9078,6 +9098,7 @@ addEventListener('mousemove',e=>{
  }else if(cfg.captureMouse&&qc14MouseState!=='asking'&&e.target===canvas&&(e.buttons&1))look(e.movementX,e.movementY,.0025);
 });
 function qcUsePress(source,capture){
+ if(typeof qc15Guest==='function'&&qc15Guest()&&!qcFrameTarget()&&qcTryVillageInteract())return false;
  if(typeof qc15GuardUse==='function'&&qc15GuardUse(source))return false;
  if(qcChatOpen()||gameMode==='spectator')return false;
  qcSyncHotStacks();
@@ -9086,6 +9107,7 @@ function qcUsePress(source,capture){
   const off=!validItem(primary)&&!!secondary;
   if(qcWithOffHand(off,()=>qcFrameInteract(true,off?secondary:primary,false,1))){qcHeldBlock=0;handSwing=.24;return false}
  }
+ if(qcTryVillageInteract())return false;
  for(const off of [false,true]){
   const id=off?secondary:primary;if(off&&!id)continue;
   if((id===QC_TRIDENT&&qcTridentBegin(source,off))||(id===92&&qcBowBegin(source,off))){capture?.();return false}

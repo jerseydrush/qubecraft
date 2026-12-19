@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="src/styles/screens.css">
 <link rel="stylesheet" href="src/styles/responsive.css">
 <link rel="stylesheet" href="src/styles/worlds.css">
+<link rel="stylesheet" href="src/styles/village-trade.css">
 </head>
 <body>
 <div id="qc-world-loading" hidden role="status" aria-live="polite" aria-labelledby="qc-world-load-title">
@@ -37,7 +38,7 @@
  <div id="qc-sound-captions" class="hide" role="status" aria-live="polite" aria-atomic="false"></div>
  <div id="chat-box" class="hide">
   <div class="qc-chat-panel">
-   <div class="qc-chat-head"><span id="qc-chat-history-label" aria-live="polite">Chat history</span><button id="qc-chat-copy" type="button" disabled>Copy all</button></div>
+   <div class="qc-chat-head"><span id="qc-chat-history-label" aria-live="polite">Chat history</span><div class="qc-chat-tools"><button id="qc-chat-audit" type="button" aria-pressed="false" aria-controls="qc-chat-history">Commands</button><button id="qc-chat-copy" type="button" disabled>Copy all</button></div></div>
    <div id="qc-chat-history" role="region" tabindex="0" aria-labelledby="qc-chat-history-label"></div>
   </div>
   <div id="qc-command-suggestions" hidden role="group" aria-label="Command suggestions"></div>
@@ -108,6 +109,7 @@
  <div class="qc-world-form" tabindex="0">
   <fieldset class="qc-world-group"><legend data-world-label="general">General</legend>
    <label><span data-world-label="name">Name</span><input id="world-title" type="text" maxlength="48" autocomplete="off"></label>
+   <div class="qc-world-icon-setting"><div id="world-icon-preview"></div><div><p data-world-label="worldIcon">World icon</p><button type="button" id="world-icon-upload" data-world-label="iconUpload">Choose image</button> <button type="button" id="world-icon-reset" data-world-label="iconReset">Reset</button><input id="world-icon-file" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden><p class="note" data-world-label="iconHelp">PNG or JPEG, up to 4 MB. Cropped to a square.</p></div></div>
    <label><span id="lbl-mode"></span><select id="mode-in"><option value="survival"></option><option value="creative"></option><option value="adventure" data-world-label="adventure">Adventure</option><option value="spectator"></option></select></label>
    <label id="qc-difficulty-row"><span id="qc-difficulty-label">Difficulty</span><select id="qc-difficulty"><option value="peaceful">Peaceful</option><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option><option value="hardcore">Hardcore</option></select></label>
    <label class="qc-world-check"><input id="world-cheats" type="checkbox"><span data-world-label="cheats">Allow cheats</span></label>
@@ -277,6 +279,8 @@
 <script src="src/world/brewing.js"></script>
 <script src="src/world/fluids.js"></script>
 <script src="src/world/mob-gear.js"></script>
-<script src="src/world/atlas-loader.js" data-main="src/app/i18n.js,src/app/settings.js,src/app/hotkeys.js,src/audio/synth.js,src/audio/foley.js,src/audio/music.js,src/audio/captions.js,src/audio/pack-audio.js,src/world/atlas-runtime.js,src/render/effects.js,src/world/runtime.js,src/render/particles.js,src/render/chunk-runtime.js,src/app/gameplay.js,src/app/addon-schema.js,src/app/addons.js,src/render/camera.js,src/app/main.js" data-network="src/app/worlds-menu.js,qc15-network.js,qc15-session.js"></script>
+<script src="src/world/village-trade.js"></script>
+<script src="src/world/villagers.js"></script>
+<script src="src/world/atlas-loader.js" data-main="src/app/i18n.js,src/app/settings.js,src/app/hotkeys.js,src/audio/synth.js,src/audio/foley.js,src/audio/music.js,src/audio/captions.js,src/audio/pack-audio.js,src/world/atlas-runtime.js,src/render/effects.js,src/world/runtime.js,src/render/particles.js,src/render/chunk-overlay.js,src/render/chunk-runtime.js,src/app/village-trade-ui.js,src/app/gameplay.js,src/app/addon-schema.js,src/app/addons.js,src/render/camera.js,src/app/main.js" data-network="src/app/worlds-menu.js,qc15-network.js,qc15-session.js"></script>
 </body>
 </html>

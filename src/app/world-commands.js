@@ -6,22 +6,46 @@ const qcCommandAudit=[];
 const QC_COMMAND_FILL_MAX=4096;
 const qcCurrentMode=()=>qcAdventure?'adventure':gameMode;
 function qcCommandSay(en,ru){addChat(qc13Text(en,ru,en,en))}
-function qcCommandAuditEntry(entry){
- const label=entry.head==='say'||entry.head==='me'?'/'+entry.head:entry.raw;
- qcCommandAudit.push({at:Date.now(),command:label});if(qcCommandAudit.length>64)qcCommandAudit.shift();
- if(typeof qc15Room!=='undefined'&&qc15Room?.host)qc15Send({type:'command-audit',command:entry.head,data:entry.tokens.slice(0,8).map((arg,i)=>entry.head==='say'||entry.head==='me'?'':arg.slice(0,128))});
+function qcCommandAuditEntry(entry,status){
+ // Local, bounded, session-only history. Do not copy message bodies or command arguments into either audit.
+ const head=entry.head;
+ qcCommandAudit.push({at:Date.now(),command:'/'+head,status});
+ if(qcCommandAudit.length>64)qcCommandAudit.shift();
+ if(status==='submitted'&&typeof qc15Room!=='undefined'&&qc15Room?.host)
+  qc15Send({type:'command-audit',command:head,data:QCCommandSyntax.auditArguments(entry)});
+ if(qcChatAuditView&&qcChatOpen())qcShowChatLog();
+}
+function qcCommandAuditLines(){
+ const labels={
+  submitted:qc13Text('Submitted','Выполнен вызов','Викликано','Enviado'),
+  cheats:qc13Text('Blocked: cheats disabled','Заблокировано: читы выключены','Заблоковано: чити вимкнено','Bloqueado: trucos desactivados'),
+  host:qc13Text('Blocked: host only','Заблокировано: только для хоста','Заблоковано: лише для хоста','Bloqueado: solo anfitrión'),
+  world:qc13Text('Blocked: no world','Заблокировано: мир не открыт','Заблоковано: світ не відкрито','Bloqueado: sin mundo'),
+  unknown:qc13Text('Unknown command','Неизвестная команда','Невідома команда','Comando desconocido')
+ };
+ return qcCommandAudit.map(({at,command,status})=>new Date(at).toLocaleTimeString()+'  '+command+' · '+labels[status]);
+}
+function qcCommandAccess(entry){
+ if(!QCCommandSyntax.accepts(entry,true))return 'unknown';
+ if(!QCCommandSyntax.accepts(entry,worldLoaded?worldConfig.allowCheats:true))return 'cheats';
+ if(typeof qc15Room!=='undefined'&&qc15Room&&!qc15Room.host&&
+   (entry.head==='say'||!QCCommandSyntax.isPublic(entry)&&!entry.head.includes(':')))return 'host';
+ if(!worldLoaded&&!['help','list','say','me'].includes(entry.head))return 'world';
+ return 'submitted';
 }
 function qcParseGameCommand(raw){
  const command=QCCommandSyntax.parse(raw);
  if(!command){qcCommandSay('Invalid command or unclosed quote.','Неверная команда или незакрытая кавычка.');return null}
- if(!QCCommandSyntax.accepts(command,true)){qcCommandSay('Unknown command. Try /help.','Неизвестная команда. Попробуй /help.');return null}
- if(!QCCommandSyntax.accepts(command,worldLoaded?worldConfig.allowCheats:true)){
+ const access=qcCommandAccess(command);
+ if(access!=='submitted')qcCommandAuditEntry(command,access);
+ if(access==='unknown'){qcCommandSay('Unknown command. Try /help.','Неизвестная команда. Попробуй /help.');return null}
+ if(access==='cheats'){
   qcCommandSay('Commands are disabled for this world.','Читы отключены в настройках этого мира.');return null;
  }
- if(typeof qc15Room!=='undefined'&&qc15Room&&!qc15Room.host&&!QCCommandSyntax.isPublic(command)&&!command.head.includes(':')){
+ if(access==='host'){
   qcCommandSay('Only the host can run that command.','Эта команда доступна только хосту.');return null;
  }
- if(!worldLoaded&&!['help','list','say','me'].includes(command.head)){qcCommandSay('Open a world first.','Сначала открой мир.');return null}
+ if(access==='world'){qcCommandSay('Open a world first.','Сначала открой мир.');return null}
  return command;
 }
 function qcCommandItem(token,block=false){

@@ -58,13 +58,34 @@ try{
  assert(await run("document.querySelector('#world-create').classList.contains('hide')"));
  assert(await run("(()=>{const r=$('worlds-create').getBoundingClientRect();return r.top>=31&&r.bottom<innerHeight&&r.left>=6})()"));
  console.log('PASS legacy card, separate screen and portrait safe area');
+ await run("qc15SlotRow().open=true;qc15WorldList()");
+ assert(await run("!!document.querySelector('.qc-world-online')"));
+ await run("document.querySelector('.qc-world-online').click()");
+ await poll(()=>run("worldLoaded && !$('qc15-network').classList.contains('hide')"));
+ assert(await run("!playing && !qc15Room"));
+ await run("qc15HideNet();qcWorldShowList()");
+
  await run("document.querySelector('.qc-world-card .main').click()");
  await poll(()=>run("playing && worldLoaded && seed===573 && generatorVersion===3"));
+ assert(await run("$('qc15-network').classList.contains('hide') && !qc15Room && qc15SlotRow().open"));
+ console.log('PASS normal entry never opens multiplayer; card shortcut opens it explicitly');
  assert(await run("qc15SlotRow().lastPlayed>0 && worldConfig.allowCheats===true"));
  await run("pause();document.querySelector('#to-main').click();document.querySelector('#worlds-btn').click()");
  await run("qcWorldCheckAction('rename',qc15SlotRow());$('world-action-name').value='Harbor';$('world-action-go').click()");
  assert.equal(await run("qc15SlotRow().name"),'Harbor');
+
+ assert(await run("!!document.querySelector('.qc-world-card .qc-world-icon svg')"));
+ await run("qcWorldOpenForm(qc15SlotRow());window.iconWorldBytes=localStorage.getItem('qc_world')");
+ await run("(async()=>{const c=document.createElement('canvas');c.width=240;c.height=120;const ctx=c.getContext('2d');ctx.fillStyle='orange';ctx.fillRect(0,0,240,120);ctx.fillStyle='red';ctx.fillRect(110,45,20,30);const blob=await new Promise(r=>c.toBlob(r));window.iconFixture=new File([blob],'orange.png',{type:'image/png'});await qcWorldChooseIcon(iconFixture)})()");
+ assert(await run("qcWorldFormIcon.startsWith('data:image/jpeg;base64,') && !!$('world-icon-preview').querySelector('img')"));
+ await run("qcWorldChooseIcon(new File(['<svg/>'],'unsafe.png',{type:'image/png'}))");
+ assert(await run("!!qcWorldFormIcon && !$('world-form-status').hidden"));
+ await run("qcWorldSubmitForm()");
+ assert(await run("localStorage.getItem('qc_world')===iconWorldBytes && !!qc15SlotRow().icon && !!document.querySelector('.qc-world-card .qc-world-icon img')"));
+ assert(await run("load(QC15_SLOTS).find(s=>s.id==='legacy').icon===qc15SlotRow().icon"));
+ console.log('PASS bounded image upload, preview, persisted icon, malformed input rejection and untouched legacy world bytes');
  await run("qcWorldDuplicate(qc15SlotRow())");
+ assert(await run("qc15Slots.find(s=>s.name.includes('(copy)')).icon===qc15SlotRow().icon"));
  const duplicate=await run("qc15Slots.find(s=>s.name.includes('(copy)')).id");
  assert(await run("JSON.stringify(load(qc15SlotKey("+JSON.stringify(duplicate)+")))===JSON.stringify(load('qc_world'))"));
  await run("$('worlds-search').value='copy';$('worlds-search').dispatchEvent(new Event('input'));");
@@ -78,6 +99,7 @@ try{
  await run("(()=>{const oldUrl=URL.createObjectURL,oldAnchor=HTMLAnchorElement.prototype.click,oldShare=Object.getOwnPropertyDescriptor(navigator,'canShare');Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});URL.createObjectURL=f=>{window.worldBackup=f;return oldUrl.call(URL,f)};HTMLAnchorElement.prototype.click=()=>{};return qcWorldExport(qc15SlotRow()).finally(()=>{URL.createObjectURL=oldUrl;HTMLAnchorElement.prototype.click=oldAnchor;if(oldShare)Object.defineProperty(navigator,'canShare',oldShare);else delete navigator.canShare})})()");
  const raw=await run("worldBackup.text()");
  assert.equal(JSON.parse(raw).qcMenuInfo.name,'Harbor');
+ assert(JSON.parse(raw).qcMenuInfo.icon.startsWith('data:image/jpeg;base64,'));
  await run("qcWorldImport(worldBackup)");
  assert.equal(await run("qc15Slots.length"),2);
  assert(await run("qc15Slots.every(row=>row.name==='Harbor') && !playing && !$('worlds').classList.contains('hide')"));
@@ -85,7 +107,10 @@ try{
  assert(await run("$('world-generation').disabled && $('nw-title').textContent==='World settings'"));
  await run("qcWorldSubmitForm()");
  assert(await run("load('qc_world').worldConfig.allowCheats===false && load('qc_world').gamerules.tntGriefing===false && load('qc_world').generatorVersion===3"));
- console.log('PASS export/import without launching, and editing preserves old generation');
+ assert(await run("qc15Slots.every(s=>s.icon===qc15SlotRow().icon) && !load(qc15SlotKey(qc15Slots[0].id)).qcMenuInfo"));
+ await run("qcWorldOpenForm(qc15SlotRow());$('world-icon-reset').click();qcWorldSubmitForm()");
+ assert(await run("!qc15SlotRow().icon && !!document.querySelector('[data-world-id=legacy] .qc-world-icon svg') && qc15Slots.some(s=>s.icon)"));
+ console.log('PASS export/import without launching, preserving generator and icon, and independent reset');
  await viewport(740,360);
  await run("$('worlds-create').click();");
  assert(await run("!$('world-create').classList.contains('hide') && $('worlds').classList.contains('hide')"));
@@ -95,6 +120,60 @@ try{
  assert(await run("qc15Slots.length===3 && generatorVersion===qcGeneratorForSave(null) && worldConfig.allowCheats===false"));
  assert(await run("(()=>{const before=worldTime;runCmd('/time set midnight');return worldTime===before})()"));
  console.log('PASS separate creation and scrollable landscape form with reachable CTA');
+ const shade=await run(`(()=>{
+  const old=cfg.smoothLighting,x=C,z=24,y=H-15,leaf=[...LEAF_SET][0];
+  for(let dz=-3;dz<=3;dz++)for(let dx=-3;dx<=3;dx++)setBlock(x+dx,y+6,z+dz,leaf,true);
+  const sample=(smooth)=>{cfg.smoothLighting=smooth;qcMeshLighting={sky:new Map(),ambient:new Map()};try{return [0,2,3,4,5,6].map(dx=>qcBakedAmbient(x+dx,y,z))}finally{qcMeshLighting=null}};
+  const soft=sample(true),hard=sample(false);
+  for(let dz=-3;dz<=3;dz++)for(let dx=-3;dx<=3;dx++)setBlock(x+dx,y+6,z+dz,0,true);
+  const cleared=sample(true);cfg.smoothLighting=old;return {soft,hard,cleared};
+ })()`);
+ assert(shade.soft[0]<.75 && shade.soft.slice(0,-1).every((n,i)=>n<shade.soft[i+1]));
+ assert.deepEqual(shade.hard,[1,1,1,1,1,1]);
+ assert.deepEqual(shade.cleared,shade.hard);
+ console.log('PASS tree-crown soft shadow gradient across mesh boundaries, unchanged hard light, restored daylight after removal');
+
+ const sampleVillage=`({sites:structuredClone(qcVillageSites),fixtures:qcVillageSites.map(site=>{
+  const [x,y,z]=site.center;
+  return {clear:site.houses.every(t=>[t.home,t.work].every(([a,b,c])=>get(a,b,c)===0&&get(a,b+1,c)===0&&qcSolid(get(a,b-1,c)))),
+   work:site.houses.map(t=>get(t.work[0]+1,t.work[1],t.work[2])),
+   path:get(x,y-1,z),lamp:get(x-2,y+2,z-2),window:get(site.houses[0].home[0]-2,y+1,site.houses[0].home[2]+1)};
+ })})`;
+ await run("pause();start(true,null,41853,'creative',{type:'biome',biome:'Plains',structures:true})");
+ const villages=await run(sampleVillage);
+ assert(villages.sites.length>=1 && villages.sites.length<=2);
+ assert(villages.fixtures.every(({clear,work,path,lamp,window})=>clear&&path===64&&lamp===222&&window===425&&work.length===4&&work.every(Boolean)));
+ assert(villages.sites.every(site=>site.houses.map(h=>h.role).join(',')==='farmer,smith,librarian,cartographer'));
+
+ const nightly=await run(`(()=>{
+  const m=mobs.find(row=>row.kind==='villager'&&row.qcProfession==='farmer'),[homeX,y,homeZ]=m.home;
+  const night=isNight,threats=mobs.filter(o=>o.hostile);
+  for(const o of threats)o.hostile=false;
+  const outside=[homeX+1,y,homeZ+5];
+  Object.assign(m,{x:outside[0]+.5,y,z:outside[2]+.5,cooldown:0,qcPath:[],qcPathIndex:0,qcVillageState:''});
+  const distance=()=>Math.hypot(m.x-(homeX+.5),m.z-(homeZ+.5));
+  const from=distance();
+  try{isNight=true;for(let i=0;i<125;i++)qcUpdateVillager(m,.05);
+   return {from,to:distance(),state:m.qcVillageState,approach:qcVillageFeet(...outside)};
+  }finally{isNight=night;for(const o of threats)o.hostile=true}
+ })()`);
+ assert(nightly.approach&&nightly.state==='home'&&nightly.to<nightly.from-2,JSON.stringify(nightly));
+ console.log('PASS generated farmer returns indoors at night through the open door');
+ const villagers=await run("mobs.filter(m=>m.kind==='villager').map(m=>[m.qcVillageId,m.qcProfession])");
+ assert.equal(villagers.length,villages.sites.length*4);
+ assert.equal(new Set(villagers.map(([,role])=>role)).size,4);
+ await run("mobs.find(m=>m.kind==='villager').qcTradeStocks[0]=0;window.villageFixtureSave=JSON.parse(JSON.stringify(worldPayload()));start(false,villageFixtureSave)");
+ assert.deepEqual(await run(sampleVillage),villages);
+ assert.deepEqual(await run("mobs.filter(m=>m.kind==='villager').map(m=>[m.qcVillageId,m.qcProfession])"),villagers);
+ assert.equal(await run("mobs.find(m=>m.kind==='villager').qcTradeStocks[0]"),0);
+ await run("(()=>{const resident=mobs.find(m=>m.kind==='villager');resident.hp=0;resident.dead=.45;return start(false,JSON.parse(JSON.stringify(worldPayload())))})()");
+ assert.deepEqual(await run("mobs.filter(m=>m.kind==='villager').map(m=>m.qcVillageId)"),villagers.slice(1).map(([id])=>id));
+ console.log('PASS generated residents and professions, stable save IDs, depleted stock, and no resurrection of deleted villagers');
+ await run("start(false,{...villageFixtureSave,generatorVersion:14})");
+ assert(await run("generatorVersion===14 && qcVillageSites.length===0"));
+ await run("start(true,null,41853,'creative',{type:'biome',biome:'Plains',structures:false})");
+ assert(await run("generatorVersion===15 && qcVillageSites.length===0"));
+ console.log('PASS v15 villages, paths and accessible homes/workstations; same seed/save reproducibility; unchanged v14 and structures-off behavior');
  assert.deepEqual(log,[]);
 }finally{
  ws?.close();child.kill();await game.close();

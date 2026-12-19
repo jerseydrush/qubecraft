@@ -17,7 +17,9 @@
  #qc-command-suggestions button:first-child{border-color:#8db5da;background:#293c51}
 .qc-chat-panel{min-width:0;background:rgba(14,20,30,.93);border:1px solid #4a5a75;border-radius:10px;overflow:hidden}
 .qc-chat-head{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:5px 8px;border-bottom:1px solid #333f53;font:12px system-ui,sans-serif;color:#c7d5e9}
-#qc-chat-copy{padding:5px 8px;font-size:12px;border-radius:7px;touch-action:manipulation}
+.qc-chat-tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
+.qc-chat-tools button{padding:5px 8px;font-size:12px;border-radius:7px;touch-action:manipulation}
+#qc-chat-audit[aria-pressed=true]{border-color:#8db5da;background:#293c51}
 #qc-chat-copy:disabled{opacity:.5}
 #qc-chat-history{max-height:min(36dvh,235px);overflow:auto;overscroll-behavior:contain;padding:4px 8px;color:#f3f7ff;font:13px/1.45 system-ui,sans-serif;touch-action:pan-y;user-select:text;-webkit-user-select:text}
 #qc-chat-history div{padding:3px 0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}

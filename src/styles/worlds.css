@@ -43,3 +43,5 @@
  .qc-world-screen button,.qc-world-screen select,.qc-world-screen input[type=text],.qc-world-screen input[type=search]{min-height:36px}
  .qc-world-form{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+.qc-world-icon img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}.qc-world-icon-setting{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap}.qc-world-icon-setting p{margin:.15rem 0}.qc-world-icon-setting button{margin:.15rem 0} .qc-world-icon-setting [hidden]{display:none!important}

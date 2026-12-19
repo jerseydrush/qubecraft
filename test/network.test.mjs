@@ -90,3 +90,25 @@ test('resumed session does not replay actions or accept guest state',async t=>{
  h.send({type:'inventory',to:g.w.id,data:{inv:{31:1}}});
  assert.deepEqual((await resumed.until(m=>m.type==='inventory')).data.inv,{31:1});
 });
+
+test('generator v15 and authoritative village intent use the unchanged 1.5 WebSocket envelope',async t=>{
+ const f=await fixture(t),host=await f.open(),legacy=await f.open(),guest=await f.open();
+ host.send({type:'hello',version:'1.5',mode:'host',nick:'Host',worldGenerator:15,generatorMax:15});
+ const room=await host.until(m=>m.type==='welcome');
+ legacy.send({type:'hello',version:'1.5',mode:'join',nick:'Old',code:room.code,generatorMax:14});
+ assert.equal((await legacy.until(m=>m.type==='error')).code,'generator');
+ guest.send({type:'hello',version:'1.5',mode:'join',nick:'Guest',code:room.code,generatorMax:15});
+ const member=await guest.until(m=>m.type==='welcome');
+ guest.send({type:'ready'});
+ await host.until(m=>m.type==='roster'&&m.players.some(p=>p.id===member.id&&p.ready));
+ const intent={type:'action',action:'village-trade',seq:1,data:{id:'v-12-34',trade:0}};
+ guest.send(intent);
+ assert.deepEqual(await host.until(m=>m.type==='action'),{...intent,id:member.id});
+ guest.send(intent);
+ guest.send({type:'actors',data:[[0,0,0,0,0,0,null,0,false,null,{id:'v-12-34',role:'farmer',stock:[99]}]]});
+ guest.send({type:'notice',to:room.id,data:{villageTrade:{ok:true}}});
+ host.send({type:'notice',to:member.id,data:{villageTrade:{ok:false,reason:'sold'}}});
+ assert.deepEqual((await guest.until(m=>m.type==='notice')).data.villageTrade,{ok:false,reason:'sold'});
+ await f.wait();
+ assert(!host.seen.some(m=>['action','actors','notice'].includes(m.type)));
+});

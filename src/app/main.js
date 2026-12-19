@@ -119,11 +119,7 @@ renderer.setAnimationLoop(t=>{
  qcQualityProfile?.step(t,!document.hidden&&!qcWorldLoading&&playing);
  qcTickGameViewport(t);
  if(qcWorldLoading){
-  if(audio){
-   if(qcWaterAudio)qcWaterEnvironmentAudio(0,false,audio.currentTime);
-   if(ambGain)ambGain.gain.setTargetAtTime(0,audio.currentTime,.42);
-   qcBackdropTick('off');updateRainSound(0);
-  }
+  qcStopWorldAudio();qcBackdropTick('off');
   if(gameMode==='creative')qcFrozenHud();
   prevT=t;return;
  }

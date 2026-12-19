@@ -676,6 +676,23 @@ function qcRenderOffHand(t){
  qcOffPivot.rotation.set(guard?-.20:0,guard?.12:0,guard?0:.20);
  if(qcOffModel?.userData.needle)qcOffModel.userData.needle.rotation.z=-qcCompassAngle(t);
 }
+function qcClearWorldItemModels(){
+ // Held models own geometry, except the shared item card, and may reuse atlas materials.
+ handItem?.removeFromParent();qcOffModel?.removeFromParent();
+ handItem=qcOffModel=null;handId=-1;qcOffModelKey=null;
+ const handTemplates=new Set(handMaterials.values());
+ const exclude={geometries:new Set([handCard]),materials:new Set([...handTemplates,...qcItemAtlasMaterials])};
+ for(const cache of [qcHeldModels,qcOffModels,qcDropModels]){
+  for(const mesh of cache.values())disposeMesh(mesh,false,exclude);
+  cache.clear();
+ }
+ for(const material of handTemplates){material.map?.dispose();material.dispose()}
+ handMaterials.clear();
+ // Newly restored frames and other world visuals may still retain a shared icon.
+ const liveMaps=new Set();
+ scene.traverse(node=>{if(node.material)for(const m of Array.isArray(node.material)?node.material:[node.material])if(m.map)liveMaps.add(m.map)});
+ for(const [id,map] of qcDropTextures)if(!liveMaps.has(map)){map.dispose();qcDropTextures.delete(id)}
+}
 function renderHand(t,dt){
  qcUpdateCompass(t);
  if(qcViewMode!==0||!playing||gameMode==='spectator'||!$('chat-box').classList.contains('hide'))return;

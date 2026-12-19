@@ -85,17 +85,45 @@ function qc15ApplyDrops(rows){
   }
  }finally{qc15ApplyingSnapshot=false}
 }
+const qc15VillageId=value=>typeof qcVillageValidId==='function'&&qcVillageValidId(value);
 function qc15ActorFrame(r){
  return mobs.filter(m=>!m.dead&&m.hp>0).slice(0,120).map(m=>{
   if(!qc15MobIds.has(m))qc15MobIds.set(m,++r.counter);
+  if(m.kind==='villager')return [qc15MobIds.get(m),0,m.x,m.y,m.z,m.yaw||0,null,0,false,null,
+   {id:m.qcVillageId,role:m.qcProfession,stock:m.qcTradeStocks}];
   return [qc15MobIds.get(m),pickedEgg(m),m.x,m.y,m.z,m.yaw||0,m.coat??null,m.qcBaby||0,m.qcHasTrident===true,m.qcUndeadLoadout||null];
- }).filter(row=>EGGS.has(row[1]));
+ }).filter(row=>EGGS.has(row[1])||row[1]===0&&qc15VillageId(row[10]?.id));
 }
 function qc15ApplyActors(rows){
  if(!Array.isArray(rows))return;
- const live=new Set();
- for(const [key,egg,x,y,z,yaw,coat,baby,armed,qcUndeadLoadout] of rows){
-  live.add(key);let m=qc15ActorModels.get(key);
+ const live=new Set();let villageChanged=false;
+ for(const row of rows.slice(0,120)){
+  if(!Array.isArray(row))continue;
+  const [key,egg,x,y,z,yaw,coat,baby,armed,qcUndeadLoadout,village]=row;
+  if(!Number.isSafeInteger(key)||![x,y,z,yaw].every(Number.isFinite)||live.has(key))continue;
+  let m=qc15ActorModels.get(key);
+  if(egg===0){
+   if(!qc15VillageId(village?.id)||typeof village.role!=='string'||village.role.length>32||!Array.isArray(village.stock)||village.stock.length>16||
+    typeof qcAddVillager!=='function'||typeof QCVillageTrade==='undefined'||!QCVillageTrade.roles.includes(village.role))continue;
+   const stock=QCVillageTrade.normalizeStocks(village.role,village.stock);
+   if(!Array.isArray(stock)||!stock.length)continue;
+   live.add(key);
+   if(m&&(m.qc15Egg!==0||m.qcVillageId!==village.id||m.qcProfession!==village.role)){
+    qc15RemoveActor(m);qc15ActorModels.delete(key);m=null;
+   }
+   if(!m){
+    m=qcAddVillager({x,y,z,yaw,qcVillageId:village.id,qcProfession:village.role,qcTradeStocks:stock});
+    if(m){m.qc15Egg=0;qc15ActorModels.set(key,m);villageChanged=true}
+   }
+   if(m){
+    if(!Array.isArray(m.qcTradeStocks)||m.qcTradeStocks.length!==stock.length||stock.some((value,i)=>m.qcTradeStocks[i]!==value)){
+     m.qcTradeStocks=stock;villageChanged=true;
+    }
+    Object.assign(m,{x,y,z,yaw});m.mesh.position.set(x,y,z);m.mesh.rotation.y=yaw;
+   }
+   continue;
+  }
+  live.add(key);
   if(m&&m.qc15Egg!==egg){qc15RemoveActor(m);qc15ActorModels.delete(key);m=null}
   if(!m&&EGGS.has(egg)){
    const before=mobs.length;
@@ -106,7 +134,8 @@ function qc15ApplyActors(rows){
   }
   if(m){Object.assign(m,{x,y,z,yaw});m.mesh.position.set(x,y,z);m.mesh.rotation.y=yaw;}
  }
- for(const [id,m] of qc15ActorModels)if(!live.has(id)){qc15RemoveActor(m);qc15ActorModels.delete(id)}
+ for(const [id,m] of qc15ActorModels)if(!live.has(id)){if(m.kind==='villager')villageChanged=true;qc15RemoveActor(m);qc15ActorModels.delete(id)}
+ if(villageChanged&&typeof qcVillageTradeRefresh==='function')qcVillageTradeRefresh();
 }
 function qc15RemoveActor(m){
  const i=mobs.indexOf(m);if(i>=0)mobs.splice(i,1);if(m.mesh)disposeMesh(m.mesh);
@@ -114,7 +143,7 @@ function qc15RemoveActor(m){
 function qc15RemoveAvatar(id){
  const a=qc15Avatars.get(id);if(!a)return;
  scene.remove(a.root);a.root.traverse(o=>{
-  if(o.geometry)o.geometry.dispose();
+  if(o.geometry&&!o.isSprite)o.geometry.dispose();
   if(o.material?.map)o.material.map.dispose();o.material?.dispose();
  });qc15Avatars.delete(id);
 }
@@ -197,7 +226,7 @@ function qc15PoseRequest(r,id,p){
 function qc15Action(action,data={}){
  if(!qc15Guest())return false;
  const r=qc15Room;
- if(r.ready)qc15Send({type:'action',seq:++r.seq,action,data:{slot:activeSlot,sneak:sneakDown(),...data}});
+ if(r.ready)qc15Send({type:'action',seq:++r.seq,action,data:action==='village-trade'?{id:data.id,trade:data.trade}:{slot:activeSlot,sneak:sneakDown(),...data}});
  return true;
 }
 function qc15GuardUse(source){
@@ -253,9 +282,30 @@ window.qc15NetworkWake=()=>{
  if(qc15Guest())qc15Action('wake');
  else if(qc15Room?.host)qc15Send({type:'sleep',id:qc15Room.id,value:false});
 };
+function qc15RemoteVillageTrade(r,id,account,intent){
+ const respond=(result)=>qc15Send({type:'notice',to:id,data:{villageTrade:result}},r);
+ if(!qc15VillageId(intent.id)||!Number.isSafeInteger(intent.trade)||intent.trade<0||intent.trade>=16||
+  typeof qcVillageTradeExecute!=='function')return respond({ok:false,reason:'invalid'});
+ if(account.hp<=0||account.bed||r.dim!==qcDimension()||r.lastData!==data||r.guestMode==='spectator')return respond({ok:false,reason:'blocked'});
+ const now=performance.now();
+ if(now-(account.lastVillageTrade??-Infinity)<150)return respond({ok:false,reason:'busy'});
+ account.lastVillageTrade=now;
+ const villager=mobs.find(m=>m.kind==='villager'&&m.qcVillageId===intent.id&&!m.dead&&m.hp>0);
+ if(!villager)return respond({ok:false,reason:'closed'});
+ const [x,y,z]=account.p||[];
+ if(![x,y,z].every(Number.isFinite)||Math.hypot(x-villager.x,y-villager.y,z-villager.z)>QC_VILLAGE_TRADE_RANGE)
+  return respond({ok:false,reason:'range'});
+ if(qcBoltBlockHit(new THREE.Vector3(x,y+STAND_HEIGHT-.2,z),new THREE.Vector3(villager.x,villager.y+1.35,villager.z)))
+  return respond({ok:false,reason:'blocked'});
+ const result=qc15WithPlayer(account,()=>qcVillageTradeExecute(villager,intent.trade));
+ qc15SendInventory(id,account);
+ if(result?.ok){dirty=true;qc15Send({type:'actors',data:qc15ActorFrame(r)},r)}
+ respond(result?.ok?{ok:true}:{ok:false,reason:result?.reason||'invalid'});
+}
 function qc15RemoteAction(r,{id,action,data}){
  const a=r.accounts.get(id);if(!a||!data||typeof data!=='object'||Array.isArray(data)||!qc15Roster.some(p=>p.id===id&&p.ready))return;
  a.netId=id;
+ if(action==='village-trade'){qc15RemoteVillageTrade(r,id,a,data);return}
  if(!Number.isInteger(data.slot)||data.slot<0||data.slot>8)return;
  a.activeSlot=data.slot;
  if(action==='wake'){a.bed=null;qc15Send({type:'sleep',id,value:false});return}
@@ -429,9 +479,10 @@ async function qc15Receive(r,m){
    if(qc15ApplyingSnapshot){r.patchQueue.push(d);return}if(r.ready)qc15ApplyPatch(d);return;
   }
   if(!r.ready)return;
-  if(m.type==='inventory'){const before=JSON.stringify(qc15Personal()),wasAlive=P.hp>0;qc15EquipAccount(d,false);if(wasAlive&&P.hp<=0)show(true);else if(!wasAlive&&P.hp>0){$('dead').classList.add('hide');show(true)}if(JSON.stringify(qc15Personal())!==before){renderBar();updateStatsUI();if(qcInventoryOpen())openInv(!$('craft-grid').classList.contains('hide'));if(qcChestOpen)qcRenderChest()}return}
+  if(m.type==='inventory'){const before=JSON.stringify(qc15Personal()),wasAlive=P.hp>0;qc15EquipAccount(d,false);if(wasAlive&&P.hp<=0)show(true);else if(!wasAlive&&P.hp>0){$('dead').classList.add('hide');show(true)}if(JSON.stringify(qc15Personal())!==before){renderBar();updateStatsUI();if(qcInventoryOpen())openInv(!$('craft-grid').classList.contains('hide'));if(qcChestOpen)qcRenderChest();if(typeof qcVillageTradeRefresh==='function')qcVillageTradeRefresh()}return}
   if(m.type==='move'&&Array.isArray(d)&&d.length===5){[P.x,P.y,P.z,P.yaw,P.pitch]=d;P.vx=P.vy=P.vz=0;return}
   if(m.type==='notice'){
+   if(d?.villageTrade&&typeof qcVillageTradeFeedback==='function')qcVillageTradeFeedback(d.villageTrade);
    if(d&&Object.hasOwn(d,'chest'))qc15ViewChest(d.chest);
    if(d?.bed){const [x,y,z,yaw]=d.bed;qc15Sleeping={x,y,z,yaw,t:1,network:true}}
    return;
@@ -507,9 +558,9 @@ function qc15NetworkCommand(raw){
  return false;
 }
 function qc15NetworkSuggestions(raw){
- if(!qc15Room?.host||!/^\/tp(?:\s|$)/i.test(raw))return [];
+ if(!qc15Room?.host||!/^\/(?:tp|teleport)\s/i.test(raw))return [];
  const tokens=raw.split(/\s+/),last=(tokens.at(-1)||'').toLowerCase();
- if(tokens.length>3||tokens[1]==='mob')return [];
+ if(tokens.length>3||tokens[1]?.toLowerCase()==='mob')return [];
  return qc15Roster.filter(p=>p.nick.toLowerCase().startsWith(last)).map(p=>[...tokens.slice(0,-1),p.nick].join(' '));
 }
 

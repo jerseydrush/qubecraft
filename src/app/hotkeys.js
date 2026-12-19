@@ -1,5 +1,5 @@
 'use strict';
-const qcBaseKeys={forward:'KeyW',backward:'KeyS',left:'KeyA',right:'KeyD',jump:'Space',crouch:'ShiftLeft',sprint:'ControlLeft',inventory:'KeyE',drop:'KeyQ',chat:'KeyT',debug:'F3',pause:'Escape',mouse:'KeyU',...Object.fromEntries(Array.from({length:9},(_,i)=>['slot'+(i+1),'Digit'+(i+1)]))};
+const qcBaseKeys={forward:'KeyW',backward:'KeyS',left:'KeyA',right:'KeyD',jump:'Space',crouch:'ShiftLeft',sprint:'ControlLeft',inventory:'KeyE',drop:'KeyQ',chat:'KeyT',debug:'F3',pause:'KeyP',mouse:'KeyU',...Object.fromEntries(Array.from({length:9},(_,i)=>['slot'+(i+1),'Digit'+(i+1)]))};
 const qcValidCode=code=>code!=='F1'&&code!=='F2'&&code!=='F5'&&typeof code==='string'&&/^(?:Key[A-Z]|Digit[0-9]|Numpad[0-9]|Arrow(?:Up|Down|Left|Right)|F(?:[1-9]|1[0-2])|Space|(?:Shift|Control|Alt)(?:Left|Right)|Enter|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Escape)$/.test(code);
 const qcKeyNorm=c=>typeof c==='string'?c.replace(/^(Shift|Control|Alt)Right$/,'$1Left'):'';
 const qcSavedKeys=cfg.hotkeys;
@@ -7,6 +7,11 @@ cfg.hotkeys={...qcBaseKeys};
 const qcUsedKeys=new Set();
 for(const k of Object.keys(qcBaseKeys)){
  let code=qcSavedKeys?.[k];
+ // Migrate the old Esc default only when P is free.
+ if(k==='pause'&&(!code||code==='Escape')){
+  const pTaken=Object.keys(qcBaseKeys).some(action=>action!=='pause'&&qcSavedKeys?.[action]==='KeyP');
+  code=pTaken?'Escape':'KeyP';
+ }
  if(!qcValidCode(code)||k!=='pause'&&code==='Escape'||qcUsedKeys.has(qcKeyNorm(code)))code=qcBaseKeys[k];
  if(qcUsedKeys.has(qcKeyNorm(code))){cfg.hotkeys={...qcBaseKeys};break}
  qcUsedKeys.add(qcKeyNorm(code));cfg.hotkeys[k]=code;
@@ -31,6 +36,7 @@ function qcRenderKeys(){
  Object.keys(qcBaseKeys).forEach((k,i)=>{
   const b=document.createElement('button');b.type='button';b.dataset.action=k;
   b.textContent=(i<13?names[i]:names[13]+' '+(i-12))+': '+cfg.hotkeys[k].replace(/^(Key|Digit)/,'').replace(/Left$/,'');
+  if(k==='pause'&&cfg.hotkeys[k]!=='Escape')b.textContent+=' / Esc';
   b.classList.toggle('main',qcListening===k);
   b.onclick=()=>{qcListening=k;$('qc-key-status').textContent=qcMenuText[cfg.lang][8];qcRenderKeys()};
   list.append(b);

@@ -37,11 +37,21 @@ function qcMakeParticles(x,y,z,col,n){
   scene.add(m);particles.push({m,vx:(Math.random()-.5)*3.5,vy:1.5+Math.random()*2.5,vz:(Math.random()-.5)*3.5,life:.45});
  }
 }
+function qcRemoveParticle(p){
+ p.m.removeFromParent();
+ if(--p.m.material.userData.remaining===0)p.m.material.dispose();
+}
+function qcClearWorldParticles(){
+ for(const p of particles)qcRemoveParticle(p);
+ particles.length=0;
+ for(const job of qcParticleQueue)if(qcParticlePool.length<48)qcParticlePool.push(job);
+ qcParticleQueue.length=0;
+}
 function updateParticles(dt){
  qcFlushParticleQueue();
  for(let i=particles.length-1;i>=0;i--){
   const p=particles[i];p.life-=dt;
-  if(p.life<=0){scene.remove(p.m);if(--p.m.material.userData.remaining===0)p.m.material.dispose();particles.splice(i,1);continue}
+  if(p.life<=0){qcRemoveParticle(p);particles.splice(i,1);continue}
   if(p.qcLamp){p.m.position.x+=p.vx*dt;p.m.position.y+=p.vy*dt;p.m.position.z+=p.vz*dt;p.m.scale.multiplyScalar(Math.exp(-1.6*dt));continue}
   if(p.qcLavaDrip){
    p.vy-=11*dt;p.m.position.y+=p.vy*dt;

@@ -47,6 +47,7 @@ function qc15MeshDirtyLight(now,deadline){
  qc15MeshLightAt=now+45;
 }
 function qc15ClearMeshJobs(){
+ qc15ResetMeshOverlays();
  for(const job of qc15MeshJobs.values())if(job.request)qc15MeshWorker?.cancel(job.request);
  qc15MeshJobs.clear();qc15MeshRevisions.clear();qc15MeshLightEdits.clear();qc15InteractiveKeys.clear();qc15MeshData=data;
 }
@@ -147,6 +148,7 @@ function qc15MeshTypedBatches(geo){
   if(type===0)packed.source=new Float32Array(batch.source);
   if(type===6)packed.saw=new Float32Array(batch.saw);
   if(type===7)packed.book=new Float32Array(batch.book);
+  if(batch.owners)packed.owners=new Uint32Array(batch.owners);
   return packed;
  });
 }

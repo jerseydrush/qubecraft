@@ -63,6 +63,7 @@ function qcBlockFoley(ctx,buf,material,placing,level,rand=Math.random){
  }
 }
 function qcBlockSound(id,placing,pos){
+ if(!qcWorldAudioLive())return;
  const point=Array.isArray(pos)?{x:pos[0]+.5,y:pos[1]+.5,z:pos[2]+.5}:null;
  qcCaption(placing?'plc':'brk',point);
  if(!cfg.snd||!cfg.vol)return;
@@ -97,6 +98,7 @@ function qcFootMaterial(id){
 }
 // A short filtered splash followed by rising bubbles. Volume falls off with distance.
 function qcFluidSound(id,source,entry=true,impact=0){
+ if(!qcWorldAudioLive())return;
  const lava=isLava(id),pearl=id===210;
  const dist=Math.hypot(P.x-source.x,P.y-source.y,P.z-source.z);
  if(dist>=12)return;
@@ -114,7 +116,7 @@ function qcFluidSound(id,source,entry=true,impact=0){
   filter.frequency.exponentialRampToValueAtTime(lava?115:420,t+duration);
   gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(.29*strength,t+.014);
   gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
-  src.connect(filter).connect(gain).connect(audio.destination);src.onended=()=>{src.disconnect();filter.disconnect();gain.disconnect()};src.start(t);src.stop(t+duration);
+  src.connect(filter).connect(gain).connect(qcAudio.worldFxGain);src.onended=()=>{src.disconnect();filter.disconnect();gain.disconnect()};src.start(t);src.stop(t+duration);
   for(let j=0;j<(entry?5:2);j++){
    const at=t+.045+j*(lava?.12:.058)+Math.random()*.045;
    const f=(lava?85:pearl?460:210)*(.72+Math.random()*.8);
@@ -122,7 +124,7 @@ function qcFluidSound(id,source,entry=true,impact=0){
    o.frequency.setValueAtTime(f,at);o.frequency.exponentialRampToValueAtTime(f*1.9,end);
    g.gain.setValueAtTime(.0001,at);g.gain.linearRampToValueAtTime(.052*strength,at+.009);
    g.gain.exponentialRampToValueAtTime(.0001,end);
-   o.connect(g).connect(audio.destination);o.onended=()=>{o.disconnect();g.disconnect()};o.start(at);o.stop(end);
+   o.connect(g).connect(qcAudio.worldFxGain);o.onended=()=>{o.disconnect();g.disconnect()};o.start(at);o.stop(end);
   }
   if(pearl)qcChime(988,.38,.036*strength,.11);
  });
@@ -206,6 +208,7 @@ const QC_EXTRA_FOLEY_CAPTIONS={
  dragon:['Dragon roars','Дракон рычит','Дракон гарчить','Ruge el dragón']
 };
 function qcFoleyVoice(voice,level){
+ if(!qcWorldAudioLive())return;
  if(!cfg.snd||level<=0)return;
  if(!audio)qcStartSound();
  if(!audio||audio.state!=='running')return;
@@ -222,7 +225,7 @@ function qcFoleyVoice(voice,level){
    o.type=shape;o.frequency.setValueAtTime(a*wobble,t);o.frequency.exponentialRampToValueAtTime(b*wobble,end);
   }
   g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(Math.max(.00011,level*weight),t+Math.min(.035,span*.27));g.gain.exponentialRampToValueAtTime(.0001,end);
-  route.connect(g).connect(audio.destination);
+  route.connect(g).connect(qcAudio.worldFxGain);
   o.onended=()=>{o.disconnect();if(route!==o)route.disconnect();g.disconnect()};
   if(noisy)o.start(t,Math.random()*.25);else o.start(t);
   o.stop(end+.012);
@@ -236,7 +239,7 @@ const qcFoleyRange=k=>['dragon','ghast','warden','wither'].includes(k)?19:k==='b
 function qcMobVoice(m){
  if(!qcCanPlayMobVoice(m))return false;
  const key=qcFoleyMobKey(m),dist=Math.hypot(P.x-m.x,P.y-m.y,P.z-m.z),range=qcFoleyRange(key),now=performance.now();
- if(!playing||!worldLoaded||dist>=range||now<qcFoleyVoiceGlobal||now<(qcFoleyMobLast.get(m)||0))return true;
+ if(!qcWorldAudioLive()||dist>=range||now<qcFoleyVoiceGlobal||now<(qcFoleyMobLast.get(m)||0))return true;
  qcFoleyVoiceGlobal=now+430;qcFoleyMobLast.set(m,now+3400+Math.random()*4100);
  qcCaption(key,m);
  const volume=cfg.vol*(1-dist/range)**1.35;

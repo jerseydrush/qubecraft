@@ -33,11 +33,16 @@
  function accepts(command,allowCheats){
   return !!command&&(known.has(command.head)||command.head.includes(':'))&&(allowCheats!==false||isPublic(command)||command.head.includes(':'));
  }
+ function auditArguments(command){
+  // For the legacy /ws audit packet, the relay uses arity and "time query" for permissions.
+  return command.tokens.slice(0,8).map((arg,index)=>
+   command.head==='time'&&index===0&&arg.toLowerCase()==='query'?'query':'');
+ }
  function cuboid(first,last,maximum){
   if(!first?.every(Number.isSafeInteger)||!last?.every(Number.isSafeInteger)||first.length!==3||last.length!==3)return null;
   const min=first.map((number,index)=>Math.min(number,last[index])),max=first.map((number,index)=>Math.max(number,last[index]));
   const length=min.reduce((n,number,index)=>n*(max[index]-number+1),1);
   return length<=maximum?{min,max,length}:null;
  }
- scope.QCCommandSyntax=Object.freeze({aliases,modes,known,parse,isPublic,accepts,cuboid});
+ scope.QCCommandSyntax=Object.freeze({aliases,modes,known,parse,isPublic,accepts,auditArguments,cuboid});
 })(globalThis);

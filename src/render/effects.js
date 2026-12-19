@@ -121,6 +121,7 @@ const qcEffectBubbles=[];let qcBubbleFxTexture=null,qcBubbleFxClock=0;
 function qcClearEffectBubbles(){
  for(const b of qcEffectBubbles){scene.remove(b.sprite);b.sprite.material.dispose()}
  qcEffectBubbles.length=0;qcBubbleFxClock=0;
+ qcBubbleFxTexture?.dispose();qcBubbleFxTexture=null;
 }
 function qcEffectBubble(t,fx){
  if(qcEffectBubbles.length>=60)return;

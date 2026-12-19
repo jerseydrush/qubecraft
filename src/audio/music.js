@@ -86,14 +86,22 @@ const QC_BACKDROP_SCORES=[
 ];
 const qcBackdrop={last:-1,current:null,step:0,at:0,wait:null,mode:'off'};
 function qcBackdropTick(mode,dt=0){
- const g=qcAudio.menuGain;if(!g||!audio)return;
+ if(!qcAudio.menuGain||!audio)return;
  const t=audio.currentTime,enabled=cfg.snd&&cfg.music>0&&!document.hidden&&audio.state==='running';
  if(!enabled)mode='off';
  const pack=mode==='menu'&&qcPackAudioBuffers.has('menu');
  qcPackLoop('menu',pack?'menu':null,.27*cfg.music,true);
- if(qcBackdrop.mode!==mode&&mode==='world'&&qcBackdrop.wait===null)qcBackdrop.wait=22+Math.random()*32;
- qcBackdrop.mode=mode;
- if(mode==='off'||pack){g.gain.setTargetAtTime(0,t,.30);return}
+ const g=mode==='world'?qcAudio.worldMusicGain:qcAudio.menuGain;
+ if(qcBackdrop.mode!==mode||qcBackdrop.pack!==pack){
+  qcAudioGainTarget(qcAudio.worldMusicGain,0,mode==='world'?null:.06);
+  qcAudioGainTarget(qcAudio.menuGain,0,(mode!=='menu'||pack) ? .12 : null);
+  qcBackdrop.pack=pack;
+ }
+ if(qcBackdrop.mode!==mode){
+  qcBackdrop.mode=mode;qcBackdrop.current=null;qcBackdrop.at=t;
+  if(mode==='world')qcBackdrop.wait=22+Math.random()*32;
+ }
+ if(mode==='off'||pack)return;
  const duck=mode==='world'&&qcAudio.recordGain?.gain.value>.045?.46:1;
  g.gain.setTargetAtTime((mode==='menu'?.29:.21)*cfg.music*duck,t,.38);
  if(!qcBackdrop.current){
@@ -121,11 +129,13 @@ function qcBackdropTick(mode,dt=0){
 
 function qcTickAudio(dt,inMenu){
  qcStepFoleyIndex(inMenu);
- updateRainSound();
- qcFireFoley(dt,inMenu);qcMobFoley(dt,inMenu);
+ const active=qcWorldAudioLive(inMenu);
+ if(active!==qcAudio.worldActive){qcAudio.worldActive=active;if(!active)qcStopWorldAudio(inMenu&&!panoramaMenu);else qcAudioGainTarget(qcAudio.worldFxGain,1,.09);}
+ updateRainSound(active?wetView:0);
+ qcFireFoley(dt,!active);qcMobFoley(dt,!active);
  if(!audio||!qcAudio.voices)return;
- const t=audio.currentTime,live=cfg.snd&&worldLoaded&&playing&&!inMenu&&!document.hidden&&!qcWorldLoading;
- qcTickRecord(live);qcBackdropTick(inMenu&&!playing?'menu':live?'world':'off',dt);
+ const t=audio.currentTime,live=cfg.snd&&active;
+ qcTickRecord(live);qcBackdropTick(!panoramaMenu&&!qcAudioExited&&(live||inMenu&&!qcWorldLoading)?'world':inMenu&&!active?'menu':'off',dt);
  const submerged=qcWaterEnvironmentAudio(dt,live,t);
  if(ambGain)ambGain.gain.setTargetAtTime(live?cfg.amb*(submerged?.33:1):0,t,live?.24:.42);
  qcAudio.scanTime-=dt;

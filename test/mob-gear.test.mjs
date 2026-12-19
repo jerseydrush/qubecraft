@@ -24,3 +24,22 @@ test('loot rates scale with difficulty and enchanting, and preserve exact stored
  assert.deepEqual(gear.loot(gearSet,'normal',()=>.5),[]);
  assert.deepEqual(gear.loot(gearSet,'peaceful',()=>0),[]);
 });
+test('weapon roll draws enchantment families without confusing armor or weapon effects',()=>{
+ const outcomes=(kind,drowned,force,branch)=>{
+  const values=[.8,.43,0,branch,.99];
+  const gearSet=gear.roll({...options,kind,drowned,forcedTrident:force},()=>values.shift()??.99);
+  assert.deepEqual(gearSet.armor,[]);
+  return gearSet;
+ };
+ const bow=outcomes('skeleton',false,undefined,0);
+ assert.deepEqual(bow.weapon,[92,{r:36,e:{power:3}}]);
+ assert.equal(gear.rangeEffect(bow).power,3);
+ const flame=outcomes('skeleton',false,undefined,.99);
+ assert.equal(gear.rangeEffect(flame).flame,true);
+ const trident=outcomes('zombie',true,true,.99);
+ assert.deepEqual(trident.weapon,[7990,{r:36,e:{loyalty:2}}]);
+ assert.deepEqual(gear.rangeEffect(trident),{power:0,flame:false,sharp:0,loyalty:2});
+ const saved=JSON.parse(JSON.stringify(trident));
+ assert.deepEqual(gear.loot(saved,'hard',()=>.149),[[7990,1,[saved.weapon[1]]]]);
+ assert.deepEqual(gear.loot(saved,'hard',()=>.15),[]);
+});

@@ -87,3 +87,22 @@ test('disconnect clears sleep votes and expired disconnected rooms are removed',
  f.drop(h.socket);assert.equal(g.socket.take('host-paused').type,'host-paused');
  f.advance(GRACE_MS+1);assert.equal(g.socket.take('closed').type,'closed');assert.equal(f.relay.info().rooms,0);
 });
+
+test('v15 village trade routes as host-only inventory and actor flow without protocol bump',()=>{
+ const f=instantiate(),h=f.join({mode:'host',nick:'VillageHost',worldGenerator:15,generatorMax:15});
+ assert(h.welcome);
+ assert.equal(f.join({mode:'join',code:h.welcome.code,generatorMax:14}).error?.code,'generator');
+ const g=f.join({mode:'join',nick:'VillageGuest',code:h.welcome.code,generatorMax:15});
+ assert(g.welcome);
+ f.send(g.socket,{type:'ready'});
+ const intent={type:'action',seq:1,action:'village-trade',data:{id:'v-12-34',trade:0}};
+ f.send(g.socket,intent);
+ assert.deepEqual(h.socket.take('action'),{...intent,id:g.welcome.id});
+ f.reload();
+ f.send(g.socket,intent);
+ assert.equal(h.socket.take('action'),null);
+ f.send(g.socket,{type:'notice',to:h.welcome.id,data:{villageTrade:{ok:true}}});
+ assert.equal(h.socket.take('notice'),null);
+ f.send(h.socket,{type:'notice',to:g.welcome.id,data:{villageTrade:{ok:false,reason:'range'}}});
+ assert.deepEqual(g.socket.take('notice').data,{villageTrade:{ok:false,reason:'range'}});
+});

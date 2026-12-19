@@ -1,0 +1,14 @@
+#qc-village-trade{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:max(10px,var(--t)) max(10px,var(--r)) max(10px,var(--b)) max(10px,var(--l));background:#0b1328cf;touch-action:pan-y}
+#qc-village-trade .qc-village-pane{display:grid;gap:9px;width:min(470px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain;padding:14px;border:1px solid #63836b;border-radius:13px;background:#172d29;touch-action:pan-y}
+.qc-village-header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.qc-village-header h2{font-size:1.1rem;overflow-wrap:anywhere}
+.qc-village-header button{min-width:44px;min-height:44px;padding:5px;font-size:1.4rem}
+.qc-village-balance,.qc-village-status{font-size:.86rem;color:#c4decc}
+.qc-village-status{min-height:1.35em}
+.qc-village-offers{display:grid;gap:6px}
+.qc-village-offers button{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:6px;min-height:46px;padding:7px 9px;background:#2c4b3e;text-align:left;font-size:.86rem;touch-action:pan-y}
+.qc-village-offers button:disabled{background:#293c37;color:#bdd0c5;opacity:.85}
+.qc-village-offers button small{grid-column:1/-1;text-align:center;font-weight:400;color:#d0e2d4}
+.qc-village-offers button span{overflow-wrap:anywhere}
+.qc-village-offers button span:nth-child(3){text-align:right}
+#qc-village-trade :is(button):focus-visible{outline:2px solid #b8e38d;outline-offset:1px}

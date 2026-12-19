@@ -57,7 +57,7 @@ export function packMeshBatches(batches, centerX, centerZ) {
 export function batchTransfers(batches) {
   const transfers = [];
   for (const batch of batches) if (batch) {
-    for (const name of ['p','u','c','i','source','saw','book']) if (batch[name]?.buffer) transfers.push(batch[name].buffer);
+    for (const name of ['p','u','c','i','source','saw','book','owners']) if (batch[name]?.buffer) transfers.push(batch[name].buffer);
   }
   return transfers;
 }

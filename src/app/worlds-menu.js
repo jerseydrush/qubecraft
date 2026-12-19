@@ -1,6 +1,9 @@
 /* The slot catalogue is separate from the engine's JSON world payload. */
 'use strict';
 const qcWorldLabels={
+ worldIcon:['World icon','Иконка мира','Значок світу','Icono del mundo'],iconUpload:['Choose image','Выбрать изображение','Вибрати зображення','Elegir imagen'],iconReset:['Reset','Сбросить','Скинути','Restablecer'],
+ iconHelp:['PNG or JPEG, up to 4 MB. Cropped to a square.','PNG или JPEG до 4 МБ. Изображение обрезается до квадрата.','PNG або JPEG до 4 МБ. Зображення обрізається до квадрата.','PNG o JPEG de hasta 4 MB. Se recorta en cuadrado.'],
+ iconError:['Choose a valid PNG or JPEG up to 4 MB and 4096 pixels per side.','Нужно изображение PNG или JPEG до 4 МБ и 4096 пикселей на сторону.','Потрібне зображення PNG або JPEG до 4 МБ і 4096 пікселів на сторону.','Elige un PNG o JPEG válido de hasta 4 MB y 4096 píxeles por lado.'],
  worlds:['Worlds','Миры','Світи','Mundos'],create:['Create New World','Создать новый мир','Створити новий світ','Crear mundo nuevo'],
  createAction:['Create World','Создать мир','Створити світ','Crear mundo'],edit:['World settings','Настройки мира','Налаштування світу','Ajustes del mundo'],
  save:['Save settings','Сохранить настройки','Зберегти налаштування','Guardar ajustes'],back:['Back','Назад','Назад','Atrás'],
@@ -9,7 +12,8 @@ const qcWorldLabels={
  recent:['Last played','Последний вход','Останній вхід','Última partida'],name:['Name','Название','Назва','Nombre'],mode:['Game mode','Режим игры','Режим гри','Modo de juego'],version:['Version','Версия','Версія','Versión'],
  general:['General','Основное','Основне','General'],generation:['World generation','Генерация мира','Генерація світу','Generación'],
  random:['Random','Случайный','Випадковий','Aleatorio'],cheats:['Allow cheats','Разрешить читы','Дозволити чити','Permitir trucos'],
- network:['Open to multiplayer','Открыть для сетевой игры','Відкрити для мережевої гри','Abrir a multijugador'],
+ network:['Show multiplayer shortcut','Показывать кнопку «Мультиплеер»','Показувати кнопку «Мультиплеєр»','Mostrar acceso multijugador'],
+ multiplayer:['Multiplayer','Мультиплеер','Мультиплеєр','Multijugador'],
  adventure:['Adventure','Приключение','Пригода','Aventura'],type:['World type','Тип мира','Тип світу','Tipo de mundo'],biome:['Biome','Биом','Біом','Bioma'],
  normalWorld:['Normal','Обычный','Звичайний','Normal'],flat:['Flat','Плоский','Плаский','Plano'],single:['Single biome','Один биом','Один біом','Un solo bioma'],
  structures:['Generate structures','Генерировать структуры','Генерувати структури','Generar estructuras'],rules:['Game rules','Правила игры','Правила гри','Reglas del juego'],
@@ -98,8 +102,13 @@ function qcWorldFormatDate(n){
  if(!Number.isFinite(n)||n<1||n>Date.now()+86400000)return qcWorldT('unknown');
  const date=new Date(n);return safe(()=>date.toLocaleString(cfg.lang,{dateStyle:'medium',timeStyle:'short'}))||date.toLocaleString();
 }
-function qcWorldIcon(meta){
+function qcWorldIcon(meta,icon){
  const wrapper=document.createElement('div');wrapper.className='qc-world-icon';wrapper.dataset.kind=meta?.type||'normal';wrapper.setAttribute('aria-hidden','true');
+ if(qcWorldIconData(icon)){
+  const image=document.createElement('img');image.alt='';
+  image.onerror=()=>wrapper.replaceChildren(...qcWorldIcon(meta).childNodes);
+  image.src=icon;wrapper.append(image);return wrapper;
+ }
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');
  const path=document.createElementNS(svg.namespaceURI,'path');
  path.setAttribute('d',meta?.type==='flat'?'M2 10 12 4l10 6-10 6zm0 3 10 6 10-6v3l-10 6-10-6z':meta?.type==='biome'?'M12 2c5 3 9 6 9 11a9 9 0 1 1-18 0c0-5 4-8 9-11Zm0 5v13c4-2 6-4 6-7 0-2-2-4-6-6Z':'M12 2 22 8l-10 6L2 8zm-10 8 9 5.4v6.4L2 16zm20 0v6l-9 5.8v-6.4z');
@@ -134,18 +143,22 @@ function qc15WorldList(){
   const actions=document.createElement('div');actions.className='qc-world-card-actions';
   const play=qcWorldButton('play',()=>void qcWorldPlay(slot),'main');play.disabled=!meta;
   const edit=qcWorldButton('edit',()=>qcWorldOpenForm(slot));edit.disabled=!meta;
-  actions.append(play,edit,qcWorldButton('rename',()=>qcWorldCheckAction('rename',slot)),qcWorldButton('copy',()=>qcWorldDuplicate(slot)),
+  actions.append(play);
+  if(slot.open&&meta&&meta.difficulty!=='hardcore')actions.append(qcWorldButton('multiplayer',()=>void qcWorldPlay(slot,true),'qc-world-online'));
+  actions.append(edit,qcWorldButton('rename',()=>qcWorldCheckAction('rename',slot)),qcWorldButton('copy',()=>qcWorldDuplicate(slot)),
    qcWorldButton('export',()=>void qcWorldExport(slot)),qcWorldButton('delete',()=>qcWorldCheckAction('delete',slot),'qc-world-remove'));
-  card.append(qcWorldIcon(meta),details,actions);qcWorldListEl.append(card);
+  card.append(qcWorldIcon(meta,slot.icon),details,actions);qcWorldListEl.append(card);
  }
 }
 function qcWorldShowList(){
  if(!qcWorldCanMutate())return;
+ qcLeaveWorldAudio();
  $('world-create').classList.add('hide');$('menu').classList.add('hide');
  $('worlds').classList.remove('hide');qcWorldStatus('worlds-status',null);qcWorldMenuTranslate();
 }
 function qcWorldReturnToMain(){
  if(qcWorldLoading||qcWorldFormLock)return;
+ qcLeaveWorldAudio();
  $('world-create').classList.add('hide');$('worlds').classList.add('hide');
  $('menu').classList.remove('hide');$('play').classList.add('hide');$('worlds-btn').classList.remove('hide');
  panoramaMenu=true;
@@ -156,7 +169,7 @@ function qcWorldOfferNetwork(){
  $('worlds-btn').classList.add('hide');$('play').textContent=tr().cont;
  qc15ShowNet();
 }
-async function qcWorldPlay(slot){
+async function qcWorldPlay(slot,multiplayer=false){
  if(!qcWorldCanMutate())return;
  const data=load(qc15SlotKey(slot.id));
  if(!qcWorldMetadata(data)){qcWorldStatus('worlds-status','unreadable');return;}
@@ -167,11 +180,12 @@ async function qcWorldPlay(slot){
  qcWorldMarkPlayed(slot);
  $('worlds').classList.add('hide');$('menu').classList.remove('hide');$('qc-world-load-error')?.remove();
  dirty=true;hasStarted=true;
- if(slot.open){qcWorldOfferNetwork()}else{show(!document.hidden);if(playing)lock()}
+ if(multiplayer){qcWorldOfferNetwork()}else{show(!document.hidden);if(playing)lock()}
 }
-function qcWorldWriteNew(name,data,copyMeta=null){
+function qcWorldWriteNew(name,data,copyMeta=null,icon=null){
  const id=qc15NewId(),key=qc15SlotKey(id);
  const row={id,name:name.trim().slice(0,48),open:false,lastPlayed:null,meta:copyMeta||qcWorldMetadata(data)};
+ if(qcWorldIconData(icon))row.icon=icon;
  if(!store(key,data))return null;
  qc15Slots.unshift(row);
  if(!qc15PersistSlots()){
@@ -184,7 +198,7 @@ function qcWorldDuplicate(slot){
  if(qc15LoadedSlot===slot.id&&worldLoaded&&!save()){qcWorldStatus('worlds-status','failed');return}
  const data=load(qc15SlotKey(slot.id)),suffix=' ('+qcWorldT('copied')+')';
  if(!qcWorldMetadata(data)){qcWorldStatus('worlds-status','unreadable');return}
- const row=qcWorldWriteNew(qc15WorldName(slot).slice(0,48-suffix.length)+suffix,data,qcWorldSlotMeta(slot));
+ const row=qcWorldWriteNew(qc15WorldName(slot).slice(0,48-suffix.length)+suffix,data,qcWorldSlotMeta(slot),slot.icon);
  if(row){qcWorldStatus('worlds-status','saved');qc15WorldList()}else qcWorldStatus('worlds-status','failed');
 }
 async function qcWorldExport(slot=qc15SlotRow()){
@@ -194,7 +208,7 @@ async function qcWorldExport(slot=qc15SlotRow()){
  let serialized=raw;
  try{
   const data=JSON.parse(raw);
-  if(QCSchema.worldEnvelope(data))serialized=JSON.stringify({...data,qcMenuInfo:{name:qc15WorldName(slot),lastPlayed:slot.lastPlayed||null}});
+  if(QCSchema.worldEnvelope(data))serialized=JSON.stringify({...data,qcMenuInfo:{name:qc15WorldName(slot),lastPlayed:slot.lastPlayed||null,...(qcWorldIconData(slot.icon)?{icon:slot.icon}:{})}});
  }catch{} // Preserve and export a damaged raw save rather than discarding bytes.
  const filename=(qc15WorldName(slot).replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').slice(0,48)||'qubecraft-world')+'.qubecraft';
  const file=new File([serialized],filename,{type:'application/json'});
@@ -215,9 +229,10 @@ async function qcWorldImport(file){
   if(typeof qcAddonCheckProfile!=='function'||!qcAddonCheckProfile(data.worldConfig))validateWorld(data);
   // A backup from a different installation stays a raw save even if its add-ons are not installed yet.
   const name=typeof data.qcMenuInfo?.name==='string'&&data.qcMenuInfo.name.trim()?data.qcMenuInfo.name:file.name.replace(/\.(?:json|qubecraft)$/i,'');
-  const row=qcWorldWriteNew(name||qcWorldT('worlds'),data);
+  const menuInfo=data.qcMenuInfo,icon=qcWorldIconData(menuInfo?.icon);delete data.qcMenuInfo;
+  const row=qcWorldWriteNew(name||qcWorldT('worlds'),data,null,icon);
   if(row){
-   const n=data.qcMenuInfo?.lastPlayed;
+   const n=menuInfo?.lastPlayed;
    if(Number.isFinite(n)&&n>=1&&n<=Date.now()+86400000){row.lastPlayed=n;qc15PersistSlots()}
   }
   qcWorldStatus('worlds-status',row?'imported':'failed');qc15WorldList();
@@ -288,7 +303,7 @@ function qcWorldOpenForm(slot=null){
  if(slot&&qc15LoadedSlot===slot.id&&worldLoaded&&!save()){qcWorldStatus('worlds-status','failed');return}
  const payload=slot?load(qc15SlotKey(slot.id)):null;
  if(slot&&!qcWorldMetadata(payload)){qcWorldStatus('worlds-status','unreadable');return}
- qcWorldEdited=slot;
+ qcWorldEdited=slot;qcWorldFormIcon=qcWorldIconData(slot?.icon);++qcWorldIconEpoch;qcWorldIconPending=false;
  const config=payload?.worldConfig||{},rules=payload?.gamerules||{};
  qc15WorldTitle.value=slot?qc15WorldName(slot):'';qc15WorldOpen.checked=slot?.open===true;
  $('mode-in').value=payload?qcWorldMetadata(payload).mode:'survival';
@@ -311,7 +326,8 @@ function qcWorldOpenForm(slot=null){
  qcWorldStatus('world-form-status',null);
  $('worlds').classList.add('hide');$('world-create').classList.remove('hide');
  $('world-create').querySelector('.qc-world-form').scrollTop=0;
- syncWorldBiome();qcSyncDifficulty();qcWorldMenuTranslate();
+ syncWorldBiome();qcSyncDifficulty();qcWorldMenuTranslate();qcWorldPaintIcon();
+ qcWorldFormBaseline=slot?JSON.stringify(qcWorldCollectForm(payload)):null;
 }
 function qcWorldCollectForm(payload=null){
  const original=payload?.worldConfig||{},mode=payload?.hardcore?'survival':$('mode-in').value,difficulty=payload?.hardcore?'hardcore':qc15DifficultyKey($('qc-difficulty').value);
@@ -327,18 +343,22 @@ function qcWorldCollectForm(payload=null){
  return {config,mode,rules,name:qc15WorldTitle.value.trim().slice(0,48),open:qc15WorldOpen.checked};
 }
 async function qcWorldSubmitForm(){
- if(!qcWorldCanMutate()||$('world-create').classList.contains('hide'))return;
+ if(!qcWorldCanMutate()||qcWorldIconPending||$('world-create').classList.contains('hide'))return;
  qcWorldFormLock=true;$('new-go').disabled=true;const slot=qcWorldEdited;
  try{
   if(slot){
    const data=load(qc15SlotKey(slot.id));if(!qcWorldMetadata(data))throw Error('unreadable');
-   const {config,mode,rules,name,open}=qcWorldCollectForm(data);
+   const selected=qcWorldCollectForm(data),{config,mode,rules,name,open}=selected;
+   if(JSON.stringify(selected)===qcWorldFormBaseline){
+    if(!qcWorldCommitIcon(slot,qcWorldFormIcon))throw Error('icon catalogue');
+    $('world-create').classList.add('hide');$('worlds').classList.remove('hide');qcWorldStatus('worlds-status','saved');qc15WorldList();return;
+   }
    const addonError=typeof qcAddonValidateTransition==='function'?qcAddonValidateTransition(data.worldConfig,config):'';
    if(addonError){qcWorldMessage('world-form-status',addonError);return;}
    const next={...data,worldConfig:config,mode,gamerules:rules},backup=qcWorldRaw(slot.id);
-   const prior={name:slot.name,open:slot.open,meta:slot.meta};
+   const prior={name:slot.name,open:slot.open,meta:slot.meta,icon:slot.icon};
    if(!store(qc15SlotKey(slot.id),next))throw Error('save');
-   slot.name=name;slot.open=open;slot.meta=qcWorldMetadata(next);
+   slot.name=name;slot.open=open;slot.meta=qcWorldMetadata(next);qcWorldSetSlotIcon(slot,qcWorldFormIcon);
    if(!qc15PersistSlots()){
     Object.assign(slot,prior);safe(()=>localStorage.setItem(qc15SlotKey(slot.id),backup));throw Error('catalogue');
    }
@@ -353,14 +373,71 @@ async function qcWorldSubmitForm(){
   if(addonError){qcWorldMessage('world-form-status',addonError);return;}
   const effectiveOpen=config.difficulty==='hardcore'?false:open;
   const rollback=qc15NewSlot(name||qc13Text('World ','Мир ','Світ ','Mundo ')+seedValue,effectiveOpen);
-  const newID=qc15Slot;
+  const newID=qc15Slot;qcWorldSetSlotIcon(qc15SlotRow(),qcWorldFormIcon);
   if(!await qcEnterWorld([true,null,seedValue,mode,config,rules],'overworld')||!save()){
    rollback();safe(()=>localStorage.removeItem(qc15SlotKey(newID)));qc15PersistSlots();worldLoaded=false;qc15LoadedSlot=null;throw Error('create');
   }
   qcWorldMarkPlayed();$('world-create').classList.add('hide');dirty=true;hasStarted=true;
-  if(effectiveOpen){qcWorldOfferNetwork()}else{show(!document.hidden);if(playing)lock()}
+  show(!document.hidden);if(playing)lock();
  }catch(error){console.error('World form:',error);qcWorldStatus('world-form-status','failed')}
  finally{qcWorldFormLock=false;$('new-go').disabled=false}
+}
+let qcWorldFormIcon=null,qcWorldIconEpoch=0,qcWorldIconPending=false,qcWorldFormBaseline=null;
+function qcWorldIconData(value){
+ if(typeof value!=='string'||value.length>10000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value))return null;
+ try{
+  const jpeg=Uint8Array.from(atob(value.slice(23)),c=>c.charCodeAt(0));
+  const info=qcWorldImageInfo(jpeg);
+  return info?.mime==='image/jpeg'&&info.width===64&&info.height===64&&jpeg.at(-2)===255&&jpeg.at(-1)===217?value:null;
+ }catch{return null}
+}
+function qcWorldImageInfo(bytes){
+ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ if(bytes.length>=24&&view.getUint32(0)===0x89504e47&&view.getUint32(4)===0x0d0a1a0a&&view.getUint32(12)===0x49484452)
+  return {mime:'image/png',width:view.getUint32(16),height:view.getUint32(20)};
+ if(bytes.length<4||view.getUint16(0)!==0xffd8)return null;
+ for(let i=2;i+4<=bytes.length;){
+  if(bytes[i++]!==255)return null;
+  while(bytes[i]===255)i++;
+  const marker=bytes[i++];if(marker===0xda||marker===0xd9||i+2>bytes.length)return null;
+  const size=view.getUint16(i);if(size<2||i+size>bytes.length)return null;
+  if(marker>=0xc0&&marker<=0xcf&&![0xc4,0xc8,0xcc].includes(marker)&&size>=8)
+   return {mime:'image/jpeg',width:view.getUint16(i+5),height:view.getUint16(i+3)};
+  i+=size;
+ }
+ return null;
+}
+function qcWorldSetSlotIcon(slot,icon){if(icon)slot.icon=icon;else delete slot.icon}
+function qcWorldCommitIcon(slot,icon){
+ const previous=slot.icon;if((previous||null)===icon)return true;
+ qcWorldSetSlotIcon(slot,icon);
+ if(qc15PersistSlots())return true;
+ qcWorldSetSlotIcon(slot,previous);return false;
+}
+function qcWorldPaintIcon(){
+ $('world-icon-preview').replaceChildren(qcWorldIcon({type:$('world-type').value},qcWorldFormIcon));
+ $('world-icon-reset').disabled=!qcWorldFormIcon&&!qcWorldIconPending;$('new-go').disabled=qcWorldIconPending||qcWorldFormLock;
+}
+async function qcWorldChooseIcon(file){
+ const epoch=++qcWorldIconEpoch;qcWorldIconPending=true;qcWorldPaintIcon();let url;
+ try{
+  if(file.size>4*1024*1024)throw Error('size');
+  const bytes=new Uint8Array(await file.arrayBuffer()),info=qcWorldImageInfo(bytes);
+  if(!info||info.width<1||info.height<1||Math.max(info.width,info.height)>4096||info.width*info.height>8*1024*1024)throw Error('invalid image');
+  url=URL.createObjectURL(new Blob([bytes],{type:info.mime}));
+  const image=await new Promise((resolve,reject)=>{const element=new Image();element.onload=()=>resolve(element);element.onerror=reject;element.src=url});
+  if(epoch!==qcWorldIconEpoch)return;
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+  const context=canvas.getContext('2d'),side=Math.min(image.naturalWidth,image.naturalHeight);
+  context.fillStyle='#233346';context.fillRect(0,0,64,64);context.imageSmoothingQuality='high';
+  context.drawImage(image,(image.naturalWidth-side)/2,(image.naturalHeight-side)/2,side,side,0,0,64,64);
+  const icon=qcWorldIconData(canvas.toDataURL('image/jpeg',.78));if(!icon)throw Error('invalid thumbnail');
+  qcWorldFormIcon=icon;qcWorldStatus('world-form-status',null);
+ }catch{if(epoch===qcWorldIconEpoch)qcWorldStatus('world-form-status','iconError')}
+ finally{
+  if(url)URL.revokeObjectURL(url);
+  if(epoch===qcWorldIconEpoch){qcWorldIconPending=false;qcWorldPaintIcon()}
+ }
 }
 function qcWorldMenuBind(){
  $('worlds-back').onclick=qcWorldReturnToMain;
@@ -368,7 +445,11 @@ function qcWorldMenuBind(){
  $('worlds-search').oninput=qc15WorldList;$('worlds-sort').onchange=qc15WorldList;
  $('import').onclick=()=>$('file').click();
  $('file').onchange=e=>{const file=e.target.files?.[0];e.target.value='';void qcWorldImport(file)};
- $('new-cancel').onclick=qcWorldShowList;$('new-go').onclick=()=>void qcWorldSubmitForm();
+ $('world-icon-upload').onclick=()=>$('world-icon-file').click();
+ $('world-icon-file').onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file)void qcWorldChooseIcon(file)};
+ $('world-icon-reset').onclick=()=>{++qcWorldIconEpoch;qcWorldIconPending=false;qcWorldFormIcon=null;qcWorldStatus('world-form-status',null);qcWorldPaintIcon()};
+ $('world-type').addEventListener('change',qcWorldPaintIcon);
+ $('new-cancel').onclick=()=>{++qcWorldIconEpoch;qcWorldIconPending=false;qcWorldShowList()};$('new-go').onclick=()=>void qcWorldSubmitForm();
  $('world-action-cancel').onclick=qcWorldCloseAction;$('world-action-go').onclick=qcWorldTakeAction;
  $('world-action-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();qcWorldTakeAction()}});
  $('world-action').addEventListener('keydown',e=>{

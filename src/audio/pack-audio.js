@@ -55,10 +55,10 @@ function qcPackSetAudio(buffers){
  qcPackAudioBuffers=buffers instanceof Map?buffers:new Map();
  qcAudio.menuOn=false;qcAudio.currentRecord=null;
 }
-function qcPackAudioSource(buffer,volume,loop,end){
+function qcPackAudioSource(buffer,volume,loop,end,bus=audio.destination){
  const node=audio.createBufferSource(),g=audio.createGain(),v={node,g,finished:false};
  node.buffer=buffer;node.loop=loop;g.gain.value=volume;
- node.connect(g).connect(audio.destination);
+ node.connect(g).connect(bus);
  node.onended=()=>{v.finished=true;node.disconnect();g.disconnect();if(end)end(v)};
  node.start();
  return v;
@@ -68,10 +68,11 @@ function qcPackFx(key,level){
  let buf;
  for(const k of keys){buf=qcPackAudioBuffers.get(k);if(buf)break}
  if(!buf)return false;
- if(!cfg.snd||!(level>0)||qcPackAudioShots.size>=18)return true;
+ const world=!keys.includes('click');
+ if(!cfg.snd||!(level>0)||world&&!qcWorldAudioLive()||qcPackAudioShots.size>=18)return true;
  if(!audio||audio.state!=='running')qcStartSound();
  if(audio?.state==='running')safe(()=>{
-  const v=qcPackAudioSource(buf,Math.min(1,level)*.44,false,x=>qcPackAudioShots.delete(x));
+  const v=qcPackAudioSource(buf,Math.min(1,level)*.44,false,x=>qcPackAudioShots.delete(x),world?qcAudio.worldFxGain:audio.destination);
   qcPackAudioShots.add(v);
  });
  return true;
@@ -87,7 +88,7 @@ function qcPackLoop(lane,key,level,loop,identity=null){
  safe(()=>{
   const current=qcPackAudioTracks.get(lane);
   if(current){if(!current.finished)current.g.gain.setTargetAtTime(level,audio.currentTime,.13);return}
-  const v=qcPackAudioSource(buf,.0001,loop);
+  const v=qcPackAudioSource(buf,.0001,loop,null,lane==='record'?qcAudio.worldFxGain:audio.destination);
   Object.assign(v,{key,buffer:buf,identity});qcPackAudioTracks.set(lane,v);v.g.gain.setTargetAtTime(level,audio.currentTime,.13);
  });
  return true;
