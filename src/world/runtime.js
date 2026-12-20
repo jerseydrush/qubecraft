@@ -226,7 +226,7 @@ function qcBrewUse(put,id){
  if(id!==QC_WATER_FLASK&&id!==QC_PEARL_FLASK&&!QC_SPLASH_BY_BASE.has(id))return false;
  qcApplyPotion(id);
  if(gameMode==='survival')qcExchangeBottle(id,QC_BOTTLE);
- updateStatsUI();sfx('eat');return true;
+ updateStatsUI();sfx('eat',{qcDrink:true});return true;
 }
 
 for(const [id,tile,...names] of QC_DIM_BLOCKS){T[id]=[tile,tile,tile];qcNameItem(id,names)}
@@ -373,7 +373,8 @@ for(const id of [208,QC_CHORUS_FLOWER,240,241,242,455,456,457,556])PLANT.add(id)
 for(const id of [...QC_PORTAL_BLOCKS,233,234,QC_CHORUS_FLOWER])SHAPED.add(id);
  SHAPED.add(QC_BREWER);
 // Qubecraft 1.4 foliage: independent voxel states and a curated flower-to-dye palette.
-const QC_TALL_GRASS=6600,QC_TALL_GRASS_TOP=6601,QC_FERN=6602,QC_CACTUS_FLOWER=6603,QC_DESERT_GRASS=6604,QC_DESERT_GRASS_TILE=417;
+const QC_TALL_GRASS=6600,QC_TALL_GRASS_TOP=6601,QC_FERN=6602,QC_CACTUS_FLOWER=6603,QC_DESERT_GRASS=6604,QC_TALL_FERN=6605,QC_TALL_FERN_TOP=6606,QC_DESERT_GRASS_TILE=417;
+const QC_TALL_FERN_TILES=[1522,1523];
 const QC_DYE_FLOWERS=[
  [405,'Oxeye Daisy','Ромашка','Ромашка','Margarita','#fbf6e7','#c8d1d0',['Plains','Mountains']],
  [140,'Black Tulip','Чёрный тюльпан','Чорний тюльпан','Tulipán negro','#59334f','#2d2034',['Swamp','Plains']],
@@ -430,6 +431,38 @@ function qcRegisterPlantArt(id,tile,labels){
 }
 qcRegisterPlantArt(QC_TALL_GRASS,440,['Tall Grass','Высокая трава','Висока трава','Hierba alta']);
 qcRegisterPlantArt(QC_TALL_GRASS_TOP,441,['Tall Grass','Высокая трава','Висока трава','Hierba alta']);
+const qcTallFernNames=['Large Fern','\u0412\u044b\u0441\u043e\u043a\u0438\u0439 \u043f\u0430\u043f\u043e\u0440\u043e\u0442\u043d\u0438\u043a','\u0412\u0438\u0441\u043e\u043a\u0430 \u043f\u0430\u043f\u043e\u0440\u043e\u0442\u044c','Helecho grande'];
+qcRegisterPlantArt(QC_TALL_FERN,QC_TALL_FERN_TILES[0],qcTallFernNames);
+qcRegisterPlantArt(QC_TALL_FERN_TOP,QC_TALL_FERN_TILES[1],qcTallFernNames);
+{
+ const tint=['#294d35','#407348','#659953','#9abb63'];
+ const colors=new Uint8Array(16*32);
+ const pixel=(x,y,c)=>{x=Math.round(x);y=Math.round(y);if(x>=0&&x<16&&y>=0&&y<32)colors[x+y*16]=Math.max(colors[x+y*16],c);};
+ const stem=y=>7.5+1.45*Math.sin((y-5)*.19);
+ // Sweeping paired fronds with short, staggered leaflets growing from one stem.
+ for(let y=1;y<32;y++){pixel(stem(y),y,2+(y%7===2));if(y>12)pixel(stem(y)-.66,y,1);}
+ for(const [row,reach,lift] of [[5,2,3],[9,4,4],[13,5,4],[17,6.8,5],[21,6.3,4],[25,5,3],[28,3,2]]){
+  for(const side of [-1,1]){
+   const r=reach-(side===1?.1:.4),base=row+(side===1?1:0);
+   for(let d=.5;d<=r;d+=.45){
+    const t=d/r,x=stem(base)+d*side,y=base-lift*t*t;
+    pixel(x,y,3);
+    if(t>.19&&t<.96){pixel(x-side*.33,y-1,2+(d*3|0)%2);pixel(x-side*.9,y+1,1);}
+    if(t<.73&&t>.28&&(d*3|0)%2===0)pixel(x+side*.3,y-2,2);
+   }
+  }
+ }
+ for(const [half,tile] of QC_TALL_FERN_TILES.entries()){
+  if(!qcAtlasClaim(tile,'large-fern/'+half))continue;
+  const x0=qcAtlasTileX(tile),y0=qcAtlasPixelY(tile);
+  cx.clearRect(x0,y0,16,16);
+  for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+   const c=colors[x+(y+(1-half)*16)*16];if(!c)continue;
+   cx.fillStyle=tint[c-1];cx.fillRect(x0+x,y0+y,1,1);
+  }
+  COL[tile]=tint[2];
+ }
+}
 // Transparent silk strands are drawn into the atlas and use the ordinary lit crossed planes.
 const QC_COBWEB=8950,QC_COBWEB_TILE=479;
 qcRegisterPlantArt(QC_COBWEB,QC_COBWEB_TILE,['Cobweb','Паутина','Павутина','Telaraña']);
@@ -510,7 +543,11 @@ for(const [i,[id,dye,en,ru,uk,es,petal,shadow,biomes]] of QC_DYE_FLOWERS.entries
 }
 COL[32]='#71a84c';COL[440]=COL[441]='#71a84c';COL[442]='#659447';tex.needsUpdate=true;
 const qcTallGrass=id=>id===QC_TALL_GRASS||id===QC_TALL_GRASS_TOP;
-const qcReplaceableGrass=id=>id===43||qcTallGrass(id)||id===QC_FERN||id===QC_DESERT_GRASS;
+const qcTallFern=id=>id===QC_TALL_FERN||id===QC_TALL_FERN_TOP;
+const qcTallUndergrowth=id=>qcTallGrass(id)||qcTallFern(id);
+const qcTallPlantTop=id=>id===QC_TALL_GRASS?QC_TALL_GRASS_TOP:id===QC_TALL_FERN?QC_TALL_FERN_TOP:0;
+const qcTallPlantBase=id=>id===QC_TALL_GRASS_TOP?QC_TALL_GRASS:id===QC_TALL_FERN_TOP?QC_TALL_FERN:0;
+const qcReplaceableGrass=id=>id===43||qcTallUndergrowth(id)||id===QC_FERN||id===QC_DESERT_GRASS;
 const qcCaneSoil=id=>[1,2,5,64,106,229,235].includes(id);
 function qcCaneGround(x,y,z){
  return qcCaneSoil(get(x,y-1,z))&&horizontal.some(([a,b])=>qcAquaticFluid(get(x+a,y-1,z+b))===9);
@@ -569,6 +606,34 @@ function qcStepCane(dt){
   }
  }
 }
+// Track generator-owned cells only; saved and manually placed blocks are applied later.
+const qcNativeCactusColumns=new WeakMap();
+function qcWriteNativeCactus(x,y,z){
+ const limit=Math.min(H,y+3);
+ for(let h=y;h<limit;h++)data[idx(x,h,z)]=61;
+ let columns=qcNativeCactusColumns.get(data);
+ if(!columns)qcNativeCactusColumns.set(data,columns=new Map());
+ columns.set(idx(x,y,z),[x,y,z,limit]);
+}
+function qcPruneStructureVegetation(){
+ const columns=qcNativeCactusColumns.get(data);
+ if(columns)for(const [x,y,z,limit] of columns.values()){
+  let joined=get(x,y-1,z)===5;
+  for(let h=y;h<limit;h++){
+   const k=idx(x,h,z);
+   if(data[k]!==61)joined=false;
+   else if(!joined)data[k]=0;
+  }
+  if(!joined&&inside(x,limit,z)&&get(x,limit,z)===QC_CACTUS_FLOWER)data[idx(x,limit,z)]=0;
+ }
+ qcNativeCactusColumns.delete(data);
+ for(const [k,{support,id,tree}] of qcGeneratedHiveSupports){
+  if(data[k]===567&&data[support]===id&&!tree?.removed)continue;
+  if(data[k]===567)data[k]=0;
+  qcGeneratedHives.delete(k);qcHives.delete(k);
+ }
+ qcGeneratedHiveSupports.clear();
+}
 function qcCactusBloom(x,y,z){
  return inside(x,y,z)&&!get(x,y,z)&&get(x,y-1,z)===61;
 }
@@ -588,7 +653,11 @@ function qcGenerateFoliage14(heights,waterLevel){
   }
   if(![1,106,229,235].includes(under)||now&&now!==43)continue;
   const biome=getBiome(x,z),r=qcCaveRandom(x,1978,z),flowers=qcFlowerDyeByBiome.get(biome);
-  if(biome==='Taiga'&&r<.073)data[idx(x,y,z)]=QC_FERN;
+  if(biome==='Taiga'&&r<.073){
+   if(generatorVersion>=QC_CONNECTED_CAVE_GENERATOR&&r<.021&&!get(x,y+1,z)){
+    data[idx(x,y,z)]=QC_TALL_FERN;data[idx(x,y+1,z)]=QC_TALL_FERN_TOP;
+   }else data[idx(x,y,z)]=QC_FERN;
+  }
   else if(flowers&&r>.19&&r<.22)data[idx(x,y,z)]=flowers[Math.floor(qcCaveRandom(x,1979,z)*flowers.length)];
   else if(['Jungle','Plains','Taiga','Swamp'].includes(biome)&&qcCaveRandom(x,1980,z)<(now===43?.32:.021)&&!get(x,y+1,z)){
    data[idx(x,y,z)]=QC_TALL_GRASS;data[idx(x,y+1,z)]=QC_TALL_GRASS_TOP;
@@ -1461,7 +1530,7 @@ function qcBerryInteract(){
  const held=hotbar[activeSlot],hoe=gameMode==='survival'&&qcToolType(held,'hoe');
  giveToHotbar(berry,2+(Math.random()<.38?1:0)+qcFortuneExtra(hoe?qcEnchantLevel(held,'fortune'):0));if(hoe)qcWearItem(held);showItemName(berry);sfx('brk');haptic();return true;
 }
-function qcEatGoldenApple(id){
+function qcEatGoldenApple(id,audio=true){
  const enchanted=id===QC_ENCHANTED_APPLE;
  if(gameMode==='survival'){
   qcTakeInvStack(id,qcHeldStack(id),1);P.hg=Math.min(20,P.hg+(enchanted?7:5));P.hp=Math.min(20,P.hp+(enchanted?3:1));
@@ -1471,7 +1540,7 @@ function qcEatGoldenApple(id){
   if(enchanted){qcApplyEffect(P,'fire_resistance',1,120);qcApplyEffect(P,'resistance',1,120)}
   dirty=true;renderBar();updateStatsUI();
  }
- sfx('eat');haptic();
+ if(audio)sfx('eat');haptic();
 }
 function qcMitigateDamage(t,amt){
  if(t.qcType==='sulfur_cube'&&t.qcCargo)return 0;
@@ -2518,10 +2587,10 @@ function qcPanelPaintIcon(c,id){
  c.restore();
 }
 
- const validItem=id=>(!qcCampfireId(id)||qcCampfireLit(id))&&(!qcTurtleEggCount(id)||id===QC_TURTLE_EGG)&&(!qcCakeBlock(id)||id===QC_CAKE)&&(!qcCompostBlock(id)||id===QC_COMPOSTER)&&id!==QC_SUNFLOWER_TOP&&id!==QC_TALL_GRASS_TOP&&!qcIsFire(id)&&Number.isInteger(id)&&id>0&&id!==LAVA_FLOW&&(Object.hasOwn(T,id)||Object.hasOwn(ITEM_EMOJI,id)||QC_STAINED_DYES.has(id));
-const placeable=id=>qcRSPlaceable(id)&&(!qcCampfireId(id)||qcCampfireLit(id))&&(!qcAmethystCluster(id)||id===QC_AMETHYST_CLUSTER)&&(!qcTurtleEggCount(id)||id===QC_TURTLE_EGG)&&(!qcEndRod(id)||id===QC_END_ROD)&&(!qcCakeBlock(id)||id===QC_CAKE)&&(!QC_BAMBOO_GATE_FORMS.has(id)||id===QC_BAMBOO_GATE_FORMS.get(id).base)&&(!qcCompostBlock(id)||id===QC_COMPOSTER)&&id!==QC_SUNFLOWER_TOP&&id!==QC_TALL_GRASS_TOP&&(!qcFruitFacings.has(id)||qcFruitFacings.get(id).base===id)&&(!QC_PANEL_FORMS.has(id)||QC_PANEL_FORMS.get(id).base===id)&&(!QC_SIGN_FORMS.has(id)||QC_SIGN_FORMS.get(id).base===id)&&!qcCrop(id)&&id!==QC_FARM_RECOVERY&&!qcIsFire(id)&&id!==QC_UNRIPE_BUSH&&Object.hasOwn(T,id)&&id!==LAVA_FLOW&&!SLAB_VARIANTS.get(id)?.top&&(!qcStairs.has(id)||qcStairs.get(id).stairs===id)&&id!==116&&!OPEN_DOOR.has(id)&&!OPEN_GATE.has(id);
+ const validItem=id=>(!qcCampfireId(id)||qcCampfireLit(id))&&(!qcTurtleEggCount(id)||id===QC_TURTLE_EGG)&&(!qcCakeBlock(id)||id===QC_CAKE)&&(!qcCompostBlock(id)||id===QC_COMPOSTER)&&id!==QC_SUNFLOWER_TOP&&!qcTallPlantBase(id)&&!qcIsFire(id)&&Number.isInteger(id)&&id>0&&id!==LAVA_FLOW&&(Object.hasOwn(T,id)||Object.hasOwn(ITEM_EMOJI,id)||QC_STAINED_DYES.has(id));
+const placeable=id=>qcRSPlaceable(id)&&(!qcCampfireId(id)||qcCampfireLit(id))&&(!qcAmethystCluster(id)||id===QC_AMETHYST_CLUSTER)&&(!qcTurtleEggCount(id)||id===QC_TURTLE_EGG)&&(!qcEndRod(id)||id===QC_END_ROD)&&(!qcCakeBlock(id)||id===QC_CAKE)&&(!QC_BAMBOO_GATE_FORMS.has(id)||id===QC_BAMBOO_GATE_FORMS.get(id).base)&&(!qcCompostBlock(id)||id===QC_COMPOSTER)&&id!==QC_SUNFLOWER_TOP&&!qcTallPlantBase(id)&&(!qcFruitFacings.has(id)||qcFruitFacings.get(id).base===id)&&(!QC_PANEL_FORMS.has(id)||QC_PANEL_FORMS.get(id).base===id)&&(!QC_SIGN_FORMS.has(id)||QC_SIGN_FORMS.get(id).base===id)&&!qcCrop(id)&&id!==QC_FARM_RECOVERY&&!qcIsFire(id)&&id!==QC_UNRIPE_BUSH&&Object.hasOwn(T,id)&&id!==LAVA_FLOW&&!SLAB_VARIANTS.get(id)?.top&&(!qcStairs.has(id)||qcStairs.get(id).stairs===id)&&id!==116&&!OPEN_DOOR.has(id)&&!OPEN_GATE.has(id);
 const canonical=id=>qcCampfireId(id)?qcCampfireCanonical(id):qcRSForm(id)?qcRSCanonical(id):qcIsPickle(id)?QC_PICKLE:QC_CORAL.get(id)?.base??qcCanonicalOther(id);
-const qcCanonicalOther=id=>typeof qcHopperId==="function"&&qcHopperId(id)?QC_HOPPER:qcAmethystCluster(id)?QC_AMETHYST_CLUSTER:id===QC_SIFT_SEAGRASS?81:qcTurtleEggCount(id)?QC_TURTLE_EGG:qcEndRod(id)?QC_END_ROD:qcCakeBlock(id)?QC_CAKE:QC_BAMBOO_GATE_FORMS.has(id)?QC_BAMBOO_GATE_FORMS.get(id).base:qcCompostBlock(id)?QC_COMPOSTER:id===QC_SUNFLOWER_TOP?QC_SUNFLOWER:id===QC_TALL_GRASS_TOP?QC_TALL_GRASS:QC_PANEL_FORMS.has(id)?QC_PANEL_FORMS.get(id).base:QC_SIGN_FORMS.has(id)?QC_SIGN_FORMS.get(id).base:qcFruitFacings.has(id)?qcFruitFacings.get(id).base:qcCrop(id)?qcCropInfo(id).family[0]:id===QC_FARM_RECOVERY?2:id===QC_WART_RIPE?QC_WART:QC_SPIKES.get(id)?.[0]||qcStairs.get(id)?.stairs||qcBerryRipe(id)||(id===223?222:id===225?224:isSnowLayer(id)?83:SLAB_VARIANTS.has(id)?SLAB_VARIANTS.get(id).lower:id===116?48:([...DOOR_OPEN,...GATE].find(([,open])=>open===id)?.[0]??id));
+const qcCanonicalOther=id=>typeof qcHopperId==="function"&&qcHopperId(id)?QC_HOPPER:qcAmethystCluster(id)?QC_AMETHYST_CLUSTER:id===QC_SIFT_SEAGRASS?81:qcTurtleEggCount(id)?QC_TURTLE_EGG:qcEndRod(id)?QC_END_ROD:qcCakeBlock(id)?QC_CAKE:QC_BAMBOO_GATE_FORMS.has(id)?QC_BAMBOO_GATE_FORMS.get(id).base:qcCompostBlock(id)?QC_COMPOSTER:id===QC_SUNFLOWER_TOP?QC_SUNFLOWER:qcTallPlantBase(id)?qcTallPlantBase(id):QC_PANEL_FORMS.has(id)?QC_PANEL_FORMS.get(id).base:QC_SIGN_FORMS.has(id)?QC_SIGN_FORMS.get(id).base:qcFruitFacings.has(id)?qcFruitFacings.get(id).base:qcCrop(id)?qcCropInfo(id).family[0]:id===QC_FARM_RECOVERY?2:id===QC_WART_RIPE?QC_WART:QC_SPIKES.get(id)?.[0]||qcStairs.get(id)?.stairs||qcBerryRipe(id)||(id===223?222:id===225?224:isSnowLayer(id)?83:SLAB_VARIANTS.has(id)?SLAB_VARIANTS.get(id).lower:id===116?48:([...DOOR_OPEN,...GATE].find(([,open])=>open===id)?.[0]??id));
 
 // Creative light occupies an overlay, never replacing a voxel or its fluid state.
 const QC_LIGHT_BASE=8440,QC_BARRIER=8456;
@@ -2698,7 +2767,7 @@ function boxes(x,y,z,id){
  if(qcCompostBlock(id))return qcCompostModels[id-QC_COMPOSTER];
  if(QC_PANEL_FORMS.has(id))return [QC_PANEL_FORMS.get(id).shape];
  if(QC_SIGN_FORMS.has(id))return QC_SIGN_FORMS.get(id).boxes;
- if(id===52)return [[0,0,0,16,15,16]];
+ if(id===52||id===QC_DIRT_PATH)return [[0,0,0,16,15,16]];
  if(qcCrop(id))return [[1,0,1,15,QC_WHEAT_HEIGHT[qcCropInfo(id).stage],15]];
  if(id===QC_LILY_PAD)return [[1,0,1,15,1,15]];
  if(qcLadders.has(id))return qcLadderModels[qcTorchMount(x,y,z)]??qcLadderBars;
@@ -2763,17 +2832,22 @@ function boxes(x,y,z,id){
 
 /* Generator 22 widens only the Overworld Y range. H is exclusive (+128 is buildable). */
 const C=16;
-const QC_OVERWORLD_MIN_Y=-32,QC_TALL_GENERATOR=22;
+const QC_OVERWORLD_MIN_Y=-32,QC_TALL_GENERATOR=22,QC_CONNECTED_CAVE_GENERATOR=23,QC_VILLAGE_PATH_GENERATOR=24;
 let N=96,H=48,MIN_Y=0,CHUNKS=N/C;
 const qcTallOverworld=(version=generatorVersion,dim=qcDimName)=>dim==='overworld'&&version>=QC_TALL_GENERATOR;
 const qcDimensionMinY=(dim,version=generatorVersion)=>dim==='overworld'?(qcTallOverworld(version,dim)?-64:QC_OVERWORLD_MIN_Y):0;
 const qcDimensionHeight=(dim,version=generatorVersion)=>qcTallOverworld(version,dim)?129:version>=4?64:48;
 const qcSeaLevel=()=>qcTallOverworld()?63:17;
+const qcConnectedCaves=()=>qcDimName==='overworld'&&generatorVersion>=QC_CONNECTED_CAVE_GENERATOR;
+// New saves use an exclusive sea plane; v22 keeps its historical top source at Y63.
+const qcOceanTopY=()=>qcSeaLevel()-(qcConnectedCaves()?1:0);
 const qcOverworldReliefShift=()=>worldConfig.type==='flat'?0:qcSeaLevel()-17;
 const qcDataLength=()=>N*N*(H-MIN_Y);
-const QC_CURRENT_GENERATOR=QC_TALL_GENERATOR;
+const QC_CURRENT_GENERATOR=QC_VILLAGE_PATH_GENERATOR;
 function qcGeneratorForSave(s){
  if(!s||s.generatorVersion===QC_CURRENT_GENERATOR)return QC_CURRENT_GENERATOR;
+ if(s.generatorVersion===23)return 23;
+ if(s.generatorVersion===22)return 22;
  if(s.generatorVersion===21)return 21;
  if(s.generatorVersion===20)return 20;
  if(s.generatorVersion===19)return 19;
@@ -3362,7 +3436,7 @@ function generateLegacy(){
   const x=2+rnd()*(N-4)|0,z=2+rnd()*(N-4)|0,h=height(x,z),b=biome(x,z);
   if(b>.05&&b<=.32){
    if(h>waterLevel&&inside(x,h+1,z)){
-    if(rnd()<.45){for(let cy=1;cy<=3;cy++)if(inside(x,h+cy,z))data[idx(x,h+cy,z)]=61}
+    if(rnd()<.45)qcWriteNativeCactus(x,h+1,z);
     else data[idx(x,h+1,z)]=62;
    }
    continue;
@@ -3421,6 +3495,7 @@ function qcWriteNativeTree(plan){
 function qcRemoveClippedNativeTrees(){
  for(const tree of qcNativeTreePlans){
   if(!tree.damaged&&!tree.cells.some(([k,id])=>data[k]!==id)&&(qcTerrainNativeTop.has(data[tree.ground])||data[tree.ground]===QC_ROOTED_DIRT||data[tree.ground]===QC_COARSE_DIRT))continue;
+  tree.removed=true;
   for(const [k,id] of tree.cells){
    if(qcNativeTreeCells.get(k)!==tree)continue;
    if(data[k]===id)data[k]=0;
@@ -4749,10 +4824,99 @@ function qcPowderDriftDepth(x,z){
  const drift=Math.sin(wx*.22)+Math.cos(wz*.23)+.09*Math.sin((wx+wz)*.49);
  return drift>=1.69?3:drift>=1.46?2:drift>=1.24?1:0;
 }
+let qcConnectedCaveMask=null;
+const qcPlannedCave=k=>((qcConnectedCaveMask[k>>>3]>>>(k&7))&1)!==0;
+function* qcPlanConnectedCaves(heights){
+ // Three seeded networks. Each spine connects different depths, with winding
+ // offshoots, wide pockets, and loops that reconnect instead of isolated noise blobs.
+ const mask=new Uint8Array(Math.ceil(qcDataLength()/8)),sea=qcOceanTopY();
+ const rand=(system,n)=>qcCaveRandom(system,n+8209,seed%139);
+ const point=(x,y,z,r,ry=r*.67)=>[Math.max(5,Math.min(N-6,x)),Math.max(MIN_Y+7,Math.min(H-7,y)),Math.max(5,Math.min(N-6,z)),r,ry];
+ function stamp([cx,cy,cz,r,ry],mouth=false){
+  const maxR=r*1.12,maxY=ry*1.12;
+  for(let x=Math.max(2,Math.floor(cx-maxR));x<=Math.min(N-3,Math.ceil(cx+maxR));x++){
+   const dx=(x-cx)/r;
+   for(let z=Math.max(2,Math.floor(cz-maxR));z<=Math.min(N-3,Math.ceil(cz+maxR));z++){
+    const dz=(z-cz)/r,rr=dx*dx+dz*dz;
+    if(rr>1.21)continue;
+    const ground=heights[x+N*z],roof=mouth&&ground>sea+1?ground:ground-3;
+    for(let y=Math.max(MIN_Y+5,Math.floor(cy-maxY));y<=Math.min(roof,Math.ceil(cy+maxY));y++){
+     const dy=(y-cy)/ry;
+     const edge=1+.13*Math.sin(x*.61+y*.27+seed%41)*Math.cos(z*.47-y*.29);
+     if(rr+dy*dy>edge)continue;
+     const k=idx(x,y,z);mask[k>>>3]|=1<<(k&7);
+    }
+   }
+  }
+ }
+ const spline=(a,b,c,d,t)=>b+.5*t*((c-a)+t*((2*a-5*b+4*c-d)+t*(3*b-a-3*c+d)));
+ function* path(nodes,mouth=false){
+  let budget=0;
+  for(let i=0;i<nodes.length-1;i++){
+   const a=nodes[Math.max(0,i-1)],b=nodes[i],c=nodes[i+1],d=nodes[Math.min(nodes.length-1,i+2)];
+   const steps=Math.max(4,Math.ceil(Math.hypot(c[0]-b[0],c[1]-b[1],c[2]-b[2])/.96));
+   for(let j=0;j<=steps;j++){
+    const t=j/steps;
+    stamp(point(spline(a[0],b[0],c[0],d[0],t),spline(a[1],b[1],c[1],d[1],t),spline(a[2],b[2],c[2],d[2],t),mix(b[3],c[3],t),mix(b[4],c[4],t)),mouth&&i===nodes.length-2&&t>.48);
+    if(++budget>=15){budget=0;yield;}
+   }
+  }
+ }
+ const sweep=rand(4,1)*Math.PI*2;
+ for(let system=0;system<3;system++){
+  const angle=sweep+Math.PI*2/3*system+(rand(system,2)-.5)*.18;
+  const cx=N*.5+Math.cos(angle)*(31+rand(system,3)*7),cz=N*.5+Math.sin(angle)*(31+rand(system,4)*7);
+  const turns=(rand(system,5)>.5?1:-1)*(2.5+rand(system,6)*2.1);
+  const spine=[];
+  for(let i=0;i<=8;i++){
+   const t=i/8,a=angle+turns*t+(rand(system,10+i)-.5)*.57;
+   const radius=12+rand(system,30+i)*10,y=mix(43+rand(system,60)*5,-54+rand(system,61)*4,t)+(rand(system,70+i)-.5)*6;
+   spine.push(point(cx+Math.cos(a)*radius,y,cz+Math.sin(a)*radius,3.0+rand(system,90+i)*1.35));
+  }
+  yield* path(spine);
+  for(let band=0;band<4;band++){
+   const i=band*2,a=spine[i],b=spine[i+2];
+   const heading=Math.atan2(b[2]-a[2],b[0]-a[0])+(band%2===0?-1:1)*(1.0+rand(system,110+band)*.55);
+   const r=9+rand(system,118+band)*8;
+   const mx=(a[0]+b[0])*.5+Math.cos(heading)*r,mz=(a[2]+b[2])*.5+Math.sin(heading)*r;
+   const y=(a[1]+b[1])*.5+(rand(system,126+band)-.5)*15;
+   const branch=point(mx,y,mz,3.15+rand(system,130+band)*1.2);
+   yield* path([a,branch,b]);
+   const chamber=6.1+rand(system,140+band)*2.4;
+   stamp(point(branch[0],branch[1],branch[2],chamber,3.8+rand(system,145+band)*2.0));
+   yield;
+   if(rand(system,150+band)>.34){
+    const turn=heading+(band%2?-1:1)*.7,reach=9+rand(system,157+band)*5;
+    const end=point(mx+Math.cos(turn)*reach,y+(rand(system,162+band)-.5)*9,mz+Math.sin(turn)*reach,2.5+rand(system,170+band)*.7);
+    yield* path([branch,point(mix(mx,end[0],.55)-Math.sin(turn)*2,y+1.7,mix(mz,end[2],.55)+Math.cos(turn)*2,2.7),end]);
+    stamp(point(end[0],end[1],end[2],4.8+rand(system,176+band)*2,3.2));
+   }
+  }
+  // Pick a dry slope so the entrance never drains the ocean. Most of the
+  // entrance remains covered until it reaches the final surface opening.
+  const head=spine[0];
+  let opening=null,best=-Infinity;
+  for(let i=0;i<18;i++){
+   const a=angle+i*2.399963,reach=9+i*.58;
+   const x=Math.round(head[0]+Math.cos(a)*reach),z=Math.round(head[2]+Math.sin(a)*reach);
+   if(x<5||z<5||x>=N-5||z>=N-5)continue;
+   const h=heights[x+N*z];
+   if(h<=sea+1||h>sea+28)continue;
+   const score=8-reach*.29-Math.abs(h-sea-6)*.40+rand(system,185+i);
+   if(score>best){best=score;opening=[x,h,z]}
+  }
+  if(opening){
+   const [x,y,z]=opening;
+   yield* path([head,point(mix(head[0],x,.75),mix(head[1],y,.55),mix(head[2],z,.75),2.55),point(x,y,z,2.35,2.72)],true);
+  }
+ }
+ return mask;
+}
 function* generateTerrain(surfacePreview=false){
  if(!surfacePreview){
+  qcConnectedCaveMask=null;
   qcAzaleaSurfaceHeights=null;qcVillageSites.length=0;qcVillageDoorways.clear();qcNativeVillageAxes.clear();qcIglooVillagers.length=0;
-  qcSiftFrameCells.clear();qcHives.clear();qcGeneratedHives.clear();qcAxolotlPools.length=0;
+  qcSiftFrameCells.clear();qcHives.clear();qcGeneratedHives.clear();qcGeneratedHiveSupports.clear();qcAxolotlPools.length=0;
  }
  if(qcDimension()!=='overworld'){yield* qcGenerateDimension();return}
  if(worldConfig.type==='flat'&&!qcStructuresEnabled()){
@@ -4768,7 +4932,7 @@ function* generateTerrain(surfacePreview=false){
 
  data=new Uint16Array(qcDataLength());let a=seed;const rnd=()=>(a=a*16807%2147483647)/2147483647;
  const s1=seed%100,s2=(seed>>4)%100,s3=(seed>>8)%100;
- const tall=qcTallOverworld(),sea=qcSeaLevel(),shift=sea-17;
+ const tall=qcTallOverworld(),sea=qcOceanTopY(),shift=qcOverworldReliefShift();
  const biome=(x,z)=>Math.sin((x+s1)/28)*Math.cos((z+s2)/28);
  const height=(x,z)=>{
   if(worldConfig.type==='flat')return 12;
@@ -4795,7 +4959,10 @@ function* generateTerrain(surfacePreview=false){
   if(surfacePreview&&x%4===0)yield;
   for(let z=0;z<N;z++)heights[x+N*z]=height(x,z);
  }
- if(!surfacePreview)qcAzaleaSurfaceHeights=heights;
+ if(!surfacePreview){
+  qcAzaleaSurfaceHeights=heights;
+  if(qcConnectedCaves()&&worldConfig.type!=='flat')qcConnectedCaveMask=yield* qcPlanConnectedCaves(heights);
+ }
  const surface=(x,z)=>heights[x+N*z],bamboo=[],fancyOakSites=[];
  const waterLevel=worldConfig.type==='flat'?12:sea,snowy=[],vineStarts=[];
  for(let x=0;x<N;x++)for(let z=0;z<N;z++){
@@ -4819,13 +4986,14 @@ function* generateTerrain(surfacePreview=false){
    }
   }
   for(let y=0;y<=Math.max(h,waterLevel);y++){
+   if(qcConnectedCaveMask&&qcPlannedCave(idx(x,y,z)))continue;
    if(y===0){data[idx(x,y,z)]=11;continue}
    if(y>h){
     if(winter&&y===waterLevel){data[idx(x,y,z)]=56;continue}
     data[idx(x,y,z)]=9;
     continue;
    }
-   if(worldConfig.type!=='flat'&&y>1&&y<h-2){
+   if(!qcConnectedCaveMask&&worldConfig.type!=='flat'&&y>1&&y<h-2){
     if(generatorVersion>=4&&y<h-4){
      const tunnel=Math.cos((x+s3)/8)*Math.sin((z+s1)/9)+.7*Math.cos((z+y+s2)/7)*Math.sin((x-y)/8);
      const band=6+6*Math.sin((x+s2)/13)*Math.sin((z+s3)/15);
@@ -4863,7 +5031,7 @@ function* generateTerrain(surfacePreview=false){
   const x=2+rnd()*(N-4)|0,z=2+rnd()*(N-4)|0,h=surface(x,z),bm=getBiome(x,z),jungle=bm==='Jungle',winter=bm==='Winter',taiga=bm==='Taiga';
   if(bm==='Desert'){
    if(h>waterLevel&&inside(x,h+1,z)&&(generatorVersion<4||get(x,h,z)===5)){
-    if(rnd()<.45){for(let cy=1;cy<=3;cy++)if(inside(x,h+cy,z))data[idx(x,h+cy,z)]=61}
+    if(rnd()<.45)qcWriteNativeCactus(x,h+1,z);
     else data[idx(x,h+1,z)]=62;
    }
    continue;
@@ -5017,7 +5185,7 @@ function qcLandscapedPad(x,z,level,heights,extentX,extentZ,isCore,coreTop,founda
   let top=level;
   const material=get(px,ground,pz),cover=get(px,ground+1,pz);
   if(!center){
-   if(ground<qcSeaLevel()||ground>=H-1||!qcTerrainNativeTop.has(material)||isWater(cover)||isLava(cover)||cover===56)continue;
+   if(ground<qcOceanTopY()||ground>=H-1||!qcTerrainNativeTop.has(material)||isWater(cover)||isLava(cover)||cover===56)continue;
    if(ground===level)continue;
    const nearest=qcTerrainApronOffsets.find(([a,b])=>inCore(column+a,row+b));
    if(!nearest)continue;
@@ -5068,17 +5236,18 @@ function qcTrimStructureCanopy(cutTrunks){
  }
 }
 function qcVillageStyle(biome){
- if(generatorVersion>=18&&biome==='Desert')return [QC_SANDSTONE,QC_SMOOTH_SANDSTONE,58,QC_SANDSTONE,QC_SANDSTONE];
+ if(generatorVersion>=18&&biome==='Desert')return [QC_SANDSTONE,QC_SMOOTH_SANDSTONE,58,QC_SANDSTONE,generatorVersion>=QC_VILLAGE_PATH_GENERATOR?QC_SMOOTH_SANDSTONE:QC_SANDSTONE];
+ const road=generatorVersion>=QC_VILLAGE_PATH_GENERATOR?QC_DIRT_PATH:64;
  return ({
- Plains:[8,4,58,460,64],Desert:[8,QC_SANDSTONE,58,QC_SMOOTH_SANDSTONE,QC_SANDSTONE],
- Winter:[21,22,60,460,64],Taiga:[21,22,60,460,64],Jungle:[100,101,113,460,64]
+ Plains:[8,4,58,460,road],Desert:[8,QC_SANDSTONE,58,QC_SMOOTH_SANDSTONE,QC_SANDSTONE],
+ Winter:[21,22,60,460,64],Taiga:[21,22,60,460,64],Jungle:[100,101,113,460,road]
 })[biome]}
 function qcVillageTerrain(x,z,heights){
  let low=Infinity,high=-Infinity,sum=0,count=0;
  for(let dz=-11;dz<=11;dz++)for(let dx=generatorVersion>=18?-12:-11;dx<=11;dx++){
   if(!qcVillageBaseCell(dx,dz))continue;
   const yy=heights[x+dx+(z+dz)*N];
-  if(yy<qcSeaLevel()||yy>H-12||isWater(get(x+dx,yy,z+dz))||isWater(get(x+dx,yy+1,z+dz))||
+  if(yy<qcOceanTopY()||yy>H-12||isWater(get(x+dx,yy,z+dz))||isWater(get(x+dx,yy+1,z+dz))||
      isLava(get(x+dx,yy,z+dz))||isLava(get(x+dx,yy+1,z+dz)))return null;
   low=Math.min(yy,low);high=Math.max(yy,high);if(high-low>9)return null;
   sum+=yy;count++;
@@ -5112,7 +5281,7 @@ function qcVillageAnnexPad(x,z,floor,heights){
   for(let dz=10;dz<=20&&good;dz++)for(let dx=-4;dx<=4;dx++){
    if(dz<12&&Math.abs(dx)>1)continue;
    const px=x+dx,pz=z+dz*side,py=heights[px+pz*N];
-   if(Math.abs(py-floor)>4||py<qcSeaLevel()||[get(px,py,pz),get(px,py+1,pz)].some(v=>isWater(v)||isLava(v))){good=false;break}
+   if(Math.abs(py-floor)>4||py<qcOceanTopY()||[get(px,py,pz),get(px,py+1,pz)].some(v=>isWater(v)||isLava(v))){good=false;break}
   }
   if(good)return [0,side*16,'brewer'];
  }
@@ -6130,6 +6299,29 @@ function qcSoftSkyCorners(x,y,z,f,center){
  };
  return corners.map(([a,b,c])=>(center+sample(a)+sample(b)+sample(c))*.25);
 }
+// Foliage is a cutout, not an occluding cube. Bake a shallow self-shadow
+// from all eight cells sharing a world-space corner so both chunks/sections
+// agree without changing face visibility, skylight rules or alpha.
+function qcLeafLightSampler(withSources){
+ const cache=new Map(),stride=N+1;
+ return (x,y,z)=>{
+  const key=x+stride*(z+stride*(y-MIN_Y));
+  let light=cache.get(key);
+  if(light)return light;
+  let ambient=0,density=0,emission=0,open=0;
+  for(let dx=-1;dx<=0;dx++)for(let dy=-1;dy<=0;dy++)for(let dz=-1;dz<=0;dz++){
+   const a=x+dx,b=y+dy,c=z+dz,id=get(a,b,c);
+   const leaf=isLeaf(id),solid=!leaf&&qcAmbientSolid(id),sky=qcBakedAmbient(a,b,c);
+   ambient+=solid?Math.min(sky,.53):sky;
+   density+=leaf?1:solid?1.5:0;
+   if(withSources&&!solid){emission+=qcSoftSourceCell(a,b,c);open++}
+  }
+  ambient*=.125;
+  light=[ambient*(1-Math.min(.30,density*.027)),open?emission/open/Math.max(.01,ambient):0];
+  cache.set(key,light);
+  return light;
+ };
+}
 function qcSoftSourceCell(x,y,z){
  if(!inside(x,y,z))return 0;
  const k=idx(x,y,z),cache=qcMeshLighting.soft;let val=cache.get(k);
@@ -6362,7 +6554,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
  let owner=0;
  const cornerLight=!previewSimple&&cfg.smoothLighting?qcChunkCornerLighting(cxi,czi,minY,maxY):null;
  const hasSoftSources=!!(qcLavaLightBins.size||qcNetherLights.size||torchSet.size||furnaceGlow.size||qcLanterns.size||qc14OreGlow.size||qcLightRows.size);
- let partialLight=null;
+ let partialLight=null,leafLight=null;
  let wetCache=null;
  const wetShade=cornerLight?(pts,strength,ao)=>((wetCache??=qcChunkWaterLighting(cxi,czi,minY,maxY))(pts,strength,ao)):null;
  // Keep sparse owner spans for every rendered batch, even dense cave chunks.
@@ -6506,6 +6698,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
   const axisFaces=!shaped&&data===qcBlockAxisData&&qcAxisBlocks.has(id)?qcAxisMeshFaces[qcBlockAxes.get(idx(x,y,z))]:null;
   const smoothSnow=!!cornerLight&&isSnowLayer(id);
   const smoothPartial=!!cornerLight&&(SLAB_VARIANTS.has(id)||qcStairs.has(id));
+  const leaf=isLeaf(id),smoothLeaf=!!cornerLight&&leaf;
   const smooth=cornerLight&&!shaped&&qcAmbientSolid(id)&&!litOre&&id!==QC_MAGMA_BLOCK;
   for(const bx of id===QC_STONECUTTER?shapes.slice(0,2):shapes)for(let f=0;f<qcMeshFaces.length;f++){
    if(!(mask&(1<<f)))continue;
@@ -6515,7 +6708,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
       (n[0]?(n[0]<0?bx[0]===0:bx[3]===16):(n[2]<0?bx[2]===0:bx[5]===16)))continue;
    if(bedJoin&&!n[1]&&(n[0]||n[2])===(id===48?1:-1)*(n[0]?bedJoin[0]:bedJoin[1])&&
      (n[0]?(n[0]<0?bx[0]===0:bx[3]===16):(n[2]<0?bx[2]===0:bx[5]===16)))continue;
-   if(isLeaf(id)&&isLeaf(o))continue;
+   if(leaf&&isLeaf(o))continue;
    if(isLava(id)){
     if(isLava(o)&&(n[1]!==0||lavaHeight(ax,ay,az)>=bx[4]))continue;
     if(o&&!soft(o)&&!SHAPED.has(o)&&(n[1]<=0||bx[4]===16))continue;
@@ -6525,7 +6718,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
    if(shore?waterHeight(ax,ay,az)>=waterHeight(x,y,z):qcOccludesVoxelFace(id,o,shaped))continue;
    if((id===9||id===210)&&o===56)continue;
    const crystal=qcIceCrystal(id),amethyst=qcAmethystCluster(id);
-   let sh=amethyst?.73+.13*l:qcEndRod(id)?.90+.1*l:id===QC_MAGMA_BLOCK?(.69+.12*l):litOre?(.64+.32*l):id===QC_REDSTONE_TORCH&&bx[6]===QF_TIP?.86+.14*l:crystal?.90+.10*l:isLava(id)?(.88+.12*l):QC_PORTAL_BLOCKS.has(id)?1:(smooth||smoothPartial||water&&cornerLight)?0:l*(shaped?getLight(x,y,z):getLight(ax,ay,az)),g=geo[crystal||amethyst||qcEndRod(id)||id===QC_MAGMA_BLOCK||isLava(id)||litOre?2:(id===9||id===210)?1:id==56?3:torchLit?2:0];
+   let sh=amethyst?.73+.13*l:qcEndRod(id)?.90+.1*l:id===QC_MAGMA_BLOCK?(.69+.12*l):litOre?(.64+.32*l):id===QC_REDSTONE_TORCH&&bx[6]===QF_TIP?.86+.14*l:crystal?.90+.10*l:isLava(id)?(.88+.12*l):QC_PORTAL_BLOCKS.has(id)?1:(smooth||smoothLeaf||smoothPartial||water&&cornerLight)?0:l*(shaped?getLight(x,y,z):getLight(ax,ay,az)),g=geo[crystal||amethyst||qcEndRod(id)||id===QC_MAGMA_BLOCK||isLava(id)||litOre?2:(id===9||id===210)?1:id==56?3:torchLit?2:0];
    let source=null;
    const pts=cs.map((q,j)=>{const [a,b,c]=q,px=bx[a?3:0]/16,py=water?(b?waterHeight(x,y,z):shore?waterHeight(ax,ay,az):0)/16:bx[b?4:1]/16,pz=bx[c?5:2]/16;
     return[x+px,y+py,z+pz,texturedTorch?((6.75+2.5*q[3])/16):shaped?(n[1]&&(id===48||id===116)?qc15BedUV(x,y,z,px,pz)[0]:n[0]?pz:px):(rotation?.[1][j][0]??q[3]),texturedTorch?(.045+.90*Math.max(0,Math.min(1,(py*16-(wallTorch?3:0))/(wallTorch?11:10)))):shaped?(n[1]?(id===48||id===116?qc15BedUV(x,y,z,px,pz)[1]:pz):doorHalf>=0?(doorHalf+py)*.5:banner?qcBannerMeshV(bx,py):py):(rotation?.[1][j][1]??q[4])]});
@@ -6548,6 +6741,11 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
     [ao,emission]=(partialLight??=qcPartialLightSampler(hasSoftSources))(pts,n);
     if(emission)ao=ao.map((ambient,i)=>Math.max(ambient,ambient*emission[i]));
     sh=l;
+   }else if(smoothLeaf){
+    const sample=leafLight??=qcLeafLightSampler(hasSoftSources),corners=pts.map(([x,y,z])=>sample(x,y,z));
+    ao=corners.map(v=>v[0]);
+    if(hasSoftSources)source=corners.map(v=>v[1]);
+    g=geo[0];sh=l;
    }else if(smoothPartial){
     [ao,source]=(partialLight??=qcPartialLightSampler(hasSoftSources))(pts,n);g=geo[0];sh=l;
    }else if(soften){
@@ -7197,7 +7395,7 @@ function qcBlastDropBlock(id,x,y,z,add){
  else if(isSnowLayer(id))drop=84;
  else if(isLeaf(id)||id===62)drop=57;
  else if(id===43||qcTallGrass(id))drop=Math.random()<.30?QC_WHEAT_SEEDS:0;
- else if(id===QC_DESERT_GRASS)drop=0;
+ else if(id===QC_DESERT_GRASS||qcTallFern(id))drop=0;
  else if(id===64&&Math.random()<.20)drop=95;
  else if(id===48||id===116)drop=qcBedColors.get(idx(x,y,z))||48;
  if(id===QC_LAPIS_ORE||id===7907)count=3+Math.floor(Math.random()*3);
@@ -9901,7 +10099,7 @@ function qcSpawnDimensionMobs(s){
  qcRestoreApiary(s);qcRestoreTurtleEggs(s);qcSpawnPoolAxolotls();qcXPUI();qcBossUI();
 }
 /* Local nests, nectar, and cave/swamp slimes. */
-const qcHives=new Map(),qcGeneratedHives=new Map(),QC_HIVE_CAP=34;
+const qcHives=new Map(),qcGeneratedHives=new Map(),qcGeneratedHiveSupports=new Map(),QC_HIVE_CAP=34;
 const QC_HIVE_NEIGHBORS=[[1,0],[-1,0],[0,1],[0,-1]];
 let qcApiaryTimer=0,qcSlimeTimer=0,qcHiveQuietBreak=-1;
 function qcPaintHoneyItem(c,id){
@@ -9921,15 +10119,16 @@ function qcGenerateHives(heights){
   const rank=qcCaveRandom(x,101,z);
   const dir=QC_HIVE_NEIGHBORS[(rank*4)|0],a=x+dir[0],b=z+dir[1];
   if(get(a,y,b)!==0||get(a,y-1,b)!==0||get(a+dir[0],y,b+dir[1])!==0)continue;
-  options.push({a,y,b,rank});
+  options.push({a,y,b,rank,support:idx(x,y,z),id});
  }
  options.sort((a,b)=>a.rank-b.rank);
  const sites=[];
- for(const {a,y,b,rank} of options){
+ for(const {a,y,b,rank,support,id} of options){
   if(sites.length>=10||sites.length>2&&rank>.20)break;
   if(sites.some(q=>Math.hypot(a-q[0],b-q[2])<9))continue;
   const k=idx(a,y,b);if(get(a,y,b)!==0)continue;
   data[k]=567;sites.push([a,y,b]);qcGeneratedHives.set(k,[a,y,b]);
+  qcGeneratedHiveSupports.set(k,{support,id,tree:qcNativeTreeCells.get(support)});
  }
 }
 function qcHiveP(k){return [k%N,qcIndexY(k),Math.floor(k/N)%N]}
@@ -10817,7 +11016,7 @@ function qcTurtleNest(x,y,z,r){let p=null,d=Infinity;const a=Math.floor(x),b=Mat
 }
 function qcStepNativeTurtles(){
  if(qcMobDim()!=='overworld'||worldConfig.type==='flat'||gameMode==='spectator')return;
- const sea=qcSeaLevel(),living=mobs.filter(m=>m.qcType==='turtle'&&!m.dead);
+ const sea=qcOceanTopY(),living=mobs.filter(m=>m.qcType==='turtle'&&!m.dead);
  if(living.length>=7)return;
  for(let i=0;i<15;i++){
   const a=i*2.4+P.x*.04,r=7+i*1.65,x=Math.floor(P.x+Math.sin(a)*r),z=Math.floor(P.z+Math.cos(a)*r);

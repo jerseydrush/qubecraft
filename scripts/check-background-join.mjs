@@ -83,7 +83,7 @@ try {
  await poll(()=>guest("playing && !qcWorldPendingPlay && $('menu').classList.contains('hide') && $('worlds').classList.contains('hide') && !$('hud').classList.contains('hide')"));
  console.log('PASS actual LAN guest enters gameplay after simulated background-tab join');
  await poll(()=>host("qc15Room.accounts.size===1"));
- assert.deepEqual(await guest('[generatorVersion,MIN_Y,H,get(21,128,21),get(21,-60,21)]'),[22,-64,129,3,2],'tall world snapshot includes edits at both vertical extremes');
+ assert.deepEqual(await guest('[generatorVersion,MIN_Y,H,get(21,128,21),get(21,-60,21)]'),[await host('qcGeneratorForSave(null)'),-64,129,3,2],'tall world snapshot includes edits at both vertical extremes');
  await host(()=>{setBlock(21,128,21,4);setBlock(21,-60,21,3)});
  await poll(()=>guest('get(21,128,21)===4&&get(21,-60,21)===3'));
  console.log('PASS actual LAN snapshot and new block edits synchronize across tall-world vertical bounds');

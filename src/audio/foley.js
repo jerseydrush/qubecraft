@@ -17,7 +17,7 @@ const QC_BLOCK_TONES={
  metal:   {filter:'bandpass',hz:2800,q:1.8,noise:.20,grain:.052,pitch:[485,1078,1864],ring:.19,type:'sine',tone:.16}
 };
 const QC_BLOCK_WOOD_SOUND=new Set([4,8,19,20,21,22,27,29,49,53,54,57,58,59,60,75,76,77,100,101,102,104,203,204,220,221,243,251,252,253,450,567]);
-const QC_BLOCK_SOIL_SOUND=new Set([1,2,39,52,106,229,235,466,7980,7983,7984]);
+const QC_BLOCK_SOIL_SOUND=new Set([1,2,39,52,106,229,235,466,7980,7983,7984,7985]);
 const QC_BLOCK_METAL_SOUND=new Set([222,223,224,225,453,454,479,489,589,7400]);
 function qcBlockMaterial(id){
  const raw=id,shape=SLAB_VARIANTS.get(id)||qcStairs.get(id)||qcWalls.get(id);
@@ -95,7 +95,7 @@ function qcFootMaterial(id){
  if(id===5||id===230)return 'sand';
  if(id===64)return 'gravel';
  if(id>=470&&id<=477||id===479||id===454||id===QC_IRON_BLOCK||id===QC_PEARL_BLOCK)return 'metal';
- if(id===2||id===39||QC_CARPETS.has(id)||QC_BED_WOOL.includes(id))return 'soft';
+ if(id===2||id===39||id===7985||QC_CARPETS.has(id)||QC_BED_WOOL.includes(id))return 'soft';
  return 'stone';
 }
 // A short filtered splash followed by rising bubbles. Volume falls off with distance.

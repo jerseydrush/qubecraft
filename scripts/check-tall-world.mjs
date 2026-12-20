@@ -72,7 +72,7 @@ try{
   };
   const seed=42;
   const config={type:'biome',biome:'Mountains',structures:false,allowCheats:true};
-  const open=(world=null,configOverride=config)=>qcEnterWorld([true,world,seed,'creative',configOverride],'overworld');
+  const open=(world=null,configOverride=config)=>qcEnterWorld([true,world||{seed,generatorVersion:22,v:'1.6.2',mode:'creative',edits:{},qcDepthVersion:1,qcOceanRuinsEnabled:true,qcOceanRuinClusters:true,qcWarmOceansEnabled:true,qcSparseCaveLavaEnabled:true,qcDirtPocketsEnabled:true,qcFancyOakEnabled:true,qcMountainOresEnabled:true,qcDeepPowderEnabled:true,qcDeepSurfaceClassic:false,worldConfig:configOverride},seed,'creative',configOverride],'overworld');
   if(!await open())throw Error('new world did not start');
   const tall=sample();
   if(!await open())throw Error('second generation failed');
@@ -89,7 +89,47 @@ try{
   const legacy=sample(),oldKept=get(9,-19,9);
   if(!await open(null,{...config,biome:'Ocean'}))throw Error('ocean did not start');
   const ocean={sea:qcSeaLevel(),top:get(64,63,64),airAbove:get(64,64,64),floor:qcAzaleaSurfaceHeights[64+64*N]};
-  return {tall,legacy,deterministic,indexes,kept,boundsChecks,oldKept,ocean,
+
+  const inspect=mask=>{
+   const visited=new Uint8Array(data.length),pending=new Int32Array(data.length),sizes=[];
+   const marked=k=>k>=0&&((mask[k>>>3]>>>(k&7))&1);
+   for(let k=0;k<data.length;k++){
+    if(visited[k]||!marked(k))continue;
+    let head=0,tail=1,lo=H,hi=MIN_Y;pending[0]=k;visited[k]=1;
+    while(head<tail){
+     const p=pending[head++],x=p%N,z=(p/N|0)%N,y=qcIndexY(p);
+     lo=Math.min(lo,y);hi=Math.max(hi,y);
+     for(const [a,b,c] of [[x-1,y,z],[x+1,y,z],[x,y-1,z],[x,y+1,z],[x,y,z-1],[x,y,z+1]]){
+      const j=idx(a,b,c);if(!marked(j)||visited[j])continue;
+      visited[j]=1;pending[tail++]=j;
+     }
+    }
+    sizes.push({voxels:tail,lo,hi});
+   }
+   let hash=2166136261;
+   for(const v of mask)hash=Math.imul(hash^v,16777619)>>>0;
+   return {sizes:sizes.sort((a,b)=>b.voxels-a.voxels),hash};
+  };
+  const fn=qcPlanConnectedCaves,plans=[];
+  qcPlanConnectedCaves=function*(heights){
+   const mask=yield* fn(heights);plans.push(inspect(mask));return mask;
+  };
+  const nextConfig={type:'biome',biome:'Plains',structures:false,allowCheats:true};
+  const fresh=(seed,biome='Plains')=>qcEnterWorld([true,null,seed,'creative',{...nextConfig,biome}],'overworld');
+  if(!await fresh(42))throw Error('v23 cave world did not start');
+  const fromFirst=structuredClone(worldPayload()),actualVersion=generatorVersion;
+  if(!await qcEnterWorld([true,fromFirst],'overworld'))throw Error('v23 save failed to reload');
+  if(!await fresh(777))throw Error('different v23 world did not start');
+  qcPlanConnectedCaves=fn;
+  if(!await fresh(42,'Warm Ocean'))throw Error('v23 ocean did not start');
+  const water={level:qcSeaLevel(),top:qcOceanTopY(),block:get(64,62,64),air:get(64,63,64),surface:62+waterHeight(64,62,64)/16};
+  if(!await fresh(42,'Winter'))throw Error('v23 Winter did not start');
+  const x=64,z=64,y=qcOceanTopY();
+  for(let b=y+1;b<H;b++)if(get(x,b,z))setBlock(x,b,z,0,true);
+  setBlock(x,y-1,z,9,true);setBlock(x,y,z,9,true);wl.delete(idx(x,y,z));wl.delete(idx(x,y-1,z));
+  const ice={freeze:qcFreezeSurfaceWater(x,z),at:get(x,y,z),below:get(x,y-1,z),above:get(x,y+1,z),top:y};
+
+  return {tall,legacy,deterministic,indexes,kept,boundsChecks,oldKept,ocean,plans,actualVersion,water,ice,
    other:['nether','end','sift'].map(dim=>[qcDimensionMinY(dim),qcDimensionHeight(dim)])};
  }).toString().replace(/^/, '(').concat(')()'));
  assert.deepEqual(result.tall.bounds,[-64,129]);
@@ -114,8 +154,23 @@ try{
  assert.deepEqual(result.boundsChecks,[true,false,true,false]);
  assert.deepEqual(result.other,[[0,64],[0,64],[0,64]]);
  assert.equal(result.ocean.sea,63);assert.equal(result.ocean.top,9);assert.equal(result.ocean.airAbove,0);assert(result.ocean.floor<63);
+
+ assert(result.actualVersion>=23,'new worlds use the connected-cave generator or later');
+ const [newPlan,reloaded,anotherSeed]=result.plans;
+ for(const {sizes} of result.plans){
+  const major=sizes.filter(s=>s.voxels>=500);
+  assert(major.length>=1&&major.length<=3,JSON.stringify(sizes));
+  assert(major.some(s=>s.lo<=-50&&s.hi>=30),JSON.stringify(major));
+  assert(major.reduce((sum,s)=>sum+s.voxels,0)>32000,JSON.stringify(major));
+  assert(sizes.filter(s=>s.voxels<500).reduce((sum,s)=>sum+s.voxels,0)<100,JSON.stringify(sizes));
+ }
+ assert.equal(newPlan.hash,reloaded.hash);
+ assert.notEqual(newPlan.hash,anotherSeed.hash);
+ assert.deepEqual(result.water,{level:63,top:62,block:9,air:0,surface:63});
+ assert.deepEqual(result.ice,{freeze:true,at:56,below:9,above:0,top:62});
+
  assert.deepEqual(log,[]);
- console.log('PASS v22 generation bounds, build ceiling, ocean, mountains, reduced caves, bedrock, diamonds, deepslate, deterministic generation and v21 save compatibility',JSON.stringify(result));
+ console.log('PASS v23 connected caves and sea plane, saved v22 ocean level, tall bounds, ore/bedrock and v21 compatibility',JSON.stringify(result));
 }finally{
  ws?.close();child.kill();await game.close();
  await rm(root,{recursive:true,force:true,maxRetries:4,retryDelay:150}).catch(()=>{});

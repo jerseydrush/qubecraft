@@ -90,10 +90,19 @@ Download the example from Settings → Resource pack. Old texture-only packs sti
 ## Changelog 1.6.2
 
 - New standard Overworlds generate from Y -64 through 128, with sea level at Y 63. Mountains can rise higher, caves are less dense, and the bedrock floor has an uneven upper edge. Deepslate begins around Y 0, with diamond ore more common in the deepest layers.
+- The newest terrain generator sets the physical ocean surface to Y 63 (top water block at Y 62). It makes fewer, larger connected cave systems, with winding tunnels and shared chambers instead of a repeating grid.
 - Existing saves keep their original height and terrain generation. No automatic conversion is performed.
+- Mining displays progressive cracks on the block's own shape rather than in the crosshair. The held hand or tool keeps swinging while mining.
 - Adjusted mobile chunk streaming to catch up while moving without increasing the frame budget on every device. New tall worlds stream vertical render sections around the player as needed.
 - The pause button now matches the height of the other HUD buttons.
-- Added a craftable clock that follows daylight in the Overworld and spins in other dimensions. The compass points toward the Overworld spawn.
+- Added a craftable clock that follows daylight in the Overworld and spins elsewhere. The compass points toward the Overworld spawn. Both work in item frames, and both are larger when held, as is the shield.
+- Ladder targeting includes the gaps between rungs without changing movement or climbing. Leaves receive smooth, continuous lighting across chunk and section seams.
+- With `/tick freeze`, players can still move and look around while the world and airborne projectiles stop. `/tick unfreeze` resumes the simulation.
+- Taiga forests grow tall ferns. Harvesting plants in Survival shows a burst of matching particles.
+- Terrain generation removes orphaned natural beehives and cactus sections after structures are placed, without removing saved player edits.
+- Two dirt and two gravel craft four coarse dirt. A shovel creates a 15/16-height dirt path, which drops dirt unless mined with Silk Touch.
+- New plains and jungle villages use dirt paths, taiga and snowy villages use gravel, and desert villages use smooth sandstone. Jungle houses use jungle wood.
 - Trying to sleep in the Nether or End explodes the bed. In the Sift, a bed can be used to set a local respawn point.
 - Cauldrons under open skies slowly collect rainwater. Roofs block rain, and it does not mix with lava or other contents.
+- Hold Use to eat with audible bites. Melon slices and dried kelp are quicker to eat. Creative players can eat without using up the item.
 - The game release is 1.6.2; WebSocket protocol remains 1.5. Update the browser client before joining a 1.6.2 hosted room.

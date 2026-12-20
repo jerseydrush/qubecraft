@@ -45,8 +45,8 @@ function qcLeaveWorldAudio(){
 document.addEventListener('visibilitychange',()=>{if(document.hidden){qcStopWorldAudio();qcBackdropTick('off')}});
 const QC_SYNTH_TONES={
    click:['square',520,520,.05,.07],brk:['sawtooth',160,90,.08,.11],plc:['square',300,360,.06,.08],
-   jump:['sine',240,480,.05,.12],hurt:['sawtooth',140,60,.12,.18],eat:['triangle',420,620,.07,.12],
-   hit:['square',210,110,.08,.1],step:['triangle',110,80,.02,.04],hiss:['sawtooth',600,200,.1,.35],
+   jump:['sine',240,480,.05,.12],hurt:['sawtooth',140,60,.12,.18],
+   drink:['triangle',420,620,.07,.12],hit:['square',210,110,.08,.1],step:['triangle',110,80,.02,.04],hiss:['sawtooth',600,200,.1,.35],
    craft:['sine',440,660,.07,.15],thunder:['sawtooth',90,35,.45,.9]
   };
 Object.assign(QC_SYNTH_TONES,{
@@ -63,18 +63,50 @@ Object.assign(QC_SYNTH_TONES,{
    bow:['triangle',1230,146,.052,.115],
    throw:['sine',620,195,.035,.095]
   });
+let qcEatCrunch=null;
+function qcBakeEatCrunch(context){
+ const rate=context.sampleRate,duration=.15,buffer=context.createBuffer(1,Math.ceil(rate*duration),rate);
+ const out=buffer.getChannelData(0),pulses=[[0,.034,1],[.033,.038,.72],[.074,.057,.44]];
+ let low=0,slow=0,state=472908311;
+ for(let i=0;i<out.length;i++){
+  const t=i/rate;state=(Math.imul(state,1664525)+1013904223)>>>0;
+  const white=state/2147483648-1;
+  low+=(white-low)*.34;slow+=(low-slow)*.042;
+  let e=0;
+  for(const [at,length,weight] of pulses){
+   const u=(t-at)/length;
+   if(u>=0&&u<1)e+=weight*Math.min(1,u*17)*Math.pow(1-u,2.3);
+  }
+  // A rough dry bite with a little low body, no pitched UI chirp.
+  out[i]=e*((low-slow)*.68+slow*.68+(white-low)*.20);
+ }
+ return buffer;
+}
+function qcPlayEatCrunch(ui){
+ startAmbient();if(!cfg.vol||audio?.state!=='running')return;
+ safe(()=>{
+  const src=audio.createBufferSource(),gain=audio.createGain();
+  src.buffer=qcEatCrunch??=qcBakeEatCrunch(audio);
+  src.playbackRate.value=.90+Math.random()*.24;
+  gain.gain.value=.47*cfg.vol;
+  src.connect(gain).connect(ui?audio.destination:qcAudio.worldFxGain);
+  src.onended=()=>{src.disconnect();gain.disconnect()};
+  src.start();
+ });
+}
 function qcUiClick(){sfx('click',null,true)}
 function sfx(type,src,ui=false){
  if(!ui&&!qcWorldAudioLive())return;
  if(type==='mob'&&qcMobVoice(src))return;
  qcCaption(type,src);if(!cfg.snd)return;
  if(qcPackFx(type,cfg.vol,ui))return;
+ if(type==='eat'&&!src?.qcDrink){qcPlayEatCrunch(ui);return}
  if(type==='blab'||type==='blab-pet'){qcBlabTone(type,src);return}
  startAmbient();if(!cfg.vol)return;
  safe(()=>{
   if(!audio||audio.state!=='running')return;
   const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
-  const [tp,f1,f2,vol,dur]=type==='mob'?['triangle',180+Math.random()*140,120+Math.random()*80,.04,.12]:QC_SYNTH_TONES[type]||QC_SYNTH_TONES.click;
+  const [tp,f1,f2,vol,dur]=type==='mob'?['triangle',180+Math.random()*140,120+Math.random()*80,.04,.12]:QC_SYNTH_TONES[type==='eat'?'drink':type]||QC_SYNTH_TONES.click;
   o.type=tp;o.frequency.setValueAtTime(f1,t);o.frequency.exponentialRampToValueAtTime(f2,t+dur);
   g.gain.setValueAtTime(Math.max(.001,vol*cfg.vol),t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
   o.connect(g).connect(ui?audio.destination:qcAudio.worldFxGain);o.onended=()=>{o.disconnect();g.disconnect()};o.start(t);o.stop(t+dur+.01);

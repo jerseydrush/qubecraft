@@ -176,11 +176,13 @@ function qcMountInteract(id){
  if(account)account.qcRidingMount=m;else{qcRidingMount=m;P.fly=false}
  qcSetTravelPoint([m.x,y,m.z]);sfx('click');return true;
 }
-function qcMountLocalStep(dt,f,s){
+function qcMountLocalStep(dt,f,s,worldFrozen=false){
  const m=qcMountForPlayer();if(!m){qcMountNetJump=qcMountNetActive=false;qcMountJumpPreview=0;return false}
  const guest=typeof qc15Guest==='function'&&qc15Guest(),now=performance.now(),jump=m.kind==='horse'&&(qcHeld('jump')||jumping);
  if(gameMode==='spectator'&&!guest){qcMountDismount(m);qcClearMount(m);return false}
- if(!qcLiveInput()||document.hidden)qcMountCancelLocalCharge();
+ if(worldFrozen){
+  if(sneakDown()){if(guest){if(now-qcMountNetTick>=120){qcMountNetTick=now;qc15Action('use',{mountExit:true});}}else if(qcMountDismount(m))return true;}
+ }else if(!qcLiveInput()||document.hidden)qcMountCancelLocalCharge();
  else if(guest){
   qcMountJumpPreview=jump&&collides(m.x,m.y-.09,m.z,1.93)?Math.min(2,qcMountJumpPreview+dt):0;
   if(now-qcMountNetTick>90||jump!==qcMountNetJump&&now-qcMountNetTick>=38){
@@ -219,6 +221,7 @@ function qcMountGuestControl(account,intent){
  if(!m)return;
  if(intent.mountCancel===true){m.qcMountJumpCharge=0;m.qcMountJumpHeld=false;m.qcMountInput=null;return}
  if(intent.mountExit===true&&qcMountDismount(m,account))return;
+ if(qcTickFrozen)return;
  const v=intent.mountMotion;if(!Array.isArray(v)||v.length!==3||!v.slice(0,2).every(Number.isFinite))return;
  m.qcMountInput={f:clamp(v[0],-1,1,0),s:clamp(v[1],-1,1,0),jump:v[2]===true,yaw:P.yaw,
   steer:[qcHandItem(false),qcHandItem(true)].includes(QC_CARROT_STICK),expiry:performance.now()+300};

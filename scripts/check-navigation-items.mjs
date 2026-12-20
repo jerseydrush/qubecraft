@@ -74,9 +74,76 @@ try{
   const compass=qcMakeHeld(QC_COMPASS);qcRotateHeldDial(compass,1700);
   check(slot.querySelector('.qc-compass-needle')&&near(compass.userData.needle.rotation.z,-Math.PI/2),'east custom spawn HUD and held compass');
   P.yaw=-Math.PI/2;check(near(qcCompassAngle(),0),'needle relative to camera heading');
-  slot.remove();return {clock:QC_CLOCK,compass:QC_COMPASS};
+
+  // Restore real normal/glow frames, including a rotated compass on the floor.
+  const atFrame=[15,29,15],key=idx(...atFrame);setBlock(...atFrame,3,true);
+  qcFrameRestore({qcFrames:[[key,0,QC_CLOCK,[],false,false,0],[key,5,QC_COMPASS,[],true,false,0],[key,3,QC_COMPASS,[],false,false,1]]});
+  const mountedClock=qcFrameMeshes.get(key*6),wall=qcFrameMeshes.get(key*6+5),floor=qcFrameMeshes.get(key*6+3);
+  check(qcFrameDials.size===3&&wall.userData.glow&&!floor.userData.glow,'clock and compass registered in normal/glow frames');
+  qcTimeCommandNext(['set','noon']);qcOrientFrameDial(mountedClock,1800);
+  check(near(mountedClock.userData.navigation.dial.rotation.z,0),'framed noon');
+  qcTimeCommandNext(['set','midnight']);qcFrameNavigationNext=0;qcUpdateFrameLight(.05);
+  check(near(mountedClock.userData.navigation.dial.rotation.z,-Math.PI),'framed midnight via main loop');
+  const stored=mountedClock.userData.navigation.dial.rotation.z;
+  qcDimName='sift';qcOrientFrameDial(mountedClock,2300);qcOrientFrameDial(wall,2300);
+  const moving=mountedClock.userData.navigation.dial.rotation.z,wallMoving=wall.userData.navigation.dial.rotation.z;
+  qcOrientFrameDial(mountedClock,2600);qcOrientFrameDial(wall,2600);
+  check(!near(stored,moving)&&!near(moving,mountedClock.userData.navigation.dial.rotation.z)&&!near(wallMoving,wall.userData.navigation.dial.rotation.z),'frame clock and compass spin in Sift');
+  qcDimName='overworld';
+  qcCustomWorldSpawn=[30,29,wall.position.z];
+  const bearing=g=>g.userData.itemSprite.rotation.z+g.userData.navigation.dial.rotation.z;
+  qcOrientFrameDial(wall,2200);
+  qcCustomWorldSpawn[2]=floor.position.z;qcOrientFrameDial(floor,2200);
+  check(near(bearing(wall),-Math.PI/2)&&near(bearing(floor),-Math.PI/2),'east compass on wall and rotated floor frame');
+  qcCustomWorldSpawn[2]=wall.position.z;
+  const face=wall.userData.itemSprite;face.rotation.z=-5*Math.PI/4;P.yaw=2.7;
+  qcOrientFrameDial(wall,2300);check(near(bearing(wall),-Math.PI/2),'compass ignores viewer yaw and compensates manual rotation');
+  qcFrameRestore({});check(!qcFrameDials.size,'restoring the world clears old frame dial references');
+
+  show(true);cfg.captureMouse=false;cfg.snd=false;P.hp=20;
+  const iconPixels=id=>Array.from(qcMakeItemIcon(id).getContext('2d').getImageData(0,0,32,32).data);
+  giveToHotbar(QC_SHIELD,1,[336],false);
+  for(const id of [QC_CLOCK,QC_COMPASS,QC_SHIELD]){
+   const old=iconPixels(id),base=qcMakeHeld(id).scale.x,expected=base*(id===QC_SHIELD?1.18:1.30);
+   qcSetOffHand(0,0);qcSetHotStack(0,id,0);activeSlot=0;syncHeld();
+   check(near(handItem.scale.x,expected),'larger main hand '+id);
+   qcRenderAvatarMainHand(1,2400);check(near(qcAvatarMainModel.scale.x,expected),'larger third-person main hand '+id);
+   qcSetOffHand(id,0);qcRenderOffHand(2400,false);
+   check(near(qcOffModel.scale.x,expected),'larger offhand '+id);
+   qcRenderOffHand(2400,true);check(near(qcOffModel.scale.x,expected),'larger third-person offhand '+id);
+   check(iconPixels(id).every((v,i)=>v===old[i]),'no in-hand scaling affects inventory art '+id);
+  }
+  const clearances=[];
+  const point=new THREE.Vector3();
+  function bounds(model){
+   const area={left:Infinity,right:-Infinity,bottom:Infinity,top:-Infinity};
+   handScene.updateMatrixWorld(true);handCam.updateMatrixWorld(true);
+   model.traverse(part=>{
+    if(!part.isMesh)return;const geom=part.geometry.getAttribute('position');
+    for(let i=0;i<geom.count;i++){
+     point.fromBufferAttribute(geom,i).applyMatrix4(part.matrixWorld).project(handCam);
+     area.left=Math.min(area.left,point.x);area.right=Math.max(area.right,point.x);
+     area.bottom=Math.min(area.bottom,point.y);area.top=Math.max(area.top,point.y);
+    }
+   });return area;
+  }
+  for(const off of [false,true]){
+   qcSetOffHand(0,0);qcSetHotStack(0,QC_SHIELD,0);activeSlot=0;
+   if(off)qcSetOffHand(QC_SHIELD,0);
+   qcShieldUse={source:'navigation-test',off,slot:0,index:0};
+   check(qcShieldBlocking(),'actual guard input '+off);
+   for(const aspect of [.45,.60,.90,1.05,1.18,1.28,1.40,16/9,21/9]){
+    handCam.aspect=aspect;handCam.updateProjectionMatrix();renderHand(performance.now(),0);
+    const area=bounds(off?qcOffModel:handItem);
+    const clearance=Math.max(area.left,-area.right,area.bottom,-area.top);clearances.push(clearance);
+    check(clearance>.035,'guard leaves room for crosshair '+JSON.stringify({off,aspect,area,clearance}));
+    check(Math.min(area.right,1)-Math.max(area.left,-1)>.18&&Math.min(area.top,1)-Math.max(area.bottom,-1)>.20,'guard stays visible '+JSON.stringify({off,aspect,area}));
+   }
+  }
+  qcShieldUse=null;
+  slot.remove();return {clock:QC_CLOCK,compass:QC_COMPASS,minCrosshairClearance:Math.min(...clearances)};
  })()`);
- console.log('PASS crafted navigation tools, day and night HUD/hand dials, all dimension clock motion, world-spawn compass',report);
+ console.log('PASS crafted navigation tools, day and night HUD/hand dials, all dimension clock motion, mounted dials, item sizes, shield crosshair, world-spawn compass',report);
  assert.deepEqual(log,[]);
 
 }finally{

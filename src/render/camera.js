@@ -422,7 +422,7 @@ function qcRenderPlayerView(inMenu,t,dt){
  if(bed){qcWorldAvatar.position.set(mix(P.x,bed.x,lean),mix(P.y,bed.y,lean),mix(P.z,bed.z,lean));qcWorldAvatar.rotation.y=bed.yaw;qcPosePlayer(true,0,0);qcAvatarPose.position.set(0,.14*lean,-.85*lean);qcAvatarPose.rotation.x=Math.PI/2*lean;qcAvatarHead.rotation.set(-Math.PI/2*lean,0,0);}
  else if(seat)qcPoseBoatRider(seat);
  else qcPosePlayer(prone,motion,dt);
- qcRenderAvatarMainHand(light);
+ qcRenderAvatarMainHand(light,t);
  qcRenderOffHand(t,true);
  qcRenderHeldSurveyMaps(true);
  if(qcOffModel)qcHeldLight.value=light;
@@ -746,18 +746,7 @@ function qcMakeHeld(id,dye=0,shieldBanner=0){
  if(id===QC_COMPASS||id===QC_CLOCK){
   const group=new THREE.Group(),mat=materialForHand('item'+id+':0',c=>c.drawImage(qcMakeItemIcon(id),0,0)).clone();
   const face=new THREE.Mesh(handCard,mat);group.add(face);group.scale.setScalar(.76);group.userData.kind=id===QC_CLOCK?'clock':'compass';
-  const needle=new THREE.Group();needle.position.z=.004;group.add(needle);group.userData.needle=needle;
-  if(id===QC_CLOCK){
-   for(const [side,color,radius] of [[1,0xffd767,.018],[-1,0xd7eaff,.014]]){
-    const mark=new THREE.Mesh(new THREE.CircleGeometry(radius,8),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide}));
-    mark.position.y=side*.052;needle.add(mark);
-   }
-   return group;
-  }
-  for(const [side,color] of [[1,0xf96766],[-1,0xc6d6e1]]){
-   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute([-.012,0,0,.012,0,0,0,side*.064,0],3));
-   needle.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide})));
-  }
+  const needle=qcBuildNavigationDial(id);needle.position.z=.004;group.add(needle);group.userData.needle=needle;
   return group;
  }
  if(DOOR.has(id)||QC_PANEL_FORMS.get(id)?.door)return qcHeldFullDoor(id);
@@ -778,12 +767,27 @@ function qcMakeHeld(id,dye=0,shieldBanner=0){
  const paint=dye?mat.clone():mat;if(dye)paint.color.set(qcCauldronDyes.get(dye).hex);
  const card=new THREE.Mesh(handCard,paint);card.rotation.z=-.25;card.userData.kind='icon';return card;
 }
+// Scale only player-held tools, never the catalogue, drops or armor stands.
+function qcScalePlayerHandModel(model){
+ const kind=model?.userData.kind;
+ if(kind==='clock'||kind==='compass')model.scale.multiplyScalar(1.30);
+ else if(kind==='shield')model.scale.multiplyScalar(1.18);
+ return model;
+}
+function qcPlaceRaisedShield(root,off){
+ const aspect=handCam.aspect,side=Math.min(.36,.12+aspect*.12);
+ // On a narrow screen, raise the shield below the line of sight. A wide
+ // viewport has enough horizontal clearance to lift it beside the aim.
+ const lift=Math.max(0,Math.min(1,(aspect-1.05)/.40));
+ root.position.set(off?-side:side,(off?-.212:-.385)+lift*.10,-.72);
+ root.rotation.set(-.20,off?.12:-.12,0);
+}
 const qcAvatarMainPivot=new THREE.Group(),qcAvatarMainLight={value:1},qcAvatarMainGlint={value:0};
 let qcAvatarMainModel=null,qcAvatarMainKey='';
 qcAvatarRightArm.add(qcAvatarMainPivot);
 qcAvatarMainPivot.position.set(0,-11.25*qcSkinUnit,-.13);
 qcAvatarMainPivot.rotation.set(-.12,-.22,-.12);
-function qcRenderAvatarMainHand(light){
+function qcRenderAvatarMainHand(light,t=performance.now()){
  const id=qcHandItem(false),wear=qcInvWear[id]?.[qcStackOffset(id,qcHeldStack(id))];
  qcAvatarMainLight.value=light;qcAvatarMainGlint.value=+qcIsGlintItem(id,wear);
  const guard=id===QC_SHIELD&&qcShieldBlocking()&&!qcShieldUse.off;
@@ -792,10 +796,10 @@ function qcRenderAvatarMainHand(light){
  qcAvatarMainPivot.rotation.set(guard?-1.10:-.12,guard?.23:-.22,guard?0:-.12);
  const shown=id!==QC16_MAP||!wear?.qcMap;
  const key=shown?[id,qcArmorDye(id,wear),qcShieldBanner(id,wear)].join(':'):'';
- if(key===qcAvatarMainKey)return;
+ if(key===qcAvatarMainKey){qcRotateHeldDial(qcAvatarMainModel,t);return;}
  if(qcAvatarMainModel)qcStandDispose(qcAvatarMainModel);
  qcAvatarMainKey=key;qcAvatarMainModel=shown&&validItem(id)?qcStandItemMesh(id,wear,qcAvatarMainLight,qcAvatarMainGlint):null;
- if(qcAvatarMainModel)qcAvatarMainPivot.add(qcAvatarMainModel);
+ if(qcAvatarMainModel){qcAvatarMainPivot.add(qcScalePlayerHandModel(qcAvatarMainModel));qcRotateHeldDial(qcAvatarMainModel,t)}
 }
 function qcHeldEmissivePower(id){
  if(qcCoralGlow(id))return .22;
@@ -814,7 +818,7 @@ function syncHeld(){
  if(key===handId)return;handId=key;
  if(handItem)heldPivot.remove(handItem);handItem=null;
  if(!validItem(id)||id===QC16_MAP&&wear?.qcMap)return;
- if(!qcHeldModels.has(key))qcHeldModels.set(key,qcMakeHeld(id,dye,banner));
+ if(!qcHeldModels.has(key))qcHeldModels.set(key,qcScalePlayerHandModel(qcMakeHeld(id,dye,banner)));
  handItem=qcHeldModels.get(key);
  handItem.traverse(o=>{if(o.material)for(const mat of [].concat(o.material))qcInstallGearGlint(mat,qcHeldGlint,qcHeldLight,qcHeldEmission)});
  heldPivot.add(handItem);
@@ -832,7 +836,7 @@ function qcRenderOffHand(t,avatar=false){
   if(qcOffModel)qcOffPivot.remove(qcOffModel);qcOffModelKey=key;qcOffModel=null;
   if(validItem(id)&&!(id===QC16_MAP&&wear?.qcMap)){
    if(!qcOffModels.has(key)){
-    const model=qcMakeHeld(id,dye,banner);
+    const model=qcScalePlayerHandModel(qcMakeHeld(id,dye,banner));
     model.traverse(o=>{if(o.material){
      const clone=m=>{const n=m.clone();delete n.userData.qcGearGlint;qcInstallGearGlint(n,qcOffGlint,qcHeldLight,qcOffEmission);return n};
      o.material=Array.isArray(o.material)?o.material.map(clone):clone(o.material);
@@ -853,9 +857,11 @@ function qcRenderOffHand(t,avatar=false){
  }else{
   const walking=!guard&&!reducedMotion.matches&&P.ground?Math.min(1,Math.hypot(P.vx,P.vz)/4):0;
   const step=Math.sin(t*.011)*walking;
-  qcOffPivot.position.set(-Math.min(.53,handCam.aspect*.34)+(guard?.18:0)-step*.019,
-   guard?-.19:-.36+Math.abs(step)*.018,-.72+step*.016);
-  qcOffPivot.rotation.set(guard?-.20:step*.072,guard?.12:0,guard?0:.20-step*.051);
+  if(guard)qcPlaceRaisedShield(qcOffPivot,true);
+  else{
+   qcOffPivot.position.set(-Math.min(.53,handCam.aspect*.34)-step*.019,-.36+Math.abs(step)*.018,-.72+step*.016);
+   qcOffPivot.rotation.set(step*.072,0,.20-step*.051);
+  }
   qcOffPivot.scale.setScalar(1);
  }
  qcRotateHeldDial(qcOffModel,t);
@@ -941,7 +947,14 @@ function renderHand(t,dt){
  const width=handCam.aspect;
  handRoot.position.set(Math.min(.53,width*.34)+Math.sin(t*.011)*stride*.022-swing*.10,-.34+Math.abs(Math.sin(t*.011))*stride*.028-swing*.055,-.70);
  handRoot.rotation.set(-swing*.63,0,-swing*.28);
- if(qcShieldBlocking()&&!qcShieldUse.off){handRoot.position.x-=.19;handRoot.position.y+=.15;handRoot.rotation.x=-.20}
+ const eating=qcHeldFood?.hand;
+ if(eating&&activeMotion){
+  const elapsed=Math.max(0,t-qcHeldFood.start),lift=Math.min(1,elapsed/155),bite=.026*Math.sin(elapsed*.033)*lift;
+  const hand=eating.off?qcOffPivot:handRoot;
+  hand.position.x*=1-.58*lift;hand.position.y+=.22*lift+bite;hand.position.z+=.05*lift;
+  hand.rotation.x+=.25*lift;hand.rotation.z+=(eating.off?-.13:.13)*lift;
+ }
+ if(qcShieldBlocking()&&!qcShieldUse.off)qcPlaceRaisedShield(handRoot,false);
  renderer.autoClear=false;renderer.clearDepth();renderer.render(handScene,handCam);renderer.autoClear=true;
 }
 

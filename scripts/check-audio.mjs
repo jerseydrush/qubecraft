@@ -64,6 +64,14 @@ try{
  await until(()=>run("audio?.state==='running'&&qcAudio.voices.length===2"));
  assert.equal(await run("!!qcNoiseBuffer()&&qcPackAudioKeys().includes('fluid-pearl')"),true);
  assert.deepEqual(await run("qcPackDecodeAudio({click:qcPackAudioExample()}).then(a=>[...a.keys()])"),['click']);
+ const chew=await run(`(async()=>{
+  const rate=22050,c=new OfflineAudioContext(1,4410,rate),node=c.createBufferSource();
+  node.buffer=qcBakeEatCrunch(c);node.connect(c.destination);node.start();
+  const row=(await c.startRendering()).getChannelData(0);
+  const rms=(a,b)=>Math.sqrt(row.slice(a*rate,b*rate).reduce((q,v,_,arr)=>q+v*v/arr.length,0));
+  return [rms(0,.03),rms(.035,.065),rms(.075,.12),rms(.16,.19)];
+ })()`);
+ assert(chew[0]>.012&&chew[1]>.01&&chew[2]>.005&&chew[3]===0,JSON.stringify(chew));
  assert.deepEqual(errors,[]);
  console.log('PASS staged audio fragments, silence before trusted input, lazy synth/noise and valid embedded pack');
 }finally{

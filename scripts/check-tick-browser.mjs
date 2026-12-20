@@ -73,13 +73,19 @@ try {
   if(!horse)throw Error('horse fixture');
   spawnDrop(55.5,38,64.5,3,0,0,0,0,1);
   const drop=drops.at(-1);
-  const snapshot=()=>({time:worldTime,age:qcCommandAge,weather:weatherTimer,x:P.x,z:P.z,y:P.y,baby:horse.qcBaby,drop:drop.age,redstone:qcRSTime,clock:qcTickClock});
+  const projectile=()=>[...shots,...qcPearls,...qcSplashShots].map(o=>[o.kind||o.id||'pearl',...(o.m||o.mesh).position.toArray(),...o.v.toArray(),o.t??o.time]);
+  const snapshot=()=>({time:worldTime,age:qcCommandAge,weather:weatherTimer,x:P.x,z:P.z,y:P.y,baby:horse.qcBaby,drop:drop.age,redstone:qcRSTime,clock:qcTickClock,projectile:projectile()});
+  const hold=id=>{if(!P.inv[id])giveToHotbar(id,1);if(!qcSetHotStack(activeSlot,id,0))throw Error('Cannot equip '+id);};
+  const toss=id=>{hold(id);qcLocalThrowClock.other=-Infinity;if(!qcTryHeldThrow(id))throw Error('Cannot throw '+id);};
   let t=performance.now();prevT=t;
   const frames=amount=>{for(let i=0;i<amount;i++)qcGameFrame(t+=25)};
   frames(2);keys.KeyW=true;
   const a=snapshot();
   frames(8);const b=snapshot();
-  runCmd('/tick freeze');const frozenState=worldPayload();const c=snapshot();
+  hold(92);if(!qcBowBegin('fixture'))throw Error('bow');qcBowDraw.started-=1000;qcBowRelease('fixture');
+  for (const id of [84,85,QC_TABLE_EGG,300,QC_XP_BOTTLE])toss(id);
+  frames(2);runCmd('/tick freeze');const frozenState=worldPayload();
+  toss(84);const c=snapshot();
   frames(12);const d=snapshot();
   const openBefore=qcChatOpen();toggleChat(true);const openAfter=qcChatOpen();
   runCmd('/tick rate 40');runCmd('/tick unfreeze');
@@ -95,7 +101,12 @@ try {
   return {a,b,c,d,e,f,openBefore,openAfter,bounded,minAccepted,sizes,completions,notAllowed,disabled:!qcTickFrozen,
    random:gamerules.randomTickSpeed,saved:[frozenState.qcTickRate,frozenState.qcTickFrozen]};
  });
- assert.deepEqual(simulated.c,simulated.d,'freeze stops time/weather, mounts, players, drops, redstone and clock');
+ const worldOnly=({x,y,z,...world})=>world;
+ assert.deepEqual(worldOnly(simulated.c),worldOnly(simulated.d),'freeze stops time, weather, mobs, drops, projectiles, redstone and clock');
+ assert(simulated.c.z-simulated.d.z>2.5&&simulated.c.y===simulated.d.y,'frozen world must not stop player movement');
+ assert.deepEqual(simulated.d.projectile.map(v=>v[0]),['arrow','snowball','iceShard','egg','snowball','pearl',simulated.d.projectile.at(-1)[0]]);
+ assert.equal(simulated.d.projectile.at(-1)[0],simulated.f.projectile.at(-1)[0]);
+ assert(simulated.f.projectile.every((p,i)=>p[3]<simulated.e.projectile[i][3]&&p.at(-1)<simulated.e.projectile[i].at(-1)),'all frozen projectiles resume motion and timers');
  assert.deepEqual(simulated.saved,[20,true]);
  const close=(n,x,gap=.0001)=>assert(Math.abs(n-x)<gap,'expected '+x+', got '+n);
  close(simulated.b.age-simulated.a.age,4);close(simulated.f.age-simulated.e.age,8);
@@ -108,7 +119,7 @@ try {
  assert(simulated.sizes.length===5&&simulated.sizes.every(t=>t<=.05));
  assert(!simulated.openBefore&&simulated.openAfter&&simulated.bounded&&simulated.minAccepted&&simulated.completions&&simulated.notAllowed&&simulated.disabled);
  assert.equal(simulated.random,0);
- console.log('PASS /tick freezes and resumes world clock, weather, movement, mobs, redstone and drops; UI remains interactive; 40 TPS measures twice 20 TPS; randomTickSpeed stays independent');
+ console.log('PASS /tick freezes and resumes world clock, weather, mobs, redstone, drops and seven projectiles; player movement and UI stay live; 40 TPS measures twice 20 TPS');
 
  if(process.env.QC_TICK_NETWORK==='1'){
   const host=await page(),guest=await page();
@@ -129,15 +140,23 @@ try {
   await command(host,'/tick rate 40');await poll(()=>guest('qcTickRate===40'));
   await command(host,'/tick freeze');await poll(()=>guest('qcTickFrozen'));
   const before=await guest('[P.x,P.y,P.z,qcTickClock]'),hostAge=await host('qcCommandAge');
-  await guest("keys.KeyW=true");await pause(450);
-  assert.deepEqual(await guest('[P.x,P.y,P.z,qcTickClock]'),before);
+  await host(()=>{qcThrowPearl();for(const id of [84,85,QC_TABLE_EGG,QC_XP_BOTTLE]){giveToHotbar(id,1);qcSetHotStack(activeSlot,id,0);qcLocalThrowClock.other=-Infinity;qcTryHeldThrow(id);}});
+  const shotFrame='[...qc15NetBolts.entries()].map(([id,m])=>[id,...m.position.toArray()])';
+  await poll(()=>guest(shotFrame+'.length>=5'));
+  const frozenShots=await guest(shotFrame);
+  await guest("keys.KeyW=true");await poll(()=>guest('Math.hypot(P.x-'+before[0]+',P.z-'+before[2]+')>.75'));
+  const id=await host("qc15Roster.find(p=>p.nick==='TickGuest').id");
+  await poll(()=>exec(host,(id,before)=>{const a=qc15Room.accounts.get(id);return Math.hypot(a.p[0]-before[0],a.p[2]-before[2])>.55},id,before));
+  assert.equal(await guest('qcTickClock'),before[3]);
+  assert.deepEqual(await guest(shotFrame),frozenShots);
   assert.equal(await host('qcCommandAge'),hostAge);
   await command(guest,'Tick chat while frozen');
   await poll(()=>host("qcChatLog.some(line=>line.includes('Tick chat while frozen'))"));
   await command(host,'/tick unfreeze');await poll(()=>guest('!qcTickFrozen&&qcTickClock>'+before[3]));
+  await poll(async()=>JSON.stringify(await guest(shotFrame))!==JSON.stringify(frozenShots));
   await guest("keys.KeyW=false");await command(host,'/tick rate 20');
   await poll(()=>guest('qcTickRate===20'));
-  console.log('PASS LAN sync over existing clock packet, guest authorization and movement freeze, chat and unfreeze');
+  console.log('PASS LAN sync over existing clock packet, guest authorization, local and host-accepted movement, frozen replicated projectiles, chat and unfreeze');
  }
  assert.deepEqual(log,[]);
 

@@ -227,7 +227,9 @@ function qcGameFrame(t){
  qcPreviewDrawn=-1;
  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('item-toast').classList.remove('show')}
  const simDt=qcTickDuration(dt);
- qc15NetTick(dt,simDt);
+ qc15NetTick(dt,simDt);qcFoodTick(t);
+ // Freeze world time, not a player's local controls or personal movement.
+ if(qcTickFrozen&&dt>0&&playing&&(!qc15Guest()||qc15Room.ready)&&!qc15Room?.awaitingDisk&&!qc15Room?.restoringDisk)physics(dt,true);
  if(simDt>0)qcRepeatHeldThrow(t);
  const finished=qcTickSubsteps(simDt,step=>{
   qcTickClock+=step*1000;
@@ -279,7 +281,15 @@ function qcGameFrame(t){
  qcUpdateFrameLight(dt);
  const h=hit&&get(...hit.c)===QC_BARRIER&&!(gameMode==='creative'&&hotbar[activeSlot]===QC_BARRIER)?null:hit;
  mark.visible=hudShown&&!!h&&gameMode!=='spectator';
- if(mark.visible)mark.position.set(h.c[0]+.5,h.c[1]+.5,h.c[2]+.5);
+ if(mark.visible){
+  const [x,y,z]=h.c;
+  if(qcLadders.has(get(x,y,z))){
+   const [a,b,c,d,e,f]=qcLadderPickShape(x,y,z)[0];
+   mark.position.set(x+(a+d)/32,y+(b+e)/32,z+(c+f)/32);
+   mark.scale.set((d-a)/16,(e-b)/16,(f-c)/16);
+  }else{mark.position.set(x+.5,y+.5,z+.5);mark.scale.set(1,1,1);}
+ }
+ qcDrawMiningDecal(hit,!inMenu&&hudShown);
  qcProjectCrosshair(h,inMenu);
  qcHeightLimitNotice(playing&&!inMenu&&hudShown&&!qcChatOpen(),t);
  qcTickTeleportBadge(playing&&!inMenu&&hudShown&&!qcChatOpen()&&!qcHardcore&&gameMode!=='spectator',hit,t);
