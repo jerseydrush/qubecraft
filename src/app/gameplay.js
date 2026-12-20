@@ -2216,7 +2216,7 @@ function* qcStartWorldSteps(fresh,custom,customSeed,customMode,newConfig,newRule
  qcNaturalSpikeRoots.length=0;yield* qcGenerateWorldSteps();yield [1,24];
  qcGenerateOverworldGates();qcPrepareSiftSave(s);yield;
  qcRedstoneDeposits();qcMagmaDeposits();qcLapisDeposits();qcBalanceDiamondOre();yield [1,34];
- yield* qcGenerateDeepslate();yield* qcSupplementalSulfurPools();qcAzaleaSurface();qcCompleteNativeSpikes();qcOceanRuins();qcCoralReef();qcGenerateSiftCoral();qcGeneratePickles();qcDirtPockets();yield* qcMountainOrePass();qcGenerateVillages(!s);qcGenerateIgloos();yield* qcBlendDeepslateBoundary();const shaftCarts=qcGenerateMineshafts();qcRemoveClippedNativeTrees();qcPruneStructureVegetation();yield [2,44];
+ yield* qcGenerateDeepslate();yield* qcSupplementalSulfurPools();qcAzaleaSurface();qcCompleteNativeSpikes();qcOceanRuins();qcCoralReef();qcGenerateSiftCoral();qcGeneratePickles();qcDirtPockets();yield* qcMountainOrePass();qcGenerateVillages(!s);qcGenerateIgloos();yield* qcBlendDeepslateBoundary();const shaftCarts=qcGenerateMineshafts();qcRemoveClippedNativeTrees();qcPruneStructureVegetation();yield* qcCarveUpperCaves();yield [2,44];
  for(const k in edits)data[k]=edits[k];
  qcFrostWalkIce.clear();qcFrostWalkClock=qcFrostWalkMeltClock=0;
  for(const row of (Array.isArray(s?.qcFrostWalkIce)?s.qcFrostWalkIce:[]).slice(0,QC_FROST_WALK_CAP)){

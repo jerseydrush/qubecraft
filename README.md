@@ -92,6 +92,8 @@ Download the example from Settings → Resource pack. Old texture-only packs sti
 - New standard Overworlds have 192 block layers, from Y -64 through 127, with sea level at Y 63. Mountains can rise higher, caves are less dense, and the bedrock floor has an uneven upper edge. Deepslate begins around Y 0, with diamond ore more common in the deepest layers.
 - The newest terrain generator sets the physical ocean surface to Y 63 (top water block at Y 62). It makes fewer, larger connected cave systems, with winding tunnels and shared chambers instead of a repeating grid.
 - Existing saves keep their original height and terrain generation, including the Y 128 layer in generator 22–24 saves. No automatic conversion is performed.
+- A few separate upper caves, including low wide chambers, are added around and above Y 10 without replacing the deeper cave networks.
+- New villages use a central farm torch and end lanterns to keep the irrigation channel from freezing. Untouched snowy farms in older worlds can receive the same lighting without overwriting player edits.
 - Mining displays progressive cracks on the block's own shape rather than in the crosshair, including torchlit faces and fast Survival breaks. The held hand or tool keeps swinging while mining.
 - Adjusted mobile chunk streaming to catch up while moving without increasing the frame budget on every device. New tall worlds stream vertical render sections around the player as needed. Empty sections and redundant queue scans are skipped. Phones and tablets default to Fast chunk loading; turn it off to restore the smaller frame budgets. Desktop frame budgets are unchanged.
 - The pause button matches the height of the other HUD buttons. The top toolbar centers both pixel-art icons and the original symbols on desktop and mobile; the shared button setting restores the original labels and symbols. The desktop off-hand slot stays visible while empty. On mobile, full joystick deflection does not sprint unless the sprint button is on.
@@ -107,4 +109,5 @@ Download the example from Settings → Resource pack. Old texture-only packs sti
 - Hold Use to eat with audible bites. Melon slices and dried kelp are quicker to eat. Creative players can eat without using up the item.
 - F3+B also shows projectiles, falling blocks and dropped items, including during a tick freeze. Source-water bubble columns pull loose items and player projectiles downward above magma or lift them and hold them at the open surface above soul sand. Held throws can queue while frozen; the projectiles stay still until unfreeze.
 - PvP defaults to on for new worlds, and choosing Creative initially checks Cheats. Snow bricks mine faster with a shovel and ice faster with a pickaxe.
+- Skeletons wait longer between bow shots; arrow speed and damage are unchanged.
 - The game release is 1.6.2; WebSocket protocol remains 1.5. Update the browser client before joining a 1.6.2 hosted room.

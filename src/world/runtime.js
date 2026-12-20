@@ -2850,7 +2850,7 @@ function boxes(x,y,z,id){
 
 /* H is the exclusive upper boundary. Keep generator 22–24 cell keys (+128 included). */
 const C=16;
-const QC_OVERWORLD_MIN_Y=-32,QC_TALL_GENERATOR=22,QC_CONNECTED_CAVE_GENERATOR=23,QC_VILLAGE_PATH_GENERATOR=24,QC_OVERWORLD_192_GENERATOR=25;
+const QC_OVERWORLD_MIN_Y=-32,QC_TALL_GENERATOR=22,QC_CONNECTED_CAVE_GENERATOR=23,QC_VILLAGE_PATH_GENERATOR=24,QC_OVERWORLD_192_GENERATOR=25,QC_UPPER_CAVE_GENERATOR=26;
 let N=96,H=48,MIN_Y=0,CHUNKS=N/C;
 const qcTallOverworld=(version=generatorVersion,dim=qcDimName)=>dim==='overworld'&&version>=QC_TALL_GENERATOR;
 const qcDimensionMinY=(dim,version=generatorVersion)=>dim==='overworld'?(qcTallOverworld(version,dim)?-64:QC_OVERWORLD_MIN_Y):0;
@@ -2861,9 +2861,10 @@ const qcConnectedCaves=()=>qcDimName==='overworld'&&generatorVersion>=QC_CONNECT
 const qcOceanTopY=()=>qcSeaLevel()-(qcConnectedCaves()?1:0);
 const qcOverworldReliefShift=()=>worldConfig.type==='flat'?0:qcSeaLevel()-17;
 const qcDataLength=()=>N*N*(H-MIN_Y);
-const QC_CURRENT_GENERATOR=QC_OVERWORLD_192_GENERATOR;
+const QC_CURRENT_GENERATOR=QC_UPPER_CAVE_GENERATOR;
 function qcGeneratorForSave(s){
  if(!s||s.generatorVersion===QC_CURRENT_GENERATOR)return QC_CURRENT_GENERATOR;
+ if(s.generatorVersion===QC_OVERWORLD_192_GENERATOR)return QC_OVERWORLD_192_GENERATOR;
  if(s.generatorVersion===QC_VILLAGE_PATH_GENERATOR)return QC_VILLAGE_PATH_GENERATOR;
  if(s.generatorVersion===23)return 23;
  if(s.generatorVersion===22)return 22;
@@ -4931,6 +4932,51 @@ function* qcPlanConnectedCaves(heights){
  }
  return mask;
 }
+// Leave the original seeded stone, caves, ores and structures in place. Excavate a
+// few separate upper pockets only where there is solid natural rock around the envelope.
+function* qcCarveUpperCaves(){
+ const heights=qcAzaleaSurfaceHeights;
+ if(generatorVersion<QC_UPPER_CAVE_GENERATOR||qcDimName!=='overworld'||worldConfig.type==='flat'||!heights)return;
+ const rock=new Set([2,3,5,23,24,25,26,64,88,211,214,215,217,226,600,601,602,QC_DRIPSTONE_BLOCK,QC_DEEPSLATE,QC_COPPER_ORE,QC_EMERALD_ORE,QC_REDSTONE_ORE,QC_LAPIS_ORE,...qcDeepOreById.keys()]);
+ const floor=10,roofClearance=10,sea=qcOceanTopY();
+ const rand=(slot,attempt,channel)=>qcCaveRandom(slot*97+attempt,9180+channel,seed%4093);
+ const target=rand(0,0,12)<.24?3:2;
+ for(let slot=0;slot<target;slot++){
+  const chamber=slot===0;
+  for(let attempt=0;attempt<24;attempt++){
+   const x=17+Math.floor(rand(slot,attempt,1)*(N-34)),z=17+Math.floor(rand(slot,attempt,2)*(N-34));
+   const h=heights[x+N*z];
+   if(h<=sea)continue;
+   yield;
+   const y=17+Math.floor(rand(slot,attempt,3)*Math.min(36,h-33));
+   const angle=rand(slot,attempt,4)*Math.PI*2,c=Math.cos(angle),s=Math.sin(angle),phase=rand(slot,attempt,5)*Math.PI*2;
+   const a=(chamber?9.1:7.2)+rand(slot,attempt,6)*(chamber?2.9:3.5),b=chamber?5.4+rand(slot,attempt,7)*2.3:2.2+rand(slot,attempt,7)*.9;
+   const r=chamber?2.5+rand(slot,attempt,8)*1.15:1.6+rand(slot,attempt,8)*.65;
+   const span=Math.ceil(a+3),cells=[];
+   let blocked=false;
+   for(let xx=x-span;xx<=x+span&&!blocked;xx++)for(let zz=z-span;zz<=z+span&&!blocked;zz++){
+    const u=(xx-x)*c+(zz-z)*s,v=(zz-z)*c-(xx-x)*s;
+    const w=v-(chamber?1.25:2.2)*Math.sin(u*.30+phase);
+    if(Math.abs(u)>a+3||Math.abs(w)>b+2.5)continue;
+    const middle=y+(chamber?.65:1.35)*Math.sin(u*.26+phase)+.24*Math.cos(w*.62);
+    const ceiling=heights[xx+zz*N]-roofClearance;
+    for(let yy=Math.floor(middle-r-2);yy<=Math.ceil(middle+r+2);yy++){
+     const q=yy-middle,edge=1+.11*Math.sin(u*.63+w*.36+phase)*Math.cos(w*.57+q*.55);
+     const d=(u/a)**2+(w/b)**2+(q/r)**2;
+     if((u/(a+1.8))**2+(w/(b+1.8))**2+(q/(r+1.8))**2>1.13)continue;
+     if(!rock.has(get(xx,yy,zz))){blocked=true;break;}
+     if(d<=edge){
+      if(yy<floor||yy>ceiling){blocked=true;break;}
+      cells.push(idx(xx,yy,zz));
+     }
+    }
+   }
+   if(blocked||cells.length<(chamber?180:45))continue;
+   for(const k of cells)data[k]=0;
+   break;
+  }
+ }
+}
 function* generateTerrain(surfacePreview=false){
  if(!surfacePreview){
   qcConnectedCaveMask=null;
@@ -5464,7 +5510,7 @@ function qcGenerateVillages(closeNewDoors=false){
   if(brewer)site.brewer=[x+brewer[0],floor+1,z+brewer[1]];
   if(annex)site.annex=[x,floor+1,z+annex[1]];
   if(generatorVersion>=18){
-   if(farm)site.farm=qcVillageBuildFarm(x,floor+1,z,path);
+   if(farm)site.farm=qcVillageBuildFarm(x,floor+1,z,path,stone);
    site.bell=qcVillageBuildWell(x,floor+1,z,style);
   }
   qcVillageSites.push(site);
@@ -9118,7 +9164,9 @@ function qcUndeadShot(m,dt,dist){
  if(m.qcUndeadWindup>0){
   m.qcUndeadWindup=Math.max(0,m.qcUndeadWindup-dt);
   if(m.qcUndeadWindup>0)return true;
-  m.qcVolley=bow?1.25+Math.random()*.55:1.95+Math.random()*.65;
+  // Give every skeleton more recovery between shots. The .58 s bow draw,
+  // flight, damage and drowned zombies' trident cooldown are independent.
+  m.qcVolley=bow?1.76+Math.random()*.67:1.95+Math.random()*.65;
   if(qcMobShots.length>=35)return true;
   const mesh=bow?qcArrowModel():qcUndeadTridentModel(),a=qcMobAgeScale(m);
   mesh.position.set(m.x,m.y+(m.qcSwimmer?.50:1.17)*a,m.z);

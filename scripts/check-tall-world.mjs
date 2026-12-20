@@ -125,12 +125,37 @@ try{
   if(!await qcEnterWorld([true,fromFirst],'overworld'))throw Error('v25 save failed to reload');
   const v25Edits=[get(7,127,7),get(9,-63,9),get(7,128,7)];
   qcPlanConnectedCaves=fn;
+  const saved25={...fromFirst,generatorVersion:25,edits:{}};
+  if(!await qcEnterWorld([true,saved25],'overworld'))throw Error('v25 world did not start');
+  const newCaves=new Set();let otherChanges=0,deepChanges=0,minRoof=Infinity;
+  for(let y=MIN_Y;y<H;y++){
+   const row=idx(0,y,0);
+   for(let i=0;i<N*N;i++)if(data[row+i]!==terrain[row+i]){
+    if(y<10)deepChanges++;
+    if(terrain[row+i]===0&&data[row+i]){
+     newCaves.add(row+i);minRoof=Math.min(minRoof,qcAzaleaSurfaceHeights[i]-y);
+    }else otherChanges++;
+   }
+  }
+  const upper=[];
+  for(const start of newCaves){
+   const queue=[start],bounds=[N,H,N,0,MIN_Y,0];newCaves.delete(start);
+   for(let i=0;i<queue.length;i++){
+    const k=queue[i],x=k%N,y=qcIndexY(k),z=(k/N|0)%N;
+    bounds[0]=Math.min(bounds[0],x);bounds[1]=Math.min(bounds[1],y);bounds[2]=Math.min(bounds[2],z);
+    bounds[3]=Math.max(bounds[3],x);bounds[4]=Math.max(bounds[4],y);bounds[5]=Math.max(bounds[5],z);
+    for(const j of [k-1,k+1,k-N,k+N,k-N*N,k+N*N])if(newCaves.delete(j))queue.push(j);
+   }
+   upper.push({cells:queue.length,bounds});
+  }
+  const v26={upper,deepChanges,otherChanges,minRoof};
+  const terrain25=Uint16Array.from(data);
   const oldTall={...fromFirst,generatorVersion:24,edits:{}};
   if(!await qcEnterWorld([true,oldTall],'overworld'))throw Error('v24 world did not start');
   let changed=0;
   for(let y=MIN_Y;y<128;y++){
    const a=idx(0,y,0),b=(y<0?192+y:y)*N*N;
-   for(let i=0;i<N*N;i++)changed+=+(data[a+i]!==terrain[b+i]);
+   for(let i=0;i<N*N;i++)changed+=+(data[a+i]!==terrain25[b+i]);
   }
   const oldIndexes=[idx(7,127,7),idx(9,-63,9)];
   setBlock(7,128,7,3,true);setBlock(9,-63,9,3,true);
@@ -150,7 +175,7 @@ try{
   setBlock(x,y-1,z,9,true);setBlock(x,y,z,9,true);wl.delete(idx(x,y,z));wl.delete(idx(x,y-1,z));
   const ice={freeze:qcFreezeSurfaceWater(x,z),at:get(x,y,z),below:get(x,y-1,z),above:get(x,y+1,z),top:y};
 
-  return {tall,legacy,deterministic,indexes,kept,boundsChecks,oldKept,ocean,plans,actualVersion,water,ice,newDepth,newBounds,v25Edits,v24,changed,newIndexes,oldIndexes,
+  return {tall,legacy,deterministic,indexes,kept,boundsChecks,oldKept,ocean,plans,actualVersion,water,ice,v26,newDepth,newBounds,v25Edits,v24,changed,newIndexes,oldIndexes,
    other:['nether','end','sift'].map(dim=>[qcDimensionMinY(dim),qcDimensionHeight(dim)])};
  }).toString().replace(/^/, '(').concat(')()'));
  assert.deepEqual(result.tall.bounds,[-64,129]);
@@ -176,12 +201,21 @@ try{
  assert.deepEqual(result.other,[[0,64],[0,64],[0,64]]);
  assert.equal(result.ocean.sea,63);assert.equal(result.ocean.top,9);assert.equal(result.ocean.airAbove,0);assert(result.ocean.floor<63);
 
- assert.equal(result.actualVersion,25);
+ assert.equal(result.actualVersion,26);
  assert.equal(result.newDepth,192);
  assert.deepEqual(result.newBounds,[true,false,true,false]);
  assert.deepEqual(result.v25Edits,[3,3,0]);
  assert.deepEqual(result.v24,{gen:24,depth:193,edits:[3,3]});
- assert.equal(result.changed,0,'the shared range must generate identical terrain');
+ assert.equal(result.changed,0,'v24 and v25 shared range must generate identical terrain');
+ assert.equal(result.v26.deepChanges,0);
+ assert.equal(result.v26.otherChanges,0);
+ assert(result.v26.minRoof>=10,JSON.stringify(result.v26));
+ const upper=result.v26.upper.filter(c=>c.cells>40).sort((a,b)=>b.cells-a.cells);
+ assert(upper.length>=2&&upper.length<=3,JSON.stringify(result.v26));
+ const room=upper[0],width=Math.max(room.bounds[3]-room.bounds[0]+1,room.bounds[5]-room.bounds[2]+1),height=room.bounds[4]-room.bounds[1]+1;
+ assert(room.cells>=180&&width>=2*height&&width>=13,JSON.stringify(room));
+ assert(upper.slice(1).every(c=>c.cells<room.cells),JSON.stringify(upper));
+ assert(upper.reduce((sum,c)=>sum+c.cells,0)<2400,JSON.stringify(upper));
  assert.equal(result.newIndexes[0],result.oldIndexes[0]);
  assert.equal(result.newIndexes[1]+128*128,result.oldIndexes[1]);
  const [newPlan,reloaded,anotherSeed]=result.plans;
@@ -198,7 +232,7 @@ try{
  assert.deepEqual(result.ice,{freeze:true,at:56,below:9,above:0,top:62});
 
  assert.deepEqual(log,[]);
- console.log('PASS v25 exact 192-layer bounds and terrain parity, legacy v24 edits/height, connected caves, sea plane and v21/v22 compatibility',JSON.stringify(result));
+ console.log('PASS v26 shallow cavities, exact 192-layer bounds and terrain parity, legacy v24 edits/height, connected caves, sea plane and v21/v22 compatibility',JSON.stringify(result));
 }finally{
  ws?.close();child.kill();await game.close();
  await rm(root,{recursive:true,force:true,maxRetries:4,retryDelay:150}).catch(()=>{});

@@ -142,7 +142,7 @@ function qcVillageCompostCrop(stock){
  return 0;
 }
 function qcVillageUseCrop(stock,id){if(--stock[id]<=0)delete stock[id]}
-function qcVillageBuildFarm(x,y,z,path){
+function qcVillageBuildFarm(x,y,z,path,stone=460){
  const composter=[x-10,y,z-3],approach=[x-9,y,z-3],plots=[];
  for(let dz=-2;dz<=2;dz++)for(let dx=-12;dx<=-8;dx++){
   const px=x+dx,pz=z+dz,key=idx(px,y-1,pz);
@@ -154,13 +154,24 @@ function qcVillageBuildFarm(x,y,z,path){
   plots.push({pos:plot,seed:family[0],approach:[px+(dx===-11?-1:1),y,pz]});
  }
  data[idx(...composter)]=QC_COMPOSTER;data[idx(approach[0],y-1,approach[2])]=qcVillageRoadTile(approach[0],y-1,approach[2],path);
- // Stand ordinary lit torches beyond the rows, clear of the walking and planting cells.
- const torches=[[x-11,y,z-3],[x-9,y,z+3]];
- for(const [tx,ty,tz] of torches){
-  data[idx(tx,ty-1,tz)]=path;data[idx(tx,ty,tz)]=35;
-  qcVillageRoadTile(tx,ty-1,tz,path);
+ // A center torch warms the middle of the water channel. The stronger lamps
+ // at the ends cover the two shoulders without replacing water or crops.
+ const ends=[[x-11,y,z-3],[x-9,y,z+3]],middle=[x-12,y,z];
+ const channel=Array.from({length:5},(_,i)=>[x-10,y-1,z+i-2]);
+ const playerEditedLights=[middle,...ends].some(([tx,ty,tz])=>
+  Object.hasOwn(edits,idx(tx,ty,tz))||Object.hasOwn(edits,idx(tx,ty-1,tz)));
+ const builtOverChannel=channel.some(p=>{const k=idx(...p);return Object.hasOwn(edits,k)&&edits[k]!==9&&edits[k]!==56;});
+ // Older snowy farms can gain the same lighting, but a player's changed
+ // fixtures or a rebuilt channel always take precedence.
+ const updated=generatorVersion>=QC_UPPER_CAVE_GENERATOR||
+  (!playerEditedLights&&!builtOverChannel&&channel.some(([px,,pz])=>getBiome(px,pz)==='Winter'));
+ const torches=updated?[middle]:ends,lanterns=updated?ends:[];
+ const support=updated&&!qcFireSupport(path)?stone:path;
+ for(const [positions,id] of [[torches,35],[lanterns,222]])for(const [tx,ty,tz] of positions){
+  data[idx(tx,ty-1,tz)]=qcVillageRoadTile(tx,ty-1,tz,support);
+  data[idx(tx,ty,tz)]=id;
  }
- return {composter,approach,plots,torches};
+ return {composter,approach,plots,torches,lanterns};
 }
 function qcVillageBuildWell(x,y,z,style){
  const desert=style[0]===QC_SANDSTONE,rim=desert?QC_SMOOTH_SANDSTONE:6,wall=style[3];
