@@ -99,7 +99,7 @@ try{
    setBlock(x,y,z,id);
    Object.assign(P,{x:x-.31,y,z:z+.5,ground:true,vy:0});
    move('x',.81);
-   return [id,P.x===x+.5&&P.y===y&&collides(x+.5,y-.03,z+.5)];
+   return [id,Math.abs(P.x-(x+.5))<1e-8&&P.y===y&&collides(x+.5,y-.03,z+.5)];
   });
   setBlock(x,y,z,QC_RS_BUTTON);
   Object.assign(P,{x:x+.5,y,z:z+.5,yaw:0,pitch:-Math.PI/2});

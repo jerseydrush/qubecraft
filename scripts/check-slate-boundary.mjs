@@ -71,7 +71,7 @@ try{
    }
    transitionRuns.push({seed,generatorVersion,flat,changes,wrong,hash,above,below,levels,editPos});
   };
-  const open=seed=>qcEnterWorld([true,null,seed,"creative",{type:"biome",biome:"Plains",structures:false,allowCheats:true}],"overworld");
+  const open=seed=>qcEnterWorld([true,{seed,generatorVersion:20,v:"1.6",mode:"creative",edits:{},qcDepthVersion:1,worldConfig:{type:"biome",biome:"Plains",structures:false,allowCheats:true}}],"overworld");
   if(!await open(42))throw Error("first world");
   const [x,y,z,block]=transitionRuns[0].editPos;setBlock(x,y,z,block);
   const save=structuredClone(worldPayload());

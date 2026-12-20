@@ -125,8 +125,8 @@ function qcCommandRespawn(entry){
  const safePoint=[qcCommandEdge(pos[0]),pos[1],qcCommandEdge(pos[2])];
  if(collides(...safePoint,STAND_HEIGHT)){qcCommandSay('That spawn is obstructed.','В этой точке нет места для возрождения.');return}
  if(globalSpawn){qcCustomWorldSpawn=safePoint;qcCompassSpawn=safePoint.slice();}
- else if(target){target.sp=safePoint;qc15SendInventory(target.netId,target)}
- else {P.spawn=safePoint;qcCommandPlayerSpawn=safePoint.slice();}qcCBReport(true);
+ else if(target){target.sp=safePoint;target.qcSiftSpawn=null;qc15SendInventory(target.netId,target)}
+ else {P.spawn=safePoint;P.qcSiftSpawn=null;qcCommandPlayerSpawn=safePoint.slice();}qcCBReport(true);
  dirty=true;save();addChat((globalSpawn?'World spawn: ':'Spawn point: ')+safePoint.map(v=>Math.floor(v)).join(' '));
 }
 // Generation records only actual built sites, without persisting extra fields or rescanning chests.
@@ -372,8 +372,8 @@ function qcDispatchPlayerCommand(entry,issuer=null){
    if(!pos)continue;
    const point=[qcCommandEdge(pos[0]),pos[1],qcCommandEdge(pos[2])];
    if(collides(...point,STAND_HEIGHT))continue;
-   if(row.account){row.account.sp=point;row.account.commandSpawn=point;qc15SendInventory(row.id,row.account)}
-   else{P.spawn=point;qcCommandPlayerSpawn=point.slice()}
+   if(row.account){row.account.sp=point;row.account.qcSiftSpawn=null;row.account.commandSpawn=point;qc15SendInventory(row.id,row.account)}
+   else{P.spawn=point;P.qcSiftSpawn=null;qcCommandPlayerSpawn=point.slice()}
    done++;
   }
   dirty=true;save();qcCBReport(done>0);qcCommandSay('Spawn points set: '+done,'Точек возрождения задано: '+done);return true;

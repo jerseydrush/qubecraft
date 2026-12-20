@@ -45,3 +45,14 @@ test('worker re-centers only water and computes material-independent culling bou
   assert.deepEqual(liquid.sphere.slice(0,3),[0,0,0]);
   assert(liquid.sphere[3]>=Math.sqrt(6));
 });
+
+test('opaque faces agree across a vertical section boundary using real top and bottom halo voxels',()=>{
+  const below=fixture(16,32),above=fixture(16,32);
+  below.put(3,31,7,1);below.put(3,32,7,4097);
+  above.put(3,-1,7,1);above.put(3,0,7,4097);
+  const col=(3*16+7)*32;
+  assert.equal(buildFacePlan(below)[col+31]&8,0);
+  assert.equal(buildFacePlan(above)[col]&4,0);
+  above.put(3,-1,7,0);
+  assert.equal(buildFacePlan(above)[col]&4,4);
+});

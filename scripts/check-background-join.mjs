@@ -62,6 +62,7 @@ try {
  const host=await page(),guest=await page();
  const open=(handle,nick,hosting,code='')=>handle("qc15ShowNet();qc15SetMode("+JSON.stringify(mode)+");qc15Nick.value="+JSON.stringify(nick)+";qc15Code.value="+JSON.stringify(code)+";qc15Direct.value=location.host;qc15PrivateUrl.value=location.origin.replace('http','ws');qc15RelayUrl.value="+JSON.stringify(relay)+"||location.origin.replace('http','ws');void qc15ConnectUI("+hosting+")");
  await host(async()=>await start(true,null,47402,'survival',{type:'flat',biome:'Plains',difficulty:'peaceful',structures:false}));
+ await host(()=>{setBlock(21,128,21,3);setBlock(21,-60,21,2)});
  await open(host,'Hopper host',true);
  await poll(()=>host('worldLoaded && qc15Room?.ready'));
  await guest(()=>{
@@ -82,6 +83,30 @@ try {
  await poll(()=>guest("playing && !qcWorldPendingPlay && $('menu').classList.contains('hide') && $('worlds').classList.contains('hide') && !$('hud').classList.contains('hide')"));
  console.log('PASS actual LAN guest enters gameplay after simulated background-tab join');
  await poll(()=>host("qc15Room.accounts.size===1"));
+ assert.deepEqual(await guest('[generatorVersion,MIN_Y,H,get(21,128,21),get(21,-60,21)]'),[22,-64,129,3,2],'tall world snapshot includes edits at both vertical extremes');
+ await host(()=>{setBlock(21,128,21,4);setBlock(21,-60,21,3)});
+ await poll(()=>guest('get(21,128,21)===4&&get(21,-60,21)===3'));
+ console.log('PASS actual LAN snapshot and new block edits synchronize across tall-world vertical bounds');
+ const rain=await host(()=>{
+  const open=[21,29,24],roofed=[22,29,24],glassRoof=[23,29,24],lava=[24,29,24];
+  for(const p of [open,roofed,glassRoof,lava])setBlock(...p,QC_CAULDRON);
+  setBlock(22,31,24,3);setBlock(23,31,24,7);
+  qcCauldronSet(lava,{n:1,id:QC_LAVA_FLASK,d:0});qcTickFrozen=true;
+  isRaining=false;qcStepRainCauldrons(QC_RAIN_CAULDRON_LEVEL_TIME);
+  const read=p=>qcCauldronState.get(idx(...p))?.n||0;
+  const clear=read(open);
+  isRaining=true;qcStepRainCauldrons(QC_RAIN_CAULDRON_LEVEL_TIME-1);
+  const before=read(open);
+  qcStepRainCauldrons(1);const first=read(open);
+  qcStepRainCauldrons(QC_RAIN_CAULDRON_LEVEL_TIME);const second=read(open);
+  qcStepRainCauldrons(QC_RAIN_CAULDRON_LEVEL_TIME);const third=read(open);
+  qcStepRainCauldrons(QC_RAIN_CAULDRON_LEVEL_TIME);
+  const saved=worldPayload().cauldrons.find(([k])=>k===idx(...open));
+  return {clear,before,first,second,third,full:read(open),roof:read(roofed),lava:read(lava),glass:read(glassRoof),saved:saved?.[1]===3&&saved[2]===QC_WATER_FLASK};
+ });
+ assert.deepEqual(rain,{clear:0,before:0,first:1,second:2,third:3,full:3,roof:0,lava:1,glass:0,saved:true});
+ await poll(()=>guest('qcCauldronState.get(idx(21,29,24))?.n===3&&qcCauldronState.get(idx(21,29,24))?.id===QC_WATER_FLASK'));
+ console.log('PASS rain fills exposed cauldrons in three timed levels, ignores roofed and lava cauldrons, persists contents, and syncs over LAN');
  assert.deepEqual(log,[]);
 }finally{
  ws?.close();child.kill();await game.close();

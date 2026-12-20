@@ -122,31 +122,46 @@ function qc15RestoreBlocks(s){
 }
 function qc15SaveRows(rows){return Array.isArray(rows)?rows.slice(0,data.length).filter(r=>Array.isArray(r)&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<data.length):[];}
 function qc15FinishSleep(){
- worldTime=1000*QC_DAY_TIME/QC_DAY_TICKS;isNight=false;
- if(isRaining||isThunder){isRaining=false;isThunder=false;weatherTimer=45;}
- weatherVisualReady=false;dirty=true;save();
+ if(qcDimName==='overworld'){
+  worldTime=1000*QC_DAY_TIME/QC_DAY_TICKS;isNight=false;
+  if(isRaining||isThunder){isRaining=false;isThunder=false;weatherTimer=45;}
+  weatherVisualReady=false;
+ }
+ dirty=true;save();
  if(qc15Sleeping){qc15Sleeping.network=false;qc15Sleeping.waking=true;qc15Sleeping.t=.65}
 }
 function qc15CancelSleep(){qc15Sleeping=null}
 function qc15SetBedSpawn(foot){
- P.spawn=[foot[0]+.5,foot[1]+1,foot[2]+.5];qcCommandPlayerSpawn=null;dirty=true;save();
+ P.spawn=[foot[0]+.5,foot[1]+1,foot[2]+.5];
+ P.qcSiftSpawn=qcDimName==='sift'?P.spawn.slice():null;
+ qcCommandPlayerSpawn=null;dirty=true;save();
 }
 function qc15BedDayMessage(){addChat(qc13Text('Spawn point set. You can only sleep at night.','Точка возрождения установлена. Спать можно только ночью.','Точку відродження встановлено. Спати можна лише вночі.','Punto de reaparición fijado. Solo puedes dormir por la noche.'));}
 function qc15StartSleep(foot,network){
  const head=qc15BedPair(foot,48);const yaw=Math.atan2(head[0]-foot[0],head[2]-foot[2]);
  qc15Sleeping={foot:foot.slice(),x:(head[0]+foot[0]+1)*.5,y:foot[1]+.58,z:(head[2]+foot[2]+1)*.5,yaw,elapsed:0,network,waking:false,t:0};
 }
+const qc15ValidSiftSpawn=p=>Array.isArray(p)&&p.length===3&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<1024);
+function qc15BedExplodes(){return qcDimName==='nether'||qcDimName==='end'}
+function qc15CanSleep(){return qcDimName==='sift'||qcDimName==='overworld'&&isNight}
+function qc15ExplodeBed(foot){
+ if(!qc15BedComplete(foot))return false;
+ const head=qc15BedPair(foot,48);
+ setBlock(...head,0);setBlock(...foot,0);
+ qcGameBlast(head[0]+.5,head[1]+.5,head[2]+.5,'bed');
+ dirty=true;save();return true;
+}
 function qc15UseBed(p,id){
- if(qcDimName!=='overworld'){addChat(qc13Text('You can only sleep in the Overworld.','Спать можно только в обычном мире.','Спати можна лише у звичайному світі.','Solo puedes dormir en el mundo normal.'));return}
  const mate=qc15BedPair(p,id);if(get(...mate)!==(id===48?116:48))return;
  const foot=id===48?p:mate;
  if(qc15Sleeping||!qc15BedComplete(foot))return;
  if(qc15Guest()){window.qc15NetworkSleep?.({x:foot[0],y:foot[1],z:foot[2]});return}
+ if(qc15BedExplodes()){qc15ExplodeBed(foot);return}
  qc15SetBedSpawn(foot);
- if(!isNight){qc15BedDayMessage();return}
+ if(!qc15CanSleep()){qc15BedDayMessage();return}
  if(typeof qcVillageReleaseBedForPlayer==='function')qcVillageReleaseBedForPlayer(foot);
  qc15StartSleep(foot,false);
- if(qc15Room){if(window.qc15NetworkSleep?.({x:foot[0],y:foot[1],z:foot[2]}))qc15Sleeping.network=true;else qc15CancelSleep()}
+ if(qc15Room){if(window.qc15NetworkSleep?.({x:foot[0],y:foot[1],z:foot[2]}))qc15Sleeping.network=qcDimName==='overworld';else qc15CancelSleep()}
 }
 const qcFoodNames={
  344:['🥣','Bowl','Миска','Миска','Cuenco'],

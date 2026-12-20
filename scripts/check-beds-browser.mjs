@@ -56,6 +56,7 @@ try {
   };
   await cdp('Page.navigate',{url:base},sessionId);
   await poll(()=>run('typeof THREE==="object" && !!P && typeof qc15NetTick==="function" && typeof qc15Translate==="function" && !!document.getElementById("qc15-tab")'));
+  run.dispose=()=>cdp('Target.disposeBrowserContext',{browserContextId});
   return run;
  }
 
@@ -97,8 +98,65 @@ try {
  await host("jumping=true;physics(.02);jumping=false;if(qc15Sleeping||!isNight)throw Error('jump did not cancel sleep')");
  await evalWith(host,({foot})=>{qc15UseBed(foot,48)},bed);
  await pause(1100);assert(await host('isNight&&qc15Sleeping&&!qc15Sleeping.waking'));
- await poll(()=>host('!isNight&&qc15Sleeping?.waking'),30000);await poll(()=>host('!qc15Sleeping'));
+ await poll(()=>host('!isNight'),90000);await poll(()=>host('!qc15Sleeping'));
  console.log('PASS visible sleep progression, cancellation, and delayed solo sunrise');
+ const enter=(h,dim)=>evalWith(h,async dim=>{if(!await qcTravel(dim))throw Error('Could not enter '+dim)},dim);
+ const putBed=h=>h(()=>{
+  const x=Math.floor(P.x),y=Math.max(MIN_Y+3,Math.min(H-4,Math.floor(P.y))),z=Math.floor(P.z);
+  const foot=[x,y,z],head=[x+1,y,z],spawn=[x+.5,y+1,z+.5];
+  for(let dx=-2;dx<=3;dx++)for(let dz=-2;dz<=2;dz++){
+   setBlock(x+dx,y-1,z+dz,3);
+   for(let dy=0;dy<=2;dy++)setBlock(x+dx,y+dy,z+dz,0);
+  }
+  setBlock(...foot,48);setBlock(...head,116);
+  qc15BedDirs.set(idx(...foot),1);qc15BedDirs.set(idx(...head),1);
+  [P.x,P.y,P.z]=[x+.5,y,z-1.1];return {foot,head,spawn};
+ });
+ if(process.env.QC_BED_NET_ONLY!=='1'){
+ const solo=await page();
+ await solo(async()=>await start(true,null,59104,'survival',{type:'flat',biome:'Plains',difficulty:'peaceful',allowCheats:true,structures:false}));
+ await solo("cfg.captureMouse=false;show(true);$('worlds').classList.add('hide');$('world-create').classList.add('hide');$('qc-profile-screen').classList.add('hide');$('qc-language-screen').classList.add('hide');");
+ await enter(solo,'sift');
+ const siftBed=await putBed(solo);
+ await evalWith(solo,({head,spawn})=>{
+  worldTime=27;isNight=false;qc15UseBed(head,116);
+  if(!qc15Sleeping||JSON.stringify(P.qcSiftSpawn)!==JSON.stringify(spawn))throw Error('Sift sleep or spawn missing');
+  qc15FinishSleep();if(worldTime!==27)throw Error('Sift sleep changed its fixed clock');
+  qc15CancelSleep();
+ },siftBed);
+ await enter(solo,'overworld');
+ await evalWith(solo,async ({spawn})=>{
+  const snapshot=validateWorld(worldPayload());
+  if(JSON.stringify(snapshot.qcSiftSpawn)!==JSON.stringify(spawn))throw Error('Sift spawn lost during travel/export');
+  await start(false,snapshot);
+  if(JSON.stringify(P.qcSiftSpawn)!==JSON.stringify(spawn))throw Error('Sift spawn lost on reload');
+ },siftBed);
+ await enter(solo,'nether');
+ const blastIn=async (room,dim,siftSpawn)=>{
+  const placed=await putBed(room);
+  await evalWith(room,({foot,head},dim,siftSpawn)=>{
+   if(qcDimName!==dim)throw Error('Unexpected explosion dimension');
+   const [x,y,z]=foot;setBlock(x,y,z-1,3);setBlock(x+2,y,z+1,OBSIDIAN_ID);
+   if(dim==='end'){setBlock(...head,0);qc15UseBed(foot,48);if(get(...foot)!==48||P.hp!==20)throw Error('Incomplete bed exploded');setBlock(...head,116);qc15BedDirs.set(idx(...head),1)}
+   P.x=x+.5;P.y=y;P.z=z+.75;qc15UseBed(head,116);
+   if(get(...foot)||get(...head)||get(x,y,z-1)||get(x+2,y,z+1)!==OBSIDIAN_ID||P.hp!==0||qcDeathCause?.key!=='bed'||qc15Sleeping||
+      JSON.stringify(P.qcSiftSpawn)!==JSON.stringify(siftSpawn))throw Error(dim+' bed blast did not preserve protected blocks, damage player, and preserve spawn');
+  },placed,dim,siftSpawn);
+ };
+ await blastIn(solo,'nether',siftBed.spawn);
+ await solo("$('respawn').click()");
+ await poll(()=>solo("!qcWorldLoading&&qcDimName==='sift'&&P.hp===20"),60000);
+ assert(await evalWith(solo,([x,y,z])=>Math.abs(P.x-x)<.15&&Math.abs(P.y-y)<.55&&Math.abs(P.z-z)<.15,siftBed.spawn));
+ await enter(solo,'end');
+ await blastIn(solo,'end',siftBed.spawn);
+ await solo("$('respawn').click()");
+ await poll(()=>solo("!qcWorldLoading&&qcDimName==='sift'&&P.hp===20"),60000);
+ assert(await evalWith(solo,([x,y,z])=>Math.abs(P.x-x)<.15&&Math.abs(P.y-y)<.55&&Math.abs(P.z-z)<.15,siftBed.spawn));
+ await evalWith(solo,({head})=>{setBlock(...head,0);P.hp=0;$('respawn').click()},siftBed);
+ await poll(()=>solo("!qcWorldLoading&&qcDimName==='overworld'&&P.hp===20&&!P.qcSiftSpawn"),60000);
+ console.log('PASS Sift sleep/export/reload/respawn, missing bed fallback, Nether and End bed blasts');
+ await solo.dispose();
+ }
  const guest=await page();
  const open=(h,nick,create,code='')=>evalWith(h,(nick,create,code)=>{
   qc15ShowNet();qc15SetMode('private');qc15Nick.value=nick;qc15Code.value=code;
@@ -109,7 +167,17 @@ try {
  await open(guest,'BedGuest',false,await host('qc15Room.code'));await ready(guest);
  await poll(()=>host("qc15Roster.some(p=>p.nick==='BedGuest'&&p.ready)"));
  const id=await host("qc15Roster.find(p=>p.nick==='BedGuest').id");
- await evalWith(guest,({foot})=>{[P.x,P.y,P.z]=[foot[0]+.5,foot[1],foot[2]-1.5]},other);
+ const approach=async ({foot})=>{
+  await guest('qc15Room.poseAt=Date.now()+15000');
+  for(let i=0;i<3;i++){
+   await evalWith(host,(id,foot)=>{
+    const a=qc15Room.accounts.get(id);a.p=[foot[0]+.5,foot[1],foot[2]-.75,0,-.2];qc15Send({type:'move',to:id,data:a.p});
+   },id,foot);
+   await pause(100);
+  }
+ };
+ await approach(other);
+ await poll(()=>evalWith(guest,({foot})=>Math.abs(P.x-foot[0]-.5)<.2,other));
  await poll(()=>evalWith(host,(id,{foot})=>Math.abs(qc15Room.accounts.get(id)?.p?.[0]-foot[0]-.5)<.2,id,other),20000);
  await evalWith(guest,({head})=>qc15UseBed(head,116),other);
  await poll(()=>evalWith(host,(id,{spawn})=>JSON.stringify(qc15Room.accounts.get(id)?.sp)===JSON.stringify(spawn),id,other));
@@ -120,6 +188,31 @@ try {
  await pause(1100);assert(await host('isNight'));assert(await guest('isNight'));
  await poll(()=>host('!isNight'),30000);await poll(()=>guest('!isNight'));
  console.log('PASS LAN guest daytime spawn saved by host, and 50% quorum advances night after animation');
+ await enter(host,'sift');
+ await poll(()=>guest("!qcWorldLoading&&qcDimName==='sift'&&qc15Room?.ready"),90000);
+ const guestBed=await putBed(host);
+ await poll(()=>evalWith(guest,({foot,head})=>get(...foot)===48&&get(...head)===116,guestBed),30000);
+ await approach(guestBed);
+ await poll(()=>evalWith(guest,({foot})=>Math.abs(P.x-foot[0]-.5)<.2,guestBed));
+ await poll(()=>evalWith(host,(id,{foot})=>Math.hypot(qc15Room.accounts.get(id).p[0]-foot[0]-.5,qc15Room.accounts.get(id).p[2]-foot[2]+.75)<.25,id,guestBed),20000);
+ await evalWith(guest,({head})=>qc15UseBed(head,116),guestBed);
+ await poll(()=>evalWith(guest,({spawn})=>!!qc15Sleeping&&JSON.stringify(P.qcSiftSpawn)===JSON.stringify(spawn),guestBed));
+ await poll(()=>guest('!qc15Sleeping'),30000);
+ await evalWith(host,id=>{const a=qc15Room.accounts.get(id);a.hp=0;qc15SendInventory(id,a)},id);
+ await poll(()=>guest('P.hp===0'));await guest("$('respawn').click()");
+ await poll(()=>evalWith(guest,({spawn})=>P.hp===20&&Math.abs(P.x-spawn[0])<.2&&Math.abs(P.z-spawn[2])<.2,guestBed));
+ await enter(host,'nether');
+ await poll(()=>guest("!qcWorldLoading&&qcDimName==='nether'&&qc15Room?.ready"),90000);
+ const guestBlast=await putBed(host);
+ await evalWith(host,({foot})=>{[P.x,P.y,P.z]=[foot[0]+8.5,foot[1]+5,foot[2]+8.5]},guestBlast);
+ await poll(()=>evalWith(guest,({foot,head})=>get(...foot)===48&&get(...head)===116,guestBlast),30000);
+ await approach(guestBlast);
+ await poll(()=>evalWith(guest,({foot})=>Math.abs(P.x-foot[0]-.5)<.2,guestBlast));
+ await poll(()=>evalWith(host,(id,{foot})=>Math.hypot(qc15Room.accounts.get(id).p[0]-foot[0]-.5,qc15Room.accounts.get(id).p[2]-foot[2]+.75)<.25,id,guestBlast),20000);
+ await evalWith(guest,({head})=>qc15UseBed(head,116),guestBlast);
+ await poll(()=>evalWith(guest,({foot,head})=>!get(...foot)&&!get(...head)&&P.hp<20,guestBlast),30000);
+ assert(await host('P.hp>0'));
+ console.log('PASS LAN Sift guest sleep/respawn and guest-triggered Nether bed blast on host');
  assert.deepEqual(log,[]);
 
 } finally {

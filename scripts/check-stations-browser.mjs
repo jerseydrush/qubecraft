@@ -69,6 +69,10 @@ try {
   if(!await qcEnterWorld([true,null,20261,'survival',{type:'flat',structures:false,allowCheats:true}],'overworld'))throw Error('world load failed');
   show(true);hasStarted=true;
   const ensure=(ok,label)=>{if(!ok)throw Error(label)};
+  const topY=H-1;
+  const oldTop=get(10,topY,10);setBlock(10,topY,10,3);
+  ensure(qc16MapColumn(10,10).y===topY,'survey samples the highest buildable block');
+  setBlock(10,topY,10,oldTop);
   for(const id of [QC16_SMITH,QC16_FLETCH,QC16_CARTO,QC16_TEMPLATE,QC16_EMPTY_MAP,QC16_MAP])ensure(validItem(id),'station item registered');
   ensure(!RECIPES.some(r=>QC_NETHERITE_ARMOR.includes(r.out)||QC_TOOL_BY_ID.get(r.out)?.tier===5),'old netherite recipe still present');
   ensure(RECIPES.some(r=>r.out===QC16_TEMPLATE&&r.n===2&&r.req.some(([id,n])=>id===89&&n===7)),'template duplication');

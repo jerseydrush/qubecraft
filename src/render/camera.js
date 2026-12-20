@@ -743,10 +743,17 @@ function qcShieldModel(banner=0){
 function qcMakeHeld(id,dye=0,shieldBanner=0){
  if(id===QC_ARMOR_STAND){const m=qcStandMesh();m.scale.setScalar(.18);m.rotation.set(.16,-.34,.09);m.position.y=-.13;return m}
  if(id===QC_SHIELD)return qcShieldModel(shieldBanner);
- if(id===QC_COMPASS){
+ if(id===QC_COMPASS||id===QC_CLOCK){
   const group=new THREE.Group(),mat=materialForHand('item'+id+':0',c=>c.drawImage(qcMakeItemIcon(id),0,0)).clone();
-  const face=new THREE.Mesh(handCard,mat);group.add(face);group.scale.setScalar(.76);group.userData.kind='compass';
+  const face=new THREE.Mesh(handCard,mat);group.add(face);group.scale.setScalar(.76);group.userData.kind=id===QC_CLOCK?'clock':'compass';
   const needle=new THREE.Group();needle.position.z=.004;group.add(needle);group.userData.needle=needle;
+  if(id===QC_CLOCK){
+   for(const [side,color,radius] of [[1,0xffd767,.018],[-1,0xd7eaff,.014]]){
+    const mark=new THREE.Mesh(new THREE.CircleGeometry(radius,8),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide}));
+    mark.position.y=side*.052;needle.add(mark);
+   }
+   return group;
+  }
   for(const [side,color] of [[1,0xf96766],[-1,0xc6d6e1]]){
    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute([-.012,0,0,.012,0,0,0,side*.064,0],3));
    needle.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide})));
@@ -851,7 +858,7 @@ function qcRenderOffHand(t,avatar=false){
   qcOffPivot.rotation.set(guard?-.20:step*.072,guard?.12:0,guard?0:.20-step*.051);
   qcOffPivot.scale.setScalar(1);
  }
- if(qcOffModel?.userData.needle)qcOffModel.userData.needle.rotation.z=-qcCompassAngle(t);
+ qcRotateHeldDial(qcOffModel,t);
 }
 const qcHeldSurveyMaps=[null,null];
 function qcDisposeHeldSurveyMap(slot){
@@ -907,11 +914,15 @@ function qcClearWorldItemModels(){
  scene.traverse(node=>{if(node.material)for(const m of Array.isArray(node.material)?node.material:[node.material])if(m.map)liveMaps.add(m.map)});
  for(const [id,map] of qcDropTextures)if(!liveMaps.has(map)){map.dispose();qcDropTextures.delete(id)}
 }
+function qcRotateHeldDial(model,t){
+ const {kind,needle}=model?.userData||{};
+ if(needle)needle.rotation.z=-(kind==='clock'?qcClockAngle(t):qcCompassAngle(t));
+}
 function renderHand(t,dt){
- qcUpdateCompass(t);
+ qcUpdateNavigationItems(t);
  if(qcViewMode!==0||!playing||gameMode==='spectator')return;
  qcRenderHeldSurveyMaps();syncHeld();qcRenderOffHand(t);if(handItem||qcOffModel)qcUpdateHeldLighting(dt);
- if(handItem?.userData.needle)handItem.userData.needle.rotation.z=-qcCompassAngle(t);
+ qcRotateHeldDial(handItem,t);
  const thrust=qcTridentDrawUpdate(),draw=qcBowDraw?qcBowUpdate():0;
  for(const [off,model] of [[false,handItem],[true,qcOffModel]]){
   if(model?.userData.trident){

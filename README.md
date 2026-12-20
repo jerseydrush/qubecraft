@@ -1,4 +1,4 @@
-[![Version](https://img.shields.io/badge/version-1.6.1-green.svg)](https://github.com/jerseydrush/qubecraft)
+[![Version](https://img.shields.io/badge/version-1.6.2-green.svg)](https://github.com/jerseydrush/qubecraft)
 [![License](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
 
 # Qubecraft
@@ -7,7 +7,7 @@
 
 Qubecraft is an independent fan project for web browsers and Telegram Mini Apps. It is not owned by, affiliated with, or endorsed by Mojang or Microsoft. Minecraft and associated marks belong to their respective owners.
 
-[English](#english) · [Українська](#українська) · [Русский](#русский) · [Español](#español) · [Changelog 1.6.1](#changelog-161) · [Multiplayer setup](MULTIPLAYER.md)
+[English](#english) · [Українська](#українська) · [Русский](#русский) · [Español](#español) · [Changelog 1.6.2](#changelog-162) · [Multiplayer setup](MULTIPLAYER.md)
 
 ## English
 
@@ -87,40 +87,13 @@ A pack is one JSON file (`.qcpack` or `.json`, up to 8 MiB), with `format: "qube
 
 Download the example from Settings → Resource pack. Old texture-only packs still work; Minecraft ZIP packs do not.
 
-## Changelog 1.6.1
+## Changelog 1.6.2
 
-- Survey Maps display terrain in hand, including improved relief shading and water colors.
-- A blocked or missing return portal no longer sends the player back into the other dimension. The game looks for a safe place in the Overworld instead.
-- Smoother shadows on water, including Sift’s pearlescent water. Clouds can be disabled in graphics settings.
-- Players can move minecarts and ordinary mobs by walking into them. Rails take time to break by hand and are quicker to mine with a pickaxe.
-- Updated redstone dust art and added a blue-eyed black rabbit variant.
-- Horses spawn in plains, can be tamed and bred with apples, wear all nine full armor materials, and can travel through portals with their riders. Tamed horses do not despawn. Saddled pigs can be steered with a carrot on a stick.
-- Craft leads from four string and a slimeball or find them in treasure chests. A lead can tow a boat, guide a passive mob, or tie either to a fence; the rope responds to world lighting.
-- Bottles o' Enchanting stack to 64, grant 3–11 experience per throw, and are not consumed in Creative. Find them in abandoned mineshafts and other loot chests. Saddles and horse armor are also available in treasure, dungeon, and selected Nether chests.
-- Player-targeting commands such as `/give` accept player names and selectors such as `@a`, `@p`, and `@r`. Selector filters include name, distance, limit, sort, and game mode.
-- Impulse, chain and repeating command blocks can be configured in Creative with cheats. They accept commands up to 4096 characters. Use `/gamerule commandBlockOutput false` to mute their chat output. Room administration and dimension changes still require a player.
-- A command block minecart runs its command when entering a powered rail or when that rail turns on. Standard minecarts can pick up eligible mobs, and primed TNT minecarts visibly flash.
-- In Survival, boats and minecarts take multiple hits by hand; stronger swords can break them in one strike.
-- Filled buckets and potion bottles no longer stack. Empty buckets, glass bottles and experience bottles stack to 64.
-- The title-screen panorama no longer inherits rain or audio from the last world; menu music still plays.
-- Skins now use raised transparent outer layers on the head, jacket, sleeves and trousers. This applies to local custom PNG skins and the built-in skins visible to other players. Custom PNGs remain local.
-- On horseback, hold jump and release in the green zone for the highest jump. Riders face forward on their own screen and in multiplayer. Horses whinny, react to damage, and have hoofbeats. Sneak-right-click a horse to remove its armor without removing the saddle.
-- Command blocks have distinct inventory and hotbar icons. Change an already placed block between impulse, chain and repeating modes in its editor without losing its command or activation settings.
-- Hold use to keep throwing splash and lingering potions, experience bottles, snowballs, eggs and ice shards. Ender pearls have a one-second cooldown.
-- The `/tick` command can freeze and unfreeze world simulation or change its speed. Default speed is 20 TPS; chat and camera controls remain available during a freeze.
-- Armor stands display armor, mob heads and handheld items, including shields. They respond to lighting and show enchantment glint. There is no crafting recipe, but placed stands work in Survival.
-- World boats have larger hulls and wider bench spacing for two passengers. Only the front player steers.
-- Mounted horses can step up one block if the rider has headroom. Losing focus clears held steering and jump input.
-- Rapid crouching during knockback no longer causes a player to slip through the floor; crouching remains supported at block and slab edges.
-- Armor stands fall when their support is removed, can be placed on thin snow, and survive a slab pushed into their base. Aim at a hand to give it an item without using it.
-- F3+B also shows hitboxes for armor stands, boats, minecarts, item frames and End crystals.
-- The `@n` selector chooses the nearest matching entity. Use `/tp` to move stands, boats and minecarts; carts need a free rail and item frames cannot teleport. `/kill` also recognizes frames, stands, boats and carts.
-- Leads pull horses over steps. During Creative flight, leashed mobs can rise, hover and descend gently without fall damage when landing.
-- Torches and other partial blocks can replace thin snow layers. Matching slabs form a double slab, which still drops two slabs instead of the full material block. Block light of 11 or more melts regular ice and snow layers; daylight and redstone torches do not.
-- In Creative, replacing equipment on an armor stand swaps it with the selected item while preserving durability and enchantments.
-- Shields have a full 3D model in the player's and armor stand's hands. Axes bypass shielding. Unbreaking reduces shield wear, and Mending repairs eligible items in either hand.
-- Melee hits while falling after a jump deal 1.5x damage and emit critical particles. Thorns I–III can retaliate against attacking mobs; enchanted books can be found as dungeon loot.
-- Adult horses can board a boat's rear seat when nudged close, leaving the front free for a player. On land, horses reroute when blocked and correctly move and recover after knockback. Mounted horses turn smoothly without slowing down the player's camera.
-- Players can land on and stand on a boat without taking a seat. Curved rail textures no longer flicker where track segments meet.
-- Teleporting to a player tries that player's exact position first, using a nearby safe spot only when needed. Minecarts prefer a free rail at the destination.
-- The startup message shows game release 1.6.1 separately from the unchanged WebSocket protocol 1.5.
+- New standard Overworlds generate from Y -64 through 128, with sea level at Y 63. Mountains can rise higher, caves are less dense, and the bedrock floor has an uneven upper edge. Deepslate begins around Y 0, with diamond ore more common in the deepest layers.
+- Existing saves keep their original height and terrain generation. No automatic conversion is performed.
+- Adjusted mobile chunk streaming to catch up while moving without increasing the frame budget on every device. New tall worlds stream vertical render sections around the player as needed.
+- The pause button now matches the height of the other HUD buttons.
+- Added a craftable clock that follows daylight in the Overworld and spins in other dimensions. The compass points toward the Overworld spawn.
+- Trying to sleep in the Nether or End explodes the bed. In the Sift, a bed can be used to set a local respawn point.
+- Cauldrons under open skies slowly collect rainwater. Roofs block rain, and it does not mix with lava or other contents.
+- The game release is 1.6.2; WebSocket protocol remains 1.5. Update the browser client before joining a 1.6.2 hosted room.

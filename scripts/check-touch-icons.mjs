@@ -103,6 +103,10 @@ try {
  for(const [width,height] of [[390,844],[844,390]]){
   await resize(width,height);
   await poll(()=>run('innerWidth==='+width+' && innerHeight==='+height));
+  const top=await run(()=>Array.from(document.querySelectorAll('#top-btns button')).filter(el=>el.getClientRects().length).map(el=>[el.id,el.getBoundingClientRect().top,el.getBoundingClientRect().height]));
+  const pauseButton=top.find(([id])=>id==='pause');
+  assert.ok(pauseButton&&top.length>=3,JSON.stringify(top));
+  for(const [,y,height] of top)assert.deepEqual([y,height],pauseButton.slice(1),JSON.stringify(top));
   const sprint=await run(()=>{
    const el=$('sprint-btn'),r=el.getBoundingClientRect(),icon=getComputedStyle(el,'::before');
    return {width:r.width,height:r.height,icon:icon.height,label:el.textContent,x:r.x+r.width/2,y:r.y+r.height/2};

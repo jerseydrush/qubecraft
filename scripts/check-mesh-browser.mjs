@@ -55,6 +55,10 @@ try {
  const host=await page();
  await host("document.querySelector('#worlds-btn').click();document.querySelector('#worlds-create').click();qc15WorldTitle.value='Mesher Test';document.querySelector('#world-type').value='flat';document.querySelector('#new-go').click()");
  await poll(()=>host("worldLoaded&&!qcWorldLoading&&playing"));
+ // These older overlay/worker comparisons intentionally rebuild entire columns.
+ // Keep a legacy save here; section streaming has its own Chrome check.
+ if(await host("qc15TallMeshWorld()"))assert(await host("qcEnterWorld([false,{...worldPayload(),generatorVersion:21,edits:{},p:null,sp:null,qcCompassSpawn:null}],'overworld')"),log.join('\n'));
+
  await poll(()=>host("!!qc15MeshWorker"));
  let fixture;
  if(!process.env.QC_MESH_LOCAL_ONLY){

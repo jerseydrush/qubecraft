@@ -128,7 +128,7 @@ function qc16MapPixel(id,rise,depth){
  return 11;
 }
 function qc16MapColumn(x,z){
- let y=MIN_Y+H-1;
+ let y=H-1; // H is the exclusive top Y, not the height measured from MIN_Y.
  // In the Nether, survey the interior below the roof rather than the roof itself.
  if(qcDimName==='nether'){
   while(y>MIN_Y&&get(x,y,z)===0)y--;

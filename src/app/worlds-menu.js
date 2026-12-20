@@ -72,13 +72,13 @@ function qcWorldMetadata(data){
  if(!data||!Number.isInteger(data.seed))return null;
  const gen=qcGeneratorForSave(data),baseline=gen>=4?128:96;
  const dimension=['overworld','nether','end','sift'].includes(data.dimension)?data.dimension:'overworld';
- const minY=data.qcDepthVersion===1?qcDimensionMinY(dimension):0;
+ const minY=data.qcDepthVersion===1||qcTallOverworld(gen,dimension)?qcDimensionMinY(dimension,gen):0;
  return {
   mode:data.hardcore?'survival':(['creative','adventure','spectator'].includes(data.mode)?data.mode:'survival'),
   difficulty:qc15DifficultyKey(data.hardcore?'hardcore':data.worldConfig?.difficulty),
   type:['normal','flat','biome'].includes(data.worldConfig?.type)?data.worldConfig.type:'normal',
   dimension,
-  width:baseline,height:(gen>=4?64:48)-minY,gen,
+  width:baseline,height:qcDimensionHeight(dimension,gen)-minY,gen,
   version:typeof data.v==='string'?data.v.slice(0,24):null
  };
 }

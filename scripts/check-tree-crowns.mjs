@@ -89,7 +89,7 @@ try {
    audit.push({count:observed.length,partial:observed.filter(plan=>plan.some(([k,id])=>data[k]===id)&&!plan.every(([k,id])=>data[k]===id)).length});
   };
   try{
-   const live=[true,null,41853,'creative',{type:'biome',biome:'Plains',structures:true,allowCheats:true}];
+   const live=[true,{seed:41853,generatorVersion:21,v:'1.6.1',mode:'creative',edits:{},qcDepthVersion:1,qcFancyOakEnabled:true,worldConfig:{type:'biome',biome:'Plains',structures:true,allowCheats:true}}];
    if(!await qcEnterWorld(live,'overworld'))throw Error('v21 village fixture unavailable');
    if(generatorVersion!==21||!qcVillageSites.length)throw Error('fixture missing village');
    const save=structuredClone(worldPayload());save.generatorVersion=20;

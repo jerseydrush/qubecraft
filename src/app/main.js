@@ -52,7 +52,7 @@ function* qcPanoramaSteps(){
 let qcPreviewData;
 const qcPreviewAxes=new Map(),qcPreviewGrass=new Map(),qcPreviewWater=new Map(),qcPreviewPearl=new Map();
 const qcPreviewTerrainConfig={type:'normal',biome:'Plains'};
-const qcPreviewVersion=qcGeneratorForSave();
+const qcPreviewVersion=21; // Keep the fixed-height menu scene on its original generator.
 function qcStepPanorama(){
  if(!qcPreviewJob||document.hidden)return;
  const saved={data,seed,edits,generatorVersion,worldConfig,N,H,MIN_Y,CHUNKS,qcDimName,qcFlatTerrain,
@@ -237,7 +237,7 @@ function qcGameFrame(t){
    if(playing){if(qcStepDimension(step))return false;physics(step)}
    else qcStepEmptyBoats(step);
    updateMobs(step);qcLeadStep(step);qcTransportStep(step);qcStandPhysics(step);updateDrops(step);qcStepFishing(step);stepWater(step);
-   qcStepLavaDrips(step);qcStepFrostWalk(step);stepIceHeat(step);qcStepLampParticles(step);stepLava(step);
+   qcStepLavaDrips(step);qcStepRainCauldrons(step);qcStepFrostWalk(step);stepIceHeat(step);qcStepLampParticles(step);stepLava(step);
    stepFall(step);updateFalling(step);qcCampfireTick(step);decayLeaves(step*gamerules.randomTickSpeed);
    qcStepGroundFire(step);qcStepChorusSupport();qcStepNaturalGrowth(step);qcCoralTick(step);updateFuses(step);
    updateShots(step);qcTridentTick(step);qcTickStuckBolts(step);qcStepPlayerArrows(step);updateMining(step);
@@ -285,10 +285,10 @@ function qcGameFrame(t){
  qcTickTeleportBadge(playing&&!inMenu&&hudShown&&!qcChatOpen()&&!qcHardcore&&gameMode!=='spectator',hit,t);
  if(showF3){
   const bm=getBiome(P.x|0,P.z|0);
-  const nowWeather=!isRaining?'Clear':bm==='Winter'||bm==='Mountains'&&P.y>=39?(isThunder?'Thunder snow':'Snow'):bm==='Desert'?(isThunder?'Thunder sandstorm':'Sandstorm'):isThunder?'Thunderstorm':'Rain';
+  const nowWeather=!isRaining?'Clear':bm==='Winter'||bm==='Mountains'&&P.y>=39+qcOverworldReliefShift()?(isThunder?'Thunder snow':'Snow'):bm==='Desert'?(isThunder?'Thunder sandstorm':'Sandstorm'):isThunder?'Thunderstorm':'Rain';
   const changed=Object.entries(gamerules).filter(([k,v])=>DEFAULT_RULES[k]!==v).map(([k,v])=>k+'='+v);
   const layer=MIN_Y<0&&P.y<0?qc13Text('Deepslate','Глубинный сланец','Глибинний сланець','Pizarra profunda')+' · ':'';
-  $('f3').textContent=`Qubecraft v1.6.1 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nLayer: ${layer}Y ${MIN_Y}…${H-1}\nSeed: ${seed}\nWeather: ${nowWeather}\nTime: ${qcWorldTick()} / 24000\nGamerules changed: ${changed.join(', ')||'None'}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
+  $('f3').textContent=`Qubecraft v1.6.2 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nLayer: ${layer}Y ${MIN_Y}…${H-1}\nSeed: ${seed}\nWeather: ${nowWeather}\nTime: ${qcWorldTick()} / 24000\nGamerules changed: ${changed.join(', ')||'None'}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
  }
  const waterMedium=qcCameraWater();qcWaterViewSide(waterMedium);
  qcLeadRender(inMenu,t);

@@ -66,7 +66,7 @@ try{
    if(count){activeSeed=candidate;break;}
   }
   check(Number.isInteger(activeSeed),'no geometry produced: '+JSON.stringify(starts));
-  check(generatorVersion===20,'new world generator');
+  check(generatorVersion===QC_CURRENT_GENERATOR,'new world generator');
   const points=qcLocateStructurePoints('mineshaft'),center=points[0],terrain=hash();
   const carts=[...qcTransportCarts.values()].filter(c=>c.id===QC_CHEST_CART);
   check(carts.length>=1&&carts.length<=2,'expected 1–2 loot carts');
