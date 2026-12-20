@@ -3492,7 +3492,8 @@ const QC_DIMENSIONS=['overworld','nether','end','sift'];
 let qcDimName='overworld',qcVisits={},qcProgress={},qcPortalDelay=0,qcPortalMustLeave=false,qcPuzzle={step:0,until:0},qcHealT=0;
 // Save the terrain choice per dimension so a visit never reshapes existing builds.
 let qcFlatTerrain=false;
-const QC_NETHER_FORT_LAYOUT=3;
+const QC_NETHER_FORT_LAYOUT=3,QC_NETHER_TERRAIN_LAYOUT=4;
+const qcNetherPlacements=new WeakMap();
 let qcNetherLayout=1,qcEndLayout=1;
 const qcDimension=()=>qcDimName;
 const qcStructuresEnabled=()=>worldConfig.structures!==false;
@@ -3746,6 +3747,9 @@ function qcNetherRoof(x,z,fields=qcNetherSeedFields()){
   H-8+Math.floor(Math.sin(x/11)*Math.cos(z/9)*4);
 }
 function qcDimensionSpawn(type){
+ if(type==='blaze'||type==='piglin'){
+  const site=qcNetherPlacements.get(data)?.[type];if(site)return site;
+ }
  if(type==='blaze')return[Math.floor(N*.70)+.5,23,Math.floor(N*.30)+.5];
  if(type==='piglin')return[Math.floor(N*.30)+.5,23,Math.floor(N*.68)+.5];
  if(type==='sift'||type==='blab')return[N/2+.5,24,N/2+4.5];
@@ -3773,6 +3777,46 @@ function qcPlatform(x,y,z,r,block){
  }
 }
 const qcBastionMazeEnabled=()=>generatorVersion>=11&&qcStructuresEnabled();
+// Sample the natural floor before any fortress blocks are placed. Keep the
+// structure in its original region, but favor continuous dry terrain.
+function qcChooseNetherPlacements(){
+ if(qcNetherLayout<QC_NETHER_TERRAIN_LAYOUT)return;
+ const sites={},samples=new Map(),approach=[[-2,-13],[0,-13],[2,-13],[0,-15]];
+ const footprint=[-8,-4,0,4,8].flatMap(a=>[-6,-3,0,3,6].map(b=>[a,b]));
+ function surface(x,z){
+  const k=x+z*N;if(samples.has(k))return samples.get(k);
+  let id=0,y=Math.min(qcNetherRoof(x,z)-9,qcNetherY(x,z)+6);
+  for(;y>MIN_Y+2;y--){
+   id=get(x,y,z);
+   if(isLava(id)||qcAmbientSolid(id)&&!qcAxisBlocks.has(id)&&id!==467&&id!==468)break;
+  }
+  const row=[y,isLava(id)||!qcAmbientSolid(id)];samples.set(k,row);return row;
+ }
+ const [px,,pz]=qcNetherArrival||[N/2,0,N/2];
+ for(const type of ['blaze','piglin']){
+  const [homeX,homeY,homeZ]=qcDimensionSpawn(type),ox=Math.floor(homeX),oz=Math.floor(homeZ);
+  let best=Infinity,site=[homeX,homeY,homeZ];
+  for(let dx=-24;dx<=24;dx+=4)for(let dz=-24;dz<=24;dz+=4){
+   const x=ox+dx,z=oz+dz;
+   if(x<10||x>N-11||z<17||z>N-9)continue;
+   if(Math.abs(x-px)<14&&z-16<pz+6&&z+8>pz-6)continue;
+   if(sites.blaze&&Math.abs(sites.blaze[0]-x)<21&&Math.abs(sites.blaze[2]-z)<23)continue;
+   const ground=footprint.map(([a,b])=>surface(x+a,z+b));
+   const dry=ground.filter(([,lava])=>!lava).map(([y])=>y).sort((a,b)=>a-b);
+   const front=approach.map(([a,b])=>surface(x+a,z+b));
+   const center=dry.length?dry[Math.floor(dry.length*.57)]+1:homeY;
+   for(let y=center-1;y<=center+2;y++){
+    if(y<MIN_Y+6||y+6>=qcNetherRoof(x,z))continue;
+    let score=Math.hypot(dx,dz)*.15;
+    for(const [h,lava] of ground){const delta=y-1-h;score+=lava?8:delta>=0?Math.min(10,delta)*.67:-delta*1.22;}
+    for(const [h,lava] of front)score+=lava?12:Math.abs(y-1-h)*2.5;
+    if(score<best){best=score;site=[x+.5,y,z+.5];}
+   }
+  }
+  sites[type]=site;
+ }
+ qcNetherPlacements.set(data,sites);
+}
 function qcNetherFoundation(x,y,z,fill){
  // Anchor the floor to real terrain, through low pockets and over lava basins.
  for(let h=y-1;h>MIN_Y;h--){
@@ -3782,7 +3826,7 @@ function qcNetherFoundation(x,y,z,fill){
  }
 }
 function qcNetherStructureFooting(x,y,z,fill){
- if(qcNetherLayout<QC_NETHER_FORT_LAYOUT)return;
+ if(qcNetherLayout!==QC_NETHER_FORT_LAYOUT)return;
  for(let b=-6;b<=6;b++)for(let a=-8;a<=8;a++)qcNetherFoundation(x+a,y-1,z+b,fill);
  for(let b=-12;b<-6;b++)for(let a=-2;a<=2;a++)qcNetherFoundation(x+a,y-1,z+b,fill);
 }
@@ -3876,11 +3920,13 @@ function qcNetherStructure(type){
  const [px,y,pz]=qcDimensionSpawn(type),x=Math.floor(px),z=Math.floor(pz),brick=type==='blaze'?245:246;
  qcNetherStructureFooting(x,y,z,type==='blaze'?199:200);
  if(type==='blaze'&&qcNetherLayout>=QC_NETHER_FORT_LAYOUT){
-  qcNetherFortressMaze(x,y,z);qcNetherApproach(x,y,z,199,brick);qcRememberStructure('fortress',[x,y,z]);return;
+  qcNetherFortressMaze(x,y,z);
+  if(qcNetherLayout===QC_NETHER_FORT_LAYOUT)qcNetherApproach(x,y,z,199,brick);
+  qcRememberStructure('fortress',[x,y,z]);return;
  }
  if(type==='piglin'&&qcBastionMazeEnabled()){
   qcBuildBastionMaze();
-  if(qcNetherLayout>=QC_NETHER_FORT_LAYOUT)qcNetherApproach(x,y,z,200,brick);
+  if(qcNetherLayout===QC_NETHER_FORT_LAYOUT)qcNetherApproach(x,y,z,200,brick);
   qcRememberStructure('bastion',[x,y,z]);return;
  }
  for(let a=-8;a<=8;a++)for(let b=-6;b<=6;b++){
@@ -3938,6 +3984,7 @@ function qcGenerateNetherFire(){
  }
 }
 function* qcGenerateNether(){
+ qcNetherPlacements.delete(data);
  const qcForestDecor=[],fields=qcNetherSeedFields(),lavaField=fields?.lava,basaltField=fields?.basalt,tunnelField=fields?.tunnel;
  for(let x=0;x<N;x++)for(let z=0;z<N;z++){
   if(z===0&&x%4==0)yield;
@@ -4017,7 +4064,7 @@ function* qcGenerateNether(){
   const id=get(x,y,z);
   if((id===205||id===206)&&qcDimNumber(x,y+653,z)>.962&&horizontal.some(([a,b])=>!get(x+a,y,z+b)))qcBuild(x,y,z,468);
  }
- if(qcStructuresEnabled()){qcNetherStructure('blaze');qcNetherStructure('piglin')}
+ if(qcStructuresEnabled()){qcChooseNetherPlacements();qcNetherStructure('blaze');qcNetherStructure('piglin')}
  if(generatorVersion>=7)qcGenerateNetherFire();
 }
 // Find a natural ledge before shaping the minimum clearance for a standard frame.
@@ -4578,7 +4625,7 @@ function qcRestoreDimension(s){
  qcRestoreGatePeers(s?.qcGatePeers);
  P.qcSiftSpawn=qc15ValidSiftSpawn(s?.qcSiftSpawn)?s.qcSiftSpawn.slice():null;
  qcDimName=QC_DIMENSIONS.includes(s?.dimension)?s.dimension:'overworld';
- qcNetherLayout=qcDimName==='nether'&&(s?.qcNetherLayout===2||s?.qcNetherLayout===QC_NETHER_FORT_LAYOUT)?s.qcNetherLayout:1;
+ qcNetherLayout=qcDimName==='nether'&&[2,QC_NETHER_FORT_LAYOUT,QC_NETHER_TERRAIN_LAYOUT].includes(s?.qcNetherLayout)?s.qcNetherLayout:1;
  qcEndLayout=qcDimName==='end'&&s?.qcEndLayout===2?2:1;
  qcSiftTerrainLayout=qcDimName==='sift'&&s?.qcSiftLayout===QC_SIFT_SEEDED_LAYOUT?QC_SIFT_SEEDED_LAYOUT:QC_SIFT_LAYOUT;
  qcGateLayouts={};for(const k of ['end','sift']){const l=s?.qcGateLayouts?.[k];if(l&&typeof l==='object')qcGateLayouts[k]=l}
@@ -4625,7 +4672,7 @@ async function qcTravelWorld(to,respawning=false,options={}){
  delete visits[to];
  const spawn=to==='overworld'||to==='nether'?null:qcDimensionSpawn(to);
  const next={
-  ...landing,v:current.v,seed,generatorVersion,dimension:to,qcSiftSpawn:current.qcSiftSpawn,qcNetherLayout:to==='nether'?(landing?landing.qcNetherLayout:QC_NETHER_FORT_LAYOUT):undefined,qcEndLayout:to==='end'?(landing?landing.qcEndLayout===2?2:1:2):undefined,qcSiftLayout:to==='sift'?(landing?landing.qcSiftLayout:QC_SIFT_SEEDED_LAYOUT):undefined,qcFlatTerrain:landing?landing.qcFlatTerrain===true:worldConfig.type==='flat',qcSiftCoralsEnabled:to==='sift'&&(!landing||landing.qcSiftCoralsEnabled===true),dimensions:visits,qcGatePeers:current.qcGatePeers,qcPortalMobQueue,dimensionProgress:qcProgress,
+  ...landing,v:current.v,seed,generatorVersion,dimension:to,qcSiftSpawn:current.qcSiftSpawn,qcNetherLayout:to==='nether'?(landing?landing.qcNetherLayout:QC_NETHER_TERRAIN_LAYOUT):undefined,qcEndLayout:to==='end'?(landing?landing.qcEndLayout===2?2:1:2):undefined,qcSiftLayout:to==='sift'?(landing?landing.qcSiftLayout:QC_SIFT_SEEDED_LAYOUT):undefined,qcFlatTerrain:landing?landing.qcFlatTerrain===true:worldConfig.type==='flat',qcSiftCoralsEnabled:to==='sift'&&(!landing||landing.qcSiftCoralsEnabled===true),dimensions:visits,qcGatePeers:current.qcGatePeers,qcPortalMobQueue,dimensionProgress:qcProgress,
   worldConfig:current.worldConfig,qcGateLayouts:current.qcGateLayouts,qcDeepSurfaceClassic:current.qcDeepSurfaceClassic,qcOceanRuinsEnabled:current.qcOceanRuinsEnabled,qcOceanRuinClusters:current.qcOceanRuinClusters,qcWarmOceansEnabled:current.qcWarmOceansEnabled,qcSparseCaveLavaEnabled:current.qcSparseCaveLavaEnabled,qcDirtPocketsEnabled:current.qcDirtPocketsEnabled,qcFancyOakEnabled:current.qcFancyOakEnabled,qcMountainOresEnabled:current.qcMountainOresEnabled,qcDeepPowderEnabled:current.qcDeepPowderEnabled,edits:landing?.edits||{},p:respawning?null:target?[...target,P.yaw,P.pitch]:options.portal||to==='nether'?null:landing?.p||spawn,sp:landing?.sp||spawn,
   inv:current.inv,ar:current.ar,hotbar:current.hotbar,invStacks:current.invStacks,hotStacks:current.hotStacks,qcOffHand:current.qcOffHand,qcCompassSpawn:current.qcCompassSpawn,qcWorldSpawn:current.qcWorldSpawn,qcPlayerSpawn:current.qcPlayerSpawn,qcWorldAge:current.qcWorldAge,qcWorldDay:current.qcWorldDay,qcTickRate:current.qcTickRate,qcTickFrozen:current.qcTickFrozen,activeSlot:current.activeSlot,mode:current.mode,hardcore:current.hardcore,hardcoreDead:current.hardcoreDead,
   hp:respawning?20:current.hp,hg:respawning?20:current.hg,qcSat:respawning?0:current.qcSat,gamerules:current.gamerules,xp:current.xp,experience:current.experience,qcXp:current.qcXp,qcBossFlags:current.qcBossFlags,qcTags:current.qcTags,
@@ -7609,12 +7656,12 @@ function qcGameBlast(x,y,z,cause,owner=null,mobTriggered=false){
  }
  haptic();
  const hit=(a,b,c)=>Math.max(0,1-Math.hypot(a-x,b-y,c-z)/spec.entities);
- let headAvailable=cause==='creeper'&&owner?.qcCharged===true;
+ const chargedCreeper=cause==='creeper'&&owner?.qcCharged===true;
  for(const m of mobs){
   if(m===owner||m.dead>0||m.hp<=0)continue;
   const k=hit(m.x,m.y+(cause==='tnt'?0:.55),m.z);if(!k)continue;
   m.hp-=qcMitigateDamage(m,k*spec.mob);qcMarkMobHurt(m);m.vy=Math.max(m.vy||0,spec.lift*Math.max(.45,k));
-  if(m.hp<=0){m.dead=.45;if(typeof qcDecorHeadFor==='function'&&(headAvailable||cause==='creeper'&&owner?.qcCharged===true&&m.qcType==='wither_skeleton')){const head=qcDecorHeadFor(m);if(head){m.qcDecorHead=head;headAvailable=false}}}
+  if(m.hp<=0){m.dead=.45;if(chargedCreeper&&typeof qcDecorHeadFor==='function')m.qcDecorHead=qcDecorHeadFor(m)||0;}
  }
  const k=hit(P.x,P.y+.9,P.z);if(k)damagePlayer(Math.ceil(k*spec.player),false,{x,z,power:2.6+3*k},cause==='creeper'&&owner?.qcCharged?'charged':cause,owner);
  if(cause==='bed'&&typeof qc15BedBlastGuests==='function')qc15BedBlastGuests(x,y,z,spec);
