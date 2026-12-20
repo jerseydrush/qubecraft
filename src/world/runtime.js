@@ -1,5 +1,6 @@
 'use strict';
 const QC_BREW_LABELS=[
+ [QC_WITHER_POTION,'◆','Potion of Wither','Зелье иссушения','Зілля висушення','Poción de marchitamiento'],
  [QC_XP_BOTTLE,'','Bottle o’ Enchanting','Пузырёк опыта','Пляшечка досвіду','Frasco de experiencia'],
  [QC_WEAKNESS_POTION,'◌','Potion of Weakness','Зелье слабости','Зілля слабкості','Poción de debilidad'],
  [QC_RABBIT_FOOT,'✿','Rabbit’s Foot','Кроличья лапка','Кроляча лапка','Pata de conejo'],
@@ -33,6 +34,7 @@ for(const [l,name] of Object.entries({en:'Gunpowder',ru:'Порох',uk:'Пор�
 for(const [l,name] of Object.entries({en:'Ice Shard',ru:'Ледышка',uk:'Крижинка',es:'Fragmento de hielo'}))I18N[l].items[85]=name;
 T[QC_WART]=[240,240,240];T[QC_WART_RIPE]=[135,135,135];T[QC_BREWER]=[140,140,140];
 const QC_BREW_RECIPES=QCBrewing.baseRecipes({QC_RABBIT_FOOT,QC_AWKWARD,QC_LEAP_POTION,QC_WART,QC_WATER_FLASK,QC_SUGAR,QC_SWIFT_POTION,I_MAGMA_CREAM,QC_FIRE_POTION,QC_RESIST_POTION,QC_HEAL_POTION,QC_NIGHT_POTION,QC_POWER_POTION,QC_POISON_POTION,QC_FREEZE_POTION,QC_DRAGON_FLASK,QC_WEAKNESS_POTION});
+QC_BREW_RECIPES.set(QC_WITHER_ROSE,[QC_AWKWARD,QC_WITHER_POTION]);
 const QC_WART_IDS=[QC_WART,QC_WART_RIPE];
 const qcBrewLang=(en,ru,uk,es)=>qcPackLocalizedText?.[cfg.lang]?.get(en)||({en,ru,uk,es})[cfg.lang]||en;
 let qcBrewPos=null,qcBrewLive=null,qcWartTimer=0;
@@ -3490,6 +3492,7 @@ const QC_DIMENSIONS=['overworld','nether','end','sift'];
 let qcDimName='overworld',qcVisits={},qcProgress={},qcPortalDelay=0,qcPortalMustLeave=false,qcPuzzle={step:0,until:0},qcHealT=0;
 // Save the terrain choice per dimension so a visit never reshapes existing builds.
 let qcFlatTerrain=false;
+const QC_NETHER_FORT_LAYOUT=3;
 let qcNetherLayout=1,qcEndLayout=1;
 const qcDimension=()=>qcDimName;
 const qcStructuresEnabled=()=>worldConfig.structures!==false;
@@ -3770,6 +3773,64 @@ function qcPlatform(x,y,z,r,block){
  }
 }
 const qcBastionMazeEnabled=()=>generatorVersion>=11&&qcStructuresEnabled();
+function qcNetherFoundation(x,y,z,fill){
+ // Anchor the floor to real terrain, through low pockets and over lava basins.
+ for(let h=y-1;h>MIN_Y;h--){
+  const id=get(x,h,z);
+  if(qcAmbientSolid(id)&&!isLava(id)&&!qcAxisBlocks.has(id))break;
+  qcBuild(x,h,z,fill);
+ }
+}
+function qcNetherStructureFooting(x,y,z,fill){
+ if(qcNetherLayout<QC_NETHER_FORT_LAYOUT)return;
+ for(let b=-6;b<=6;b++)for(let a=-8;a<=8;a++)qcNetherFoundation(x+a,y-1,z+b,fill);
+ for(let b=-12;b<-6;b++)for(let a=-2;a<=2;a++)qcNetherFoundation(x+a,y-1,z+b,fill);
+}
+function qcNetherApproach(x,y,z,fill,brick){
+ // Lead the covered bridge onto the nearest rise or slope instead of into a wall.
+ let level=y;
+ for(let b=-13;b>=-21;b--){
+  const p=z+b,ground=qcNetherY(x,p);
+  let target=ground+1;
+  while(target>MIN_Y+2&&!qcAmbientSolid(get(x,target-1,p))&&!isLava(get(x,target-1,p)))target--;
+  if(isLava(get(x,target-1,p)))target+=2;
+  level+=Math.sign(target-level);
+  let joins=level===target;
+  for(let a=-1;a<=1;a++){
+   const floor=get(x+a,level-1,p),open=!get(x+a,level,p)&&!get(x+a,level+1,p);
+   if(!qcAmbientSolid(floor)||isLava(floor)||!open)joins=false;
+  }
+  if(joins)break;
+  for(let a=-1;a<=1;a++){
+   qcNetherFoundation(x+a,level-1,p,fill);qcBuild(x+a,level-1,p,brick);
+   for(let h=0;h<3;h++)qcBuild(x+a,level+h,p,0);
+  }
+ }
+}
+function qcNetherFortressMaze(x,y,z){
+ const brick=245,trim=246;
+ for(let b=-6;b<=6;b++)for(let a=-8;a<=8;a++){
+  const rim=Math.abs(a)===8||Math.abs(b)===6;
+  const gate=b===-6&&Math.abs(a)<=1;
+  const divider=b===-2&&![-6,-5,5,6].includes(a)||b===2&&Math.abs(a)!==2&&Math.abs(a)!==3||
+   a===0&&b>=-1&&b<=1||Math.abs(a)===4&&b>=3&&b!==4;
+  const wall=rim&&!gate||divider;
+  qcBuild(x+a,y-1,z+b,brick);
+  for(let h=0;h<5;h++)qcBuild(x+a,y+h,z+b,wall?h===4?trim:brick:gate&&h>=3?brick:0);
+  qcBuild(x+a,y+5,z+b,rim?trim:brick);
+ }
+ for(let b=-12;b<-6;b++)for(let a=-2;a<=2;a++){
+  qcBuild(x+a,y-1,z+b,brick);
+  for(let h=0;h<4;h++)qcBuild(x+a,y+h,z+b,Math.abs(a)===2?brick:0);
+  qcBuild(x+a,y+4,z+b,trim);
+ }
+ for(const [a,b] of [[0,-9],[0,-4],[-6,0],[6,0],[0,4]])qcBuild(x+a,y+4,z+b,468);
+ for(const [a,b] of [[-6,0],[-5,0],[-4,0],[-6,1],[-5,1],[-4,1]]){
+  qcBuild(x+a,y-1,z+b,198);qcBuild(x+a,y,z+b,(a+b)%2?QC_WART_RIPE:QC_WART);
+ }
+ if(!qcGateBlockEdited(x+6,y,z+4)){qcBuild(x+6,y,z+4,452);qcGeneratedSpawner('blaze',x+6,y,z+4);}
+ qcGeneratedChest('fortress',x-6,y,z+4);
+}
 const QC_BASTION_GUARDS=[[-4,-5],[-6,-2],[0,-1],[6,1],[2,2],[-5,5],[5,5]];
 function qcBuildBastionMaze(){
  const [px,y,pz]=qcDimensionSpawn('piglin'),x=Math.floor(px),z=Math.floor(pz);
@@ -3813,8 +3874,14 @@ function qcSpawnBastionGuards(saved){
 
 function qcNetherStructure(type){
  const [px,y,pz]=qcDimensionSpawn(type),x=Math.floor(px),z=Math.floor(pz),brick=type==='blaze'?245:246;
+ qcNetherStructureFooting(x,y,z,type==='blaze'?199:200);
+ if(type==='blaze'&&qcNetherLayout>=QC_NETHER_FORT_LAYOUT){
+  qcNetherFortressMaze(x,y,z);qcNetherApproach(x,y,z,199,brick);qcRememberStructure('fortress',[x,y,z]);return;
+ }
  if(type==='piglin'&&qcBastionMazeEnabled()){
-  qcBuildBastionMaze();qcRememberStructure('bastion',[x,y,z]);return;
+  qcBuildBastionMaze();
+  if(qcNetherLayout>=QC_NETHER_FORT_LAYOUT)qcNetherApproach(x,y,z,200,brick);
+  qcRememberStructure('bastion',[x,y,z]);return;
  }
  for(let a=-8;a<=8;a++)for(let b=-6;b<=6;b++){
   qcBuild(x+a,y-1,z+b,brick);
@@ -4511,7 +4578,7 @@ function qcRestoreDimension(s){
  qcRestoreGatePeers(s?.qcGatePeers);
  P.qcSiftSpawn=qc15ValidSiftSpawn(s?.qcSiftSpawn)?s.qcSiftSpawn.slice():null;
  qcDimName=QC_DIMENSIONS.includes(s?.dimension)?s.dimension:'overworld';
- qcNetherLayout=qcDimName==='nether'&&s?.qcNetherLayout===2?2:1;
+ qcNetherLayout=qcDimName==='nether'&&(s?.qcNetherLayout===2||s?.qcNetherLayout===QC_NETHER_FORT_LAYOUT)?s.qcNetherLayout:1;
  qcEndLayout=qcDimName==='end'&&s?.qcEndLayout===2?2:1;
  qcSiftTerrainLayout=qcDimName==='sift'&&s?.qcSiftLayout===QC_SIFT_SEEDED_LAYOUT?QC_SIFT_SEEDED_LAYOUT:QC_SIFT_LAYOUT;
  qcGateLayouts={};for(const k of ['end','sift']){const l=s?.qcGateLayouts?.[k];if(l&&typeof l==='object')qcGateLayouts[k]=l}
@@ -4558,7 +4625,7 @@ async function qcTravelWorld(to,respawning=false,options={}){
  delete visits[to];
  const spawn=to==='overworld'||to==='nether'?null:qcDimensionSpawn(to);
  const next={
-  ...landing,v:current.v,seed,generatorVersion,dimension:to,qcSiftSpawn:current.qcSiftSpawn,qcNetherLayout:to==='nether'?(landing?landing.qcNetherLayout:2):undefined,qcEndLayout:to==='end'?(landing?landing.qcEndLayout===2?2:1:2):undefined,qcSiftLayout:to==='sift'?(landing?landing.qcSiftLayout:QC_SIFT_SEEDED_LAYOUT):undefined,qcFlatTerrain:landing?landing.qcFlatTerrain===true:worldConfig.type==='flat',qcSiftCoralsEnabled:to==='sift'&&(!landing||landing.qcSiftCoralsEnabled===true),dimensions:visits,qcGatePeers:current.qcGatePeers,qcPortalMobQueue,dimensionProgress:qcProgress,
+  ...landing,v:current.v,seed,generatorVersion,dimension:to,qcSiftSpawn:current.qcSiftSpawn,qcNetherLayout:to==='nether'?(landing?landing.qcNetherLayout:QC_NETHER_FORT_LAYOUT):undefined,qcEndLayout:to==='end'?(landing?landing.qcEndLayout===2?2:1:2):undefined,qcSiftLayout:to==='sift'?(landing?landing.qcSiftLayout:QC_SIFT_SEEDED_LAYOUT):undefined,qcFlatTerrain:landing?landing.qcFlatTerrain===true:worldConfig.type==='flat',qcSiftCoralsEnabled:to==='sift'&&(!landing||landing.qcSiftCoralsEnabled===true),dimensions:visits,qcGatePeers:current.qcGatePeers,qcPortalMobQueue,dimensionProgress:qcProgress,
   worldConfig:current.worldConfig,qcGateLayouts:current.qcGateLayouts,qcDeepSurfaceClassic:current.qcDeepSurfaceClassic,qcOceanRuinsEnabled:current.qcOceanRuinsEnabled,qcOceanRuinClusters:current.qcOceanRuinClusters,qcWarmOceansEnabled:current.qcWarmOceansEnabled,qcSparseCaveLavaEnabled:current.qcSparseCaveLavaEnabled,qcDirtPocketsEnabled:current.qcDirtPocketsEnabled,qcFancyOakEnabled:current.qcFancyOakEnabled,qcMountainOresEnabled:current.qcMountainOresEnabled,qcDeepPowderEnabled:current.qcDeepPowderEnabled,edits:landing?.edits||{},p:respawning?null:target?[...target,P.yaw,P.pitch]:options.portal||to==='nether'?null:landing?.p||spawn,sp:landing?.sp||spawn,
   inv:current.inv,ar:current.ar,hotbar:current.hotbar,invStacks:current.invStacks,hotStacks:current.hotStacks,qcOffHand:current.qcOffHand,qcCompassSpawn:current.qcCompassSpawn,qcWorldSpawn:current.qcWorldSpawn,qcPlayerSpawn:current.qcPlayerSpawn,qcWorldAge:current.qcWorldAge,qcWorldDay:current.qcWorldDay,qcTickRate:current.qcTickRate,qcTickFrozen:current.qcTickFrozen,activeSlot:current.activeSlot,mode:current.mode,hardcore:current.hardcore,hardcoreDead:current.hardcoreDead,
   hp:respawning?20:current.hp,hg:respawning?20:current.hg,qcSat:respawning?0:current.qcSat,gamerules:current.gamerules,xp:current.xp,experience:current.experience,qcXp:current.qcXp,qcBossFlags:current.qcBossFlags,qcTags:current.qcTags,
@@ -6753,7 +6820,8 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
    continue;
   }
   const swampOak=id===10&&qcDimension()==='overworld'&&getBiome(x,z)==='Swamp';
-  const shaped=SHAPED.has(id)||isLava(id)||id===208;
+  const lava=isLava(id),slopeLava=lava&&qcDimName==='nether';
+  const shaped=SHAPED.has(id)||lava||id===208;
   const water=qcFlowableWater(id),fluidTint=id===210?getPearlWaterTint:id===9&&qcSulfurWater(x,y,z,id)?qcSulfurRgb:null;
   const joined=qcJoinedChestId(id)?qcChestJoin(x,y,z,id):null;
   const panel=QC_PANEL_FORMS.get(id),texturedTorch=qcIsTorch(id),wallTorch=texturedTorch&&qcTorchMount(x,y,z)>0;
@@ -6779,6 +6847,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
   const smoothPartial=!!cornerLight&&(SLAB_VARIANTS.has(id)||qcStairs.has(id));
   const leaf=isLeaf(id),smoothLeaf=!!cornerLight&&leaf;
   const smooth=cornerLight&&!shaped&&qcAmbientSolid(id)&&!litOre&&id!==QC_MAGMA_BLOCK;
+  let lavaCorners;
   for(const bx of id===QC_STONECUTTER?shapes.slice(0,2):shapes)for(let f=0;f<qcMeshFaces.length;f++){
    if(!(mask&(1<<f)))continue;
    const [n,l,cs]=qcMeshFaces[f],rotation=axisFaces?.[f];
@@ -6789,8 +6858,8 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
    if(bedJoin&&!n[1]&&(n[0]||n[2])===(id===48?1:-1)*(n[0]?bedJoin[0]:bedJoin[1])&&
      (n[0]?(n[0]<0?bx[0]===0:bx[3]===16):(n[2]<0?bx[2]===0:bx[5]===16)))continue;
    if(leaf&&isLeaf(o))continue;
-   if(isLava(id)){
-    if(isLava(o)&&(n[1]!==0||lavaHeight(ax,ay,az)>=bx[4]))continue;
+   if(lava){
+    if(isLava(o)&&(slopeLava||n[1]!==0||lavaHeight(ax,ay,az)>=bx[4]))continue;
     if(o&&!soft(o)&&!SHAPED.has(o)&&(n[1]<=0||bx[4]===16))continue;
    }
    if(isSnowLayer(id)&&n[1]===0&&isSnowLayer(o)&&snowDepth(o)>=snowDepth(id))continue;
@@ -6800,7 +6869,9 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
    const crystal=qcIceCrystal(id),amethyst=qcAmethystCluster(id);
    let sh=amethyst?.73+.13*l:qcEndRod(id)?.90+.1*l:id===QC_MAGMA_BLOCK?(.69+.12*l):litOre?(.64+.32*l):id===QC_REDSTONE_TORCH&&bx[6]===QF_TIP?.86+.14*l:crystal?.90+.10*l:isLava(id)?(.88+.12*l):QC_PORTAL_BLOCKS.has(id)?1:(smooth||smoothLeaf||smoothPartial||water&&cornerLight)?0:l*(shaped?getLight(x,y,z):getLight(ax,ay,az)),g=geo[crystal||amethyst||qcEndRod(id)||id===QC_MAGMA_BLOCK||isLava(id)||litOre?2:(id===9||id===210)?1:id==56?3:torchLit?2:0];
    let source=null;
-   const pts=cs.map((q,j)=>{const [a,b,c]=q,px=bx[a?3:0]/16,py=water?(b?waterHeight(x,y,z):shore?waterHeight(ax,ay,az):0)/16:bx[b?4:1]/16,pz=bx[c?5:2]/16;
+   if(slopeLava&&n[1]>=0&&!lavaCorners)lavaCorners=bx[4]===16?[16,16,16,16]:
+    [qcLavaMeshCorner(x,y,z),qcLavaMeshCorner(x+1,y,z),qcLavaMeshCorner(x,y,z+1),qcLavaMeshCorner(x+1,y,z+1)];
+   const pts=cs.map((q,j)=>{const [a,b,c]=q,px=bx[a?3:0]/16,py=water?(b?waterHeight(x,y,z):shore?waterHeight(ax,ay,az):0)/16:b&&lavaCorners?lavaCorners[a+2*c]/16:bx[b?4:1]/16,pz=bx[c?5:2]/16;
     return[x+px,y+py,z+pz,texturedTorch?((6.75+2.5*q[3])/16):shaped?(n[1]&&(id===48||id===116)?qc15BedUV(x,y,z,px,pz)[0]:n[0]?pz:px):(rotation?.[1][j][0]??q[3]),texturedTorch?(.045+.90*Math.max(0,Math.min(1,(py*16-(wallTorch?3:0))/(wallTorch?11:10)))):shaped?(n[1]?(id===48||id===116?qc15BedUV(x,y,z,px,pz)[1]:pz):doorHalf>=0?(doorHalf+py)*.5:banner?qcBannerMeshV(bx,py):py):(rotation?.[1][j][1]??q[4])]});
    if(trophy)for(let j=0;j<pts.length;j++){pts[j][3]=trophyFaces[f][1][j][0];pts[j][4]=trophyFaces[f][1][j][1];}
    let doorFace;
@@ -6887,6 +6958,20 @@ const lavaSources=new Set(),lavaLevels=new Map();
 let lavaDirty=false,lavaTimer=0;
 const horizontal=[[1,0],[-1,0],[0,1],[0,-1]];
 const lavaHeight=(x,y,z)=>isLava(get(x,y+1,z))?16:get(x,y,z)===LAVA_SOURCE?14:Math.max(3,13-3*(lavaLevels.get(idx(x,y,z))?.level??3));
+// Neighboring Nether lava tops share corners, including across chunk borders.
+// This only changes the mesh: fluid levels, source rules and damage are unchanged.
+function qcLavaMeshCorner(x,y,z){
+ let sum=0,weight=0;
+ for(let dz=-1;dz<=0;dz++)for(let dx=-1;dx<=0;dx++){
+  const a=x+dx,c=z+dz,id=get(a,y,c);
+  if(!isLava(id))continue;
+  const h=lavaHeight(a,y,c);
+  if(h===16)return 16;
+  const w=id===LAVA_SOURCE?2:1;
+  sum+=h*w;weight+=w;
+ }
+ return weight?sum/weight:0;
+}
 function markLavaMesh(x,z){markFurnaceArea(x,z)}
 const OBSIDIAN_ID=197;
 const waterTouches=(x,y,z)=>isWater(get(x,y+1,z))||horizontal.some(([a,b])=>isWater(get(x+a,y,z+b)));
@@ -7479,7 +7564,7 @@ function qcBlastDropBlock(id,x,y,z,add){
  else if(id===64&&Math.random()<.20)drop=95;
  else if(id===48||id===116)drop=qcBedColors.get(idx(x,y,z))||48;
  if(id===QC_LAPIS_ORE||id===7907)count=3+Math.floor(Math.random()*3);
- else if(id===467||qcDeepRedOre(id))count=2+Math.floor(Math.random()*3);
+ else if(id===467||id===QC_RS_QUARTZ_ORE||qcDeepRedOre(id))count=2+Math.floor(Math.random()*3);
  else if(id===QC_BOOKSHELF)count=Math.random()<.5?2:3;
  else if(id===QC_MELON)count=3+Math.floor(Math.random()*5);
  else if(id===QC_CHORUS_FLOWER)count=qcChorusfruitCount();
@@ -7529,7 +7614,7 @@ function qcGameBlast(x,y,z,cause,owner=null,mobTriggered=false){
   if(m===owner||m.dead>0||m.hp<=0)continue;
   const k=hit(m.x,m.y+(cause==='tnt'?0:.55),m.z);if(!k)continue;
   m.hp-=qcMitigateDamage(m,k*spec.mob);qcMarkMobHurt(m);m.vy=Math.max(m.vy||0,spec.lift*Math.max(.45,k));
-  if(m.hp<=0){m.dead=.45;if(headAvailable&&typeof qcDecorHeadFor==='function'){const head=qcDecorHeadFor(m);if(head){m.qcDecorHead=head;headAvailable=false}}}
+  if(m.hp<=0){m.dead=.45;if(typeof qcDecorHeadFor==='function'&&(headAvailable||cause==='creeper'&&owner?.qcCharged===true&&m.qcType==='wither_skeleton')){const head=qcDecorHeadFor(m);if(head){m.qcDecorHead=head;headAvailable=false}}}
  }
  const k=hit(P.x,P.y+.9,P.z);if(k)damagePlayer(Math.ceil(k*spec.player),false,{x,z,power:2.6+3*k},cause==='creeper'&&owner?.qcCharged?'charged':cause,owner);
  if(cause==='bed'&&typeof qc15BedBlastGuests==='function')qc15BedBlastGuests(x,y,z,spec);
@@ -8841,11 +8926,12 @@ function qcRenderMobTint(m){
   const source=Array.isArray(record[1])?record[1]:[record[1]];
   for(const [i,clone] of record[3].entries())if(clone){
    const base=Array.isArray(record[1])?source[i].color:node.userData.base||source[i].color;
-   clone.color.copy(base).multiplyScalar(light);
+   const partLight=Math.max(light,node.userData.qcGlowFloor||0);
+   clone.color.copy(base).multiplyScalar(partLight);
    const tint=clone.userData.qcDamageTint;
-   tint.strength.value=amount;tint.light.value=light;tint.white.value=white;
+   tint.strength.value=amount;tint.light.value=partLight;tint.white.value=white;
    if(tint.fallback&&amount){
-    const strength=Math.max(clone.color.r,clone.color.g,clone.color.b,.115*light);
+    const strength=Math.max(clone.color.r,clone.color.g,clone.color.b,.115*partLight);
     clone.color.multiplyScalar(1-amount);
     clone.color.r+=.86*strength*amount;
     clone.color.g+=.132*strength*amount;
@@ -8937,7 +9023,7 @@ function updateMobs(dt){
    m.mesh.rotation.z=Math.min(Math.PI/2,((.45-m.dead)/.45)*(Math.PI/2));
    if(m.dead<=0){
     spawnParticles(m.x-.5,m.y+.3,m.z-.5,'#ddd',6);
-    for(const [id,count,wear] of [...qcMobLoot(m),...(typeof qcDecorExtraLoot==='function'?qcDecorExtraLoot(m):[])])spawnDrop(m.x,m.y,m.z,id,(Math.random()-.5)*1.3,2,0,.16,count,wear);
+    for(const [id,count,wear] of [...qcMobLoot(m),...(typeof qcDecorExtraLoot==='function'?qcDecorExtraLoot(m):[]),...(m.qcWitherKilled?[[QC_WITHER_ROSE,1]]:[])])spawnDrop(m.x,m.y,m.z,id,(Math.random()-.5)*1.3,2,0,.16,count,wear);
     qcMobDeath(m);qcRestoreMobTint(m);disposeMesh(m.mesh);mobs.splice(i,1);
    }
    continue;
@@ -9051,7 +9137,7 @@ for(const [l,names] of Object.entries({en:['Ink Sac','Glow Ink Sac'],ru:['Чер
  I18N[l].items[QC_INK_SAC]=names[0];I18N[l].items[QC_GLOW_INK_SAC]=names[1];
 }
 const QC_SILVERFISH_EGG=9080,QC_ENDERMITE_EGG=9081;
-const QC_SULFUR_CUBE_EGG=9090;
+const QC_SULFUR_CUBE_EGG=9090,QC_WITHER_SKELETON_EGG=9091;
 const QC_TYPES={
  horse:{en:'Horse',ru:'Лошадь',uk:'Кінь',es:'Caballo',c:0xa66b45,hp:28,drop:0,xp:3,h:2.14,r:.47,s:2.7,hit:0},
  iron_golem:{en:"Iron Golem",ru:"Железный голем",uk:"Залізний голем",es:"Gólem de hierro",c:0xd4d0ba,hp:100,drop:0,xp:0,h:2.4,r:.77,s:2,hit:10},
@@ -9079,6 +9165,7 @@ const QC_TYPES={
  piglin:{en:'Piglin',ru:'Пиглин',uk:'Піґлін',es:'Piglin',c:0xb37754,hp:24,drop:32,xp:5,h:1.75,r:.46,s:2.05,hit:4,hostile:true,neutral:true},
  zombified_piglin:{en:'Zombified Piglin',ru:'Зомбифицированный пиглин',uk:'Зомбіфікований піґлін',es:'Piglin zombificado',c:0x73915d,hp:28,drop:305,xp:6,h:1.75,r:.46,s:1.9,hit:4,hostile:true,neutral:true},
  warden:{en:'Warden',ru:'Варден',uk:'Варден',es:'Warden',c:0x19464e,hp:100,drop:0,xp:35,h:2.67,r:.82,s:2.55,hit:8,hostile:true,boss:true,neutral:true},
+ wither_skeleton:{en:'Wither Skeleton',ru:'Визер-скелет',uk:'Візер-скелет',es:'Esqueleto del Wither',c:0x49434d,hp:20,drop:33,xp:5,h:3,r:.36,s:2.35,hit:5,hostile:true},
  wither:{en:'Wither',ru:'Визер',uk:'Візер',es:'Wither',c:0x363440,hp:100,drop:0,xp:70,h:1.8,r:1.02,s:2.65,hit:6,hostile:true,boss:true,fly:true},
  dragon:{en:'Ender Dragon',ru:'Дракон Края',uk:'Дракон Краю',es:'Dragón del End',c:0x252034,hp:160,drop:0,xp:360,h:2.45,r:1.72,s:5.7,hit:8,hostile:true,boss:true,fly:true},
  rabbit:{en:'Rabbit',ru:'Кролик',uk:'Кролик',es:'Conejo',c:0xb68d62,hp:6,drop:17,xp:1,h:.72,r:.34,s:2.8,hit:0},
@@ -9086,7 +9173,7 @@ const QC_TYPES={
 };
 for(const [i,[type,v]] of Object.entries(QC_TYPES).entries()){
  if(type==='villager'||type==='zombie-villager')continue; // Explicit stable spawn-egg IDs below.
- const id=type==='horse'?QC_HORSE_EGG:type==='iron_golem'?QC_IRON_GOLEM_EGG:type==='turtle'?QC_TURTLE_SPAWN_EGG:type==='sulfur_cube'?QC_SULFUR_CUBE_EGG:type==='silverfish'?QC_SILVERFISH_EGG:type==='endermite'?QC_ENDERMITE_EGG:type==='glow_squid'?QC_GLOW_SQUID_EGG:type==='squid'?QC_SQUID_EGG:type==='goat'?6202:type==='bee'?574:type==='slime'?575:type==='magma_cube'?QC_MAGMA_EGG:type==='bat'?QC_BAT_EGG:type==='ghast'?491:type==='hoglin'?492:type==='zoglin'?493:type==='singer'?494:type==='axolotl'?495:type==='rabbit'?339:type==='fox'?343:330+['enderman','blaze','piglin','zombified_piglin','warden','wither','dragon','blab'].indexOf(type);EGGS.set(id,[type,v.en,v.ru,v.uk,v.c,type==='silverfish'?0xd6dce1:type==='endermite'?0xb47ac9:type==='blab'?0xa9f3ff:0x302844,v.drop]);EGG_ID.set(type,id);ITEM_EMOJI[id]='🥚';
+ const id=type==='horse'?QC_HORSE_EGG:type==='iron_golem'?QC_IRON_GOLEM_EGG:type==='turtle'?QC_TURTLE_SPAWN_EGG:type==='sulfur_cube'?QC_SULFUR_CUBE_EGG:type==='wither_skeleton'?QC_WITHER_SKELETON_EGG:type==='silverfish'?QC_SILVERFISH_EGG:type==='endermite'?QC_ENDERMITE_EGG:type==='glow_squid'?QC_GLOW_SQUID_EGG:type==='squid'?QC_SQUID_EGG:type==='goat'?6202:type==='bee'?574:type==='slime'?575:type==='magma_cube'?QC_MAGMA_EGG:type==='bat'?QC_BAT_EGG:type==='ghast'?491:type==='hoglin'?492:type==='zoglin'?493:type==='singer'?494:type==='axolotl'?495:type==='rabbit'?339:type==='fox'?343:330+['enderman','blaze','piglin','zombified_piglin','warden','wither','dragon','blab'].indexOf(type);EGGS.set(id,[type,v.en,v.ru,v.uk,v.c,type==='silverfish'?0xd6dce1:type==='endermite'?0xb47ac9:type==='blab'?0xa9f3ff:0x302844,v.drop]);EGG_ID.set(type,id);ITEM_EMOJI[id]='🥚';
  for(const l of ['en','ru','uk','es'])if(I18N[l])I18N[l].items[id]=({en:v.en+' Spawn Egg',ru:'Яйцо призыва: '+v.ru,uk:'Яйце виклику: '+v.uk,es:'Huevo generador: '+v.es})[l];
 }
 for(const [id,key,en,ru,uk,es,body,spot] of [
@@ -9393,6 +9480,7 @@ function qcBurningMob(m,dt){
 const QC_SPECIES_MEAT=new Map([['chicken',13230],['rabbit',13232],['cow',13234],['pig',13236]]);
 function qcMobLoot(m,rand=Math.random){
  if(m.qcType==='iron_golem')return [[31,3+Math.floor(rand()*3)]];
+ if(m.qcType==='wither_skeleton')return [[33,1+(rand()<.35?1:0)],...(rand()<.12?[[QC_TOOL_IDS.sword[1],1]]:[])];
  if(m.qcType==='silverfish'){const r=rand();return r<.20?[]:[[31,r>=.95?2:1]];}
  if(m.qcType==='endermite')return rand()<.25?[[QC_CHORUS_FRUIT,1]]:[];
  if(qcIsSquid(m.qcType))return [[QC_TYPES[m.qcType].drop,1+Math.floor(rand()*3)]];
@@ -9553,9 +9641,26 @@ function qcNativeNether(type,pos,radius=13,siteY){
  }
  return null;
 }
+const QC_WITHER_SKELETON_BIOMES=new Set(['Soul Sand Valley','Nether Wastes']);
+function qcSpawnWitherSkeleton(fortress,rand=Math.random){
+ if(qcMobDim()!=='nether'||qc15Peaceful()||gamerules.doMobSpawning===false)return null;
+ if(fortress&&!qcStructuresEnabled())return null;
+ const [cx,y,cz]=fortress?qcDimensionSpawn('blaze'):[P.x,P.y,P.z];
+ for(let i=0;i<16;i++){
+  const a=rand()*Math.PI*2,r=fortress?rand()*6:7+rand()*15;
+  const x=Math.floor(cx+Math.cos(a)*r)+.5,z=Math.floor(cz+Math.sin(a)*r)+.5;
+  if(x<2||z<2||x>N-2||z>N-2)continue;
+  const p=fortress?[x,y,z]:qcMobSpot(x,z,3,y,4);
+  if(!p||!qcNaturalMobClear(...p)||!qcTallMobSpace('wither_skeleton',...p))continue;
+  if(fortress?get(Math.floor(p[0]),p[1]-1,Math.floor(p[2]))!==245:!QC_WITHER_SKELETON_BIOMES.has(qcDimensionBiome(Math.floor(p[0]),Math.floor(p[2]))))continue;
+  const m=qcAddMob('wither_skeleton',p,{naturalSpawn:true});if(m)return m;
+ }
+ return null;
+}
 function qcExtraNetherSpawn(){
  const find=t=>typeof qcDimensionSpawn==='function'?qcDimensionSpawn(t):[N/2,23,N/2];
  const bastion=find('piglin'),fort=find('blaze'),center=find('nether');
+ if(mobs.filter(m=>m.qcType==='wither_skeleton'&&!m.dead).length<3)qcSpawnWitherSkeleton(true);
  if(!qcBastionMazeEnabled())for(let i=0;i<5;i++)qcNativeNether('piglin',bastion,6,bastion[1]);
  for(let i=0;i<8;i++)qcNativeNether('zombified_piglin',i<5?fort:center,i<5?9:20);
  for(let i=0;i<3;i++)qcNativeNether('ghast',center,31);
@@ -9802,9 +9907,12 @@ function qcMakeMob(type,coat=0){
   for(const [i,y] of [.13,.26,.40,.54,.68].entries()){
    const w=.92-(i%2)*.06;
    a([w,.10,w],[0,y,0],i%2===0?0x4e2220:0x2a171b).userData.qcMagmaFin=i+1;
-   for(const z of [-1,1])a([.25,.032,.025],[(i%3-1)*.17,y+.045,z*w*.51],i%2?0xb44420:0xf06c30);
+   for(const z of [-1,1])a([.25,.032,.025],[(i%3-1)*.17,y+.045,z*w*.51],i%2?0xb44420:0xf06c30).userData.qcGlowFloor=i%2?.62:.78;
   }
-  for(const x of [-.20,.20]){a([.15,.10,.04],[x,.44,.48],0xff7828);a([.082,.05,.04],[x,.44,.505],0xffdf4c)}
+  for(const x of [-.20,.20]){
+   a([.15,.10,.04],[x,.44,.48],0xff7828).userData.qcGlowFloor=.8;
+   a([.082,.05,.04],[x,.44,.505],0xffdf4c).userData.qcGlowFloor=.95;
+  }
   return g;
  }
  if(type==='axolotl'){
@@ -9860,6 +9968,23 @@ function qcMakeMob(type,coat=0){
    const w=new THREE.Group();w.position.set(n*.46,1.48,-.13);g.add(w);w.userData.wing=n;
    qcPiece(w,[2.1,.08,1.26],[n*1.02,0,-.14],0x36314c);qcPiece(w,[1.45,.07,1.02],[n*1.76,0,-.79],0x262236);
   }
+ }else if(type==='wither_skeleton'){
+  a([.52,.51,.49],[0,2.69,0],0x504956);
+  a([.43,.13,.43],[0,2.41,.035],0x39343f);
+  a([.13,.97,.19],[0,1.78,0],0x514953);
+  a([.37,.15,.21],[0,1.31,0],0x4a4149);
+  for(const y of [1.66,1.89,2.12])a([.49,.105,.24],[0,y,.025],0x59515b);
+  for(const side of [-1,1]){
+   a([.16,1.26,.18],[side*.135,.66,0],d.c);
+   a([.13,1.04,.16],[side*.32,1.80,.05],0x4a424e);
+   a([.11,.084,.028],[side*.126,2.72,.253],0x191622);
+  }
+  const sword=new THREE.Group();g.add(sword);sword.position.set(.35,1.27,.13);sword.rotation.z=-.60;
+  qcPiece(sword,[.078,.24,.087],[0,.08,0],0x5c4231);
+  qcPiece(sword,[.32,.099,.11],[0,.25,0],0x57515c);
+  qcPiece(sword,[.13,.63,.088],[0,.57,0],0x89848a);
+  qcPiece(sword,[.048,.55,.03],[.04,.57,.044],0xb3abb1);
+  g.userData.qcSword=sword;
  }else if(type==='wither'){
   a([.55,.76,.42],[0,.65,0]);a([1.68,.16,.30],[0,1.04,0]);
   for(const [x,y,s] of [[0,1.37,.57],[-.75,1.18,.44],[.75,1.18,.44]]){
@@ -10036,6 +10161,7 @@ function qcAddMob(type,p,s={}){
  const def=QC_TYPES[type];if(!def||def.hostile&&type!=='bee'&&qc15Peaceful()||!Array.isArray(p)||p.length<3||!p.slice(0,3).every(Number.isFinite))return null;
  const [x,y,z]=p;
  if(s.naturalSpawn&&!s.blockSpawner&&!qcNaturalMobClear(x,y,z))return null;
+ if(type==='wither_skeleton'&&!qcTallMobSpace(type,x,y,z))return null;
  if(x<.35||x>N-.35||z<.35||z>N-.35||y<MIN_Y||y>H+30)return null;
  const live=mobs.filter(m=>m.qcType&&!m.dead&&m.hp>0),manual=!s.naturalSpawn&&(s.egg||s.placedEgg||s.portal||s.hp!==undefined);
  if(live.length>=QC_SPECIAL_TOTAL_LIMIT||!manual&&live.filter(m=>!m.placedEgg&&!m.qcName&&!m.qcPortalSaved).length>=48)return null;
@@ -10631,7 +10757,7 @@ function qcMoveMob(m,tx,tz,s,dt){
  const shy=m.qcType==='blab'&&!m.tame&&!qcPortalAt(m.x,m.y,m.z,d.h);
  const depth=d.fly?0:3,wet=!qcMobIsAquatic(m)&&qcMobWaterEdge(m.x,m.y,m.z,depth);
  const avoid=(a,b,c)=>!qcMobIsAquatic(m)&&!wet&&qcMobWaterEdge(a,b,c,depth);
- const blocked=(a,b,c)=>avoid(a,b,c)||(shy&&!!qcPortalAt(a,b,c,d.h))||(!d.fly&&qcFenceStopsMob(a,m.y,c))||(m.qcType==='enderman'?!qcEndermanSpace(a,b,c):Array.from({length:Math.ceil(d.h)},(_,i)=>i).some(i=>qcSolid(get(a|0,b+i,c|0))));
+ const blocked=(a,b,c)=>avoid(a,b,c)||(shy&&!!qcPortalAt(a,b,c,d.h))||(!d.fly&&qcFenceStopsMob(a,m.y,c))||(['enderman','wither_skeleton'].includes(m.qcType)?!qcTallMobSpace(m.qcType,a,b,c):Array.from({length:Math.ceil(d.h)},(_,i)=>i).some(i=>qcSolid(get(a|0,b+i,c|0))));
  if(!blocked(x,y,z)){m.x=x;m.z=z}
  else if(!d.fly&&!qcFenceStopsMob(x,m.y,z)&&!blocked(x,y+1,z)&&qcSolid(get(x|0,y,z|0))){
   if(m.qcType==='slime'||m.qcType==='magma_cube'){
@@ -10642,11 +10768,18 @@ function qcMoveMob(m,tx,tz,s,dt){
 }
 // Generic elemental shots share qcShotGeo; arrows and tridents own geometry.
 function qcDisposeMobShot(shot){disposeMesh(shot.mesh,shot.mesh.geometry===qcShotGeo)}
-function qcFireMob(m,color,dmg){
+function qcFireMob(m,color,dmg,target=P){
  if(qcMobShots.length>=35)return;
- const mesh=new THREE.Mesh(qcShotGeo,new THREE.MeshBasicMaterial({color}));mesh.position.set(m.x,m.y+1.2,m.z);scene.add(mesh);
- const v=new THREE.Vector3(P.x,P.y+.83,P.z).sub(mesh.position).normalize().multiplyScalar(9);
+ const skull=m.qcType==='wither',mesh=skull?new THREE.Group():new THREE.Mesh(qcShotGeo,new THREE.MeshBasicMaterial({color}));
+ if(skull){
+  qcPiece(mesh,[.31,.26,.28],[0,0,0],0x44374d);
+  qcPiece(mesh,[.23,.073,.21],[0,-.143,.03],0x302638);
+  for(const x of [-.079,.079])qcPiece(mesh,[.067,.049,.024],[x,.03,.144],0xc0a8cd);
+ }
+ mesh.position.set(m.x,m.y+1.2,m.z);scene.add(mesh);
+ const v=new THREE.Vector3(target.x,target.y+(target===P?.83:(QC_TYPES[target.qcType]?.h??(target.hostile?1.65:.9))*qcMobAgeScale(target)*.55),target.z).sub(mesh.position).normalize().multiplyScalar(9);
  if(m.qcType==='ghast'){disposeMesh(mesh,true);qcLaunchFireball(mesh.position,v.normalize(),m);return}
+ if(skull)mesh.lookAt(mesh.position.clone().add(v));
  qcMobShots.push({mesh,v,dmg:dmg+(2*qcEffectLevel(m,'strength')),t:4,blast:false,owner:m});qcMobAttackSound(m,'projectile');
 }
 function qcPiglinBarter(m,gold=qcPiglinGold(m)){
@@ -10670,15 +10803,15 @@ function qcKnockMob(m,power=4.8){
 function qcApplyKnock(m,dt){
  if(Math.hypot(m.qcKnockX||0,m.qcKnockZ||0)<.025)return;
  const dx=m.qcKnockX*dt,dz=m.qcKnockZ*dt,body=QC_TYPES[m.qcType]?.h??(m.hostile?1.55:.8);
- const open=(x,z)=>x>1&&z>1&&x<N-1&&z<N-1&&(m.qcType==='enderman'?qcEndermanSpace(x,m.y,z):m.qcType==='bat'?qcBatSpace(x,m.y,z):!qcSolid(get(x|0,Math.floor(m.y+.08),z|0))&&!qcSolid(get(x|0,Math.floor(m.y+body*.8),z|0)));
+ const open=(x,z)=>x>1&&z>1&&x<N-1&&z<N-1&&(['enderman','wither_skeleton'].includes(m.qcType)?qcTallMobSpace(m.qcType,x,m.y,z):m.qcType==='bat'?qcBatSpace(x,m.y,z):!qcSolid(get(x|0,Math.floor(m.y+.08),z|0))&&!qcSolid(get(x|0,Math.floor(m.y+body*.8),z|0)));
  if(open(m.x+dx,m.z))m.x+=dx;
  if(open(m.x,m.z+dz))m.z+=dz;
  const loss=Math.exp(-5.4*dt);m.qcKnockX*=loss;m.qcKnockZ*=loss;
 }
-function qcEndermanSpace(x,y,z){
- const r=QC_TYPES.enderman.r;
+function qcTallMobSpace(type,x,y,z){
+ const {r,h}=QC_TYPES[type];
  for(let a=Math.floor(x-r);a<=Math.floor(x+r);a++)for(let b=Math.floor(z-r);b<=Math.floor(z+r);b++){
-  for(let q=Math.floor(y+.001);q<=Math.floor(y+QC_TYPES.enderman.h-.001);q++){
+  for(let q=Math.floor(y+.001);q<=Math.floor(y+h-.001);q++){
    const id=get(a,q,b);if(qcSolid(id)||isWater(id))return false;
   }
  }
@@ -10799,6 +10932,15 @@ function qcUpdateMob(m,dt){
   if(!qcSolid(get(m.x|0,Math.floor(ny+.27),m.z|0))&&!qcSolid(get(m.x|0,Math.floor(ny+1.3),m.z|0)))m.y=ny;
   for(const f of m.mesh.children)if(f.userData.rod!==undefined){const a=f.userData.rod+m.phase*2.8;f.position.x=Math.cos(a)*.43;f.position.z=Math.sin(a)*.43}
   if(active&&dist<(m.qcNightVision>0?25:18)&&m.cd<=0&&qcMobVisible(m)){m.cd=k==='wither'?1.8:2.5;qcFireMob(m,k==='wither'?0x514879:0xff902c,v.hit)}
+  else if(k==='wither'&&m.cd<=0){
+   const o=new THREE.Vector3(m.x,m.y+1.2,m.z);let victim=null,best=16;
+   for(const other of mobs){
+    if(other===m||other.hp<=0||other.dead||other.kind==='zombie'||other.kind==='skeleton'||['wither_skeleton','zombified_piglin'].includes(other.qcType))continue;
+    const range=Math.hypot(other.x-m.x,other.y-m.y,other.z-m.z);
+    if(range<best&&qcSplashClear(o,new THREE.Vector3(other.x,other.y+(QC_TYPES[other.qcType]?.h??(other.hostile?1.65:.9))*qcMobAgeScale(other)*.55,other.z))){best=range;victim=other}
+   }
+   m.cd=victim?1.8:.35;if(victim)qcFireMob(m,0x514879,v.hit,victim);
+  }
  }else{
   if(m.tame&&!m.qcSitting&&d>22){const p=qcMobSpot(P.x+2,P.z,1,P.y,5);if(p)[m.x,m.y,m.z]=p}
   if(k==='goat'&&qcGoatRam(m,dt,dist)){/* wind up, then charge on a fixed bearing */}
@@ -10822,9 +10964,12 @@ function qcUpdateMob(m,dt){
   if(k==='warden'&&active&&dist<13&&dist>3.2&&m.cd<=0){m.cd=4.8;spawnParticles(P.x-.5,P.y+.7,P.z-.5,'#76d0d2',6);damagePlayer(5,true,{x:m.x,z:m.z,power:3.8},'sonic',m)}
  }
  const bug=k==='silverfish'||k==='endermite';
- if(active&&dist<v.r+.95&&m.cd<=0&&(!bug||Math.abs(m.y-P.y)<.57&&qcMobVisible(m,.2))){
-  m.cd=(bug?.95:1.35)+(m.qcFrozen>0?.65:0);damagePlayer(v.hit+(2*qcEffectLevel(m,'strength')),true,m);
-  }
+ if(k==='wither_skeleton'&&m.qcSword)m.qcSword.rotation.z=m.cd>1?-.99:-.60+.08*Math.sin(m.phase*6);
+ if(active&&dist<v.r+.95&&m.cd<=0&&(!bug||Math.abs(m.y-P.y)<.57&&qcMobVisible(m,.2))&&(k!=='wither_skeleton'||qcMobVisible(m,1.4))){
+  m.cd=(bug?.95:1.35)+(m.qcFrozen>0?.65:0);
+  const blocked=damagePlayer(v.hit+(2*qcEffectLevel(m,'strength')),k!=='wither_skeleton',m);
+  if(k==='wither_skeleton'&&!blocked&&P.hp>0)qcApplyEffect(P,'wither',1,7);
+ }
  if(bug)for(const part of m.mesh.children){
   if(part.userData.qcBugLeg){const [side,i]=part.userData.qcBugLeg;part.rotation.y=Math.sin(m.phase*24+i*1.25)*.23*side}
   else if(part.userData.qcBugSegment!==undefined)part.position.x=Math.sin(m.phase*17-part.userData.qcBugSegment*.8)*.019;
@@ -10935,18 +11080,33 @@ function qcStepMobs(dt){
    if(qcStepFireball(o,dt)){spawnParticles(p.x-.5,p.y-.2,p.z-.5,'#ff8e3b',8);qcDisposeMobShot(o);qcMobShots.splice(i,1)}
    continue;
   }
-  const steps=qcCrystals.length?Math.max(1,Math.ceil(o.v.length()*dt/.22)):1;let shattered=false,blocked=false;
+  const witherShot=o.owner?.qcType==='wither',steps=(qcCrystals.length||witherShot)?Math.max(1,Math.ceil(o.v.length()*dt/.22)):1;
+  let shattered=false,blocked=false,hit=false,victim=null,guestHit=false;
   for(let j=0;j<steps;j++){
    p.addScaledVector(o.v,dt/steps);
    blocked=qcSolid(get(Math.floor(p.x),Math.floor(p.y),Math.floor(p.z)));
    if(blocked||(shattered=qcCrystalProjectile(p,true)))break;
+   hit=gameMode==='survival'&&P.hp>0&&Math.hypot(P.x-p.x,P.y+.8-p.y,P.z-p.z)<.67;
+   if(witherShot&&!hit)victim=mobs.find(m=>{
+    if(m===o.owner||m.hp<=0||m.dead)return false;
+    const def=QC_TYPES[m.qcType],age=qcMobAgeScale(m);
+    return Math.hypot(m.x-p.x,m.z-p.z)<(def?.r??.42)*age+.16&&p.y>=m.y-.1&&p.y<=m.y+(def?.h??(m.hostile?1.65:.9))*age+.1;
+   });
+   if(witherShot&&!hit&&!victim&&typeof qc15WitherProjectileHit==='function')guestHit=qc15WitherProjectileHit(p,o);
+   if(hit||victim||guestHit)break;
   }
   o.t-=dt;
-  if(shattered){qcDisposeMobShot(o);qcMobShots.splice(i,1);continue}
-  const hit=gameMode==='survival'&&Math.hypot(P.x-p.x,P.y+.8-p.y,P.z-p.z)<.67;
+  if(victim){
+   victim.hp-=qcMitigateDamage(victim,o.dmg);qcMarkMobHurt(victim);
+   if(victim.hp<=0){victim.dead=.45;victim.qcWitherKilled=true;}
+   else if(qcApplyEffect(victim,'wither',1,8))victim.qcWitherBoss=true;
+  }
+  if(shattered||victim||guestHit){qcDisposeMobShot(o);qcMobShots.splice(i,1);continue}
   const impact=blocked;
   if(hit||o.t<=0||impact){
-   if(hit)damagePlayer(o.dmg,true,{x:p.x,z:p.z,v:o.v,power:2.8},o.owner?.kind==='skeleton'?'arrow':'projectile',o.owner);
+   if(hit){const guarded=damagePlayer(o.dmg,true,{x:p.x,z:p.z,v:o.v,power:2.8},o.owner?.kind==='skeleton'?'arrow':'projectile',o.owner);
+    if(witherShot&&!guarded&&P.hp>0)qcApplyEffect(P,'wither',1,8);
+   }
    else if(impact&&o.blast&&gameMode==='survival'&&Math.hypot(P.x-p.x,P.y+.8-p.y,P.z-p.z)<2.7)damagePlayer(4,true,{x:p.x,z:p.z,v:o.v,power:3.3},'projectile',o.owner);
    if(o.blast)spawnParticles(p.x-.5,p.y-.2,p.z-.5,'#ff8e3b',8);
    qcDisposeMobShot(o);qcMobShots.splice(i,1)
@@ -10970,6 +11130,10 @@ function qcStepMobs(dt){
   if(mobs.filter(m=>m.qcType==='ghast'&&m.hp>0).length<cap(3)&&Math.random()<.46*rate)qcNativeNether('ghast',qcDimensionSpawn('nether'),32);
   if(mobs.filter(m=>m.qcType==='magma_cube'&&!m.dead).length<cap(5)&&Math.random()<.52*rate)
    qcNativeNether('magma_cube',[P.x,P.y,P.z],21);
+  const fortDistance=Math.hypot(P.x-nearFort[0],P.z-nearFort[2]);
+  if(mobs.filter(m=>m.qcType==='wither_skeleton'&&!m.dead).length<cap(4)&&Math.random()<.42*rate){
+   if(fortDistance<25&&Math.random()<.66)qcSpawnWitherSkeleton(true);else qcSpawnWitherSkeleton(false);
+  }
   const blazeCount=mobs.filter(m=>m.qcType==='blaze'&&!m.dead).length;
   if(blazeCount<cap(3)&&Math.hypot(P.x-nearFort[0],P.z-nearFort[2])<28&&Math.random()<.56*rate)
    qcRegional('blaze',nearFort[0]+(Math.random()-.5)*9,nearFort[2]+(Math.random()-.5)*5,8,nearFort[1]);

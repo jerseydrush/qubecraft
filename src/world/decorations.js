@@ -254,6 +254,7 @@ function qcDecorHeadFor(m){
 }
 function qcDecorExtraLoot(m,rand=Math.random){
  if(m.qcDecorHead)return [[m.qcDecorHead,1]];
+ if(m.qcType==='wither_skeleton'&&m.qcPlayerLooting!==undefined&&rand()<.025+Math.min(3,m.qcPlayerLooting)*.01)return [[305,1]];
  if(m.qcType==='ghast'&&rand()<.12)return [[QC_GHAST_DISC,1]];
  if(m.qcDecorSkeletonShot&&rand()<.72)return [[320+Math.floor(rand()*3),1]];
  return [];

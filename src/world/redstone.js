@@ -61,6 +61,17 @@ function qcRSInstall(){
   const tile=qcRSTile(slot),X=qcAtlasTileX(tile),Y=qcAtlasPixelY(tile);
   qcAtlasClaim(tile,'redstone/'+slot);COL[tile]=accent;
   const fill=(ink,x,y,w,h)=>{cx.fillStyle=ink;cx.fillRect(X+x,Y+y,w,h)};
+  if(kind==='ore'){
+   const rock=98;
+   cx.drawImage(atlas,qcAtlasTileX(rock),qcAtlasPixelY(rock),16,16,X,Y,16,16);
+   for(const [x,y] of [[2,5],[8,2],[12,8],[5,12],[11,13]]){
+    fill('#7e4649',x-1,y+1,3,2);
+    fill('#bd999b',x,y+1,3,1);
+    fill(accent,x+1,y,2,1);
+    fill('#fff2e6',x,y,1,2);
+   }
+   continue;
+  }
   fill(base,0,0,16,16);
   for(let y=0;y<16;y++)for(let x=0;x<16;x++)if(((x*71+y*67+x*y*13+slot*23)&15)<4)fill('#ffffff16',x,y,1,1);
   if(kind==='dust'){
@@ -160,7 +171,6 @@ function qcRSInstall(){
    for(const x of [1,13])for(const y of [3,11])fill('#bac2c5',x,y,2,1);
   }
   if(kind==='torch')fill(accent,4,0,8,6);
-  if(kind==='ore'){for(const [x,y,w,h] of [[2,5,3,2],[7,2,2,3],[11,8,3,3],[4,11,3,2]])fill(accent,x,y,w,h)}
  }
  const items={
   [QC_RS_WIRE]:['Redstone Dust','Редстоуновая пыль','Редстоуновий пил','Polvo de redstone'],

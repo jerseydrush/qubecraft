@@ -355,8 +355,10 @@ const I_MAGMA_CREAM=1150, QC_WART=1151,QC_WART_RIPE=1152,QC_BREWER=1153,
 const QC_FREEZE_POTION=6400,QC_REGEN_POTION=6408,QC_ABSORB_POTION=6409,QC_RESIST_POTION=6410;
 const QC_RABBIT_FOOT=6428,QC_LEAP_POTION=6429,QC_LEAP_SPLASH=6430,QC_LEAP_STRONG=6431,QC_LEAP_STRONG_SPLASH=6432;
 const QC_WEAKNESS_POTION=6433,QC_WEAKNESS_SPLASH=6434;
+const QC_WITHER_ROSE=9092,QC_WITHER_POTION=6435,QC_WITHER_SPLASH=6436;
 const QC_XP_BOTTLE=13420;
 const QC_SPLASH_POTIONS=new Map([
+ [QC_WITHER_SPLASH,[QC_WITHER_POTION,0x66536f,'Splash Potion of Wither','Взрывное зелье иссушения','Вибухове зілля висушення','Poción arrojadiza de marchitamiento']],
  [QC_WEAKNESS_SPLASH,[QC_WEAKNESS_POTION,0x9690a7,'Splash Potion of Weakness','Взрывное зелье слабости','Вибухове зілля слабкості','Poción arrojadiza de debilidad']],
  [QC_LEAP_SPLASH,[QC_LEAP_POTION,0x8be971,'Splash Potion of Leaping','Взрывное зелье прыгучести','Вибухове зілля стрибучості','Poción arrojadiza de salto']],
  [6401,[QC_HEAL_POTION,0xff779c,'Splash Potion of Healing','Взрывное зелье лечения','Вибухове зілля зцілення','Poción arrojadiza de curación']],
@@ -383,8 +385,8 @@ for(const [strong,[base,splash,color]] of QC_STRONG_POTIONS){
  QC_SPLASH_POTIONS.set(splash,[strong,color,...def.slice(2).map(t=>t+' II')]);
 }
 const QC_SPLASH_BY_BASE=new Map([...QC_SPLASH_POTIONS].map(([id,[base]])=>[base,id]));
-const QC_MOB_ELIXIRS=['qcJumpBoost','qcFireRes','qcSwift','qcStrength','qcNightVision','qcPotionPoison','qcFrozen','qcResistance','qcRegen','qcGoldenTime','qcWeakness'];
-const QC_SELF_ELIXIRS=['qcJumpBoost','qcFireRes','qcSwift','qcStrength','qcNightVision','qcFrozen','qcResistance','qcWeakness'];
+const QC_MOB_ELIXIRS=['qcJumpBoost','qcFireRes','qcSwift','qcStrength','qcNightVision','qcPotionPoison','qcFrozen','qcResistance','qcRegen','qcGoldenTime','qcWeakness','qcWitherTime'];
+const QC_SELF_ELIXIRS=['qcJumpBoost','qcFireRes','qcSwift','qcStrength','qcNightVision','qcFrozen','qcResistance','qcWeakness','qcWitherTime'];
 const QC_EFFECT_LIMIT=3600;
 const qcSplashShots=[];
 function qcElixirState(target,keys){
@@ -392,6 +394,7 @@ function qcElixirState(target,keys){
  for(const k of keys)if(target[k]>0)state[k]=target[k];
  if(state.qcPotionPoison)state.poisonBeat=target.qcPotionPoisonBeat||0;
  if(state.qcFrozen)state.frozenBeat=target.qcFrozenBeat||0;
+ if(state.qcWitherTime){state.witherBeat=target.qcWitherBeat||0;if(target.qcWitherBoss)state.witherBoss=true;}
  if(state.qcGoldenTime&&target.qcAbsorb>0)state.qcAbsorb=target.qcAbsorb;
  if(state.qcRegen)state.regenBeat=target.qcRegenBeat||0;
  const fx={};for(const [key,m] of Object.entries(target.qcEffectsMeta||{}))if(qcEffectTime(target,key)>0)fx[key]=m;
@@ -401,6 +404,7 @@ function qcElixirState(target,keys){
 function qcLoadElixirState(target,state,keys){
  for(const k of keys)target[k]=clamp(state?.[k],0,QC_EFFECT_LIMIT,0);
  target.qcFrozenBeat=target.qcFrozen?clamp(state?.frozenBeat,0,2,0):0;
+ target.qcWitherBeat=target.qcWitherTime?clamp(state?.witherBeat,0,1,0):0;target.qcWitherBoss=!!target.qcWitherTime&&state?.witherBoss===true;
  if(keys.includes('qcPotionPoison'))target.qcPotionPoisonBeat=target.qcPotionPoison?clamp(state?.poisonBeat,0,1.6,0):0;
  if(keys.includes('qcGoldenTime'))target.qcAbsorb=target.qcGoldenTime?clamp(state?.qcAbsorb,0,16,0):0;
  if(keys.includes('qcRegen'))target.qcRegenBeat=target.qcRegen?clamp(state?.regenBeat,0,1,0):0;

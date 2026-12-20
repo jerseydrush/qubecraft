@@ -18,6 +18,7 @@ const QC_DEATH_TEXT={
  burn:['Burning','Горение','Горіння','Quemaduras'],
  magma:['Magma block','Блок магмы','Блок магми','Bloque de magma'],
  poison:['Poisoning','Отравление','Отруєння','Envenenamiento'],
+ wither:['Withering','Иссушение','Висушення','Marchitamiento'],
  icicle:['Falling icicle','Падение сосульки','Падіння бурульки','Caída de un carámbano'],
  spike:['Falling cave spike','Падение пещерного шипа','Падіння печерного шипа','Caída de una estalactita'],
  breath:["Dragon's breath",'Дыхание дракона','Подих дракона','Aliento de dragón'],
@@ -115,7 +116,7 @@ function damagePlayer(amt,raw,impact,cause=null,attacker=null){
  if(!forced&&qcShieldTryBlock(amt,impact,cause,attacker))return true;
  const thornArmor=!forced&&qcThornsAttack(source,cause)?qcThornsArmor():0,absorbedBefore=P.qcAbsorb||0;
  const resistance=impact?qcNetheriteResistance():0;
- const remoteCommand=(forced||cause==='bed')&&qc15Remote();
+ const remoteCommand=(forced||cause==='bed'||cause==='wither')&&qc15Remote();
  if(!remoteCommand)hurtFlash=.28;dirty=true;
  const protection=Object.keys(P.armor).reduce((n,id)=>n+(qcEnchantments(qcArmorWear[id]).protection||0),0);
  if(!raw){const points=armorPts();qcArmorDamage(amt);amt*=1-points*.035;}
@@ -125,9 +126,9 @@ function damagePlayer(amt,raw,impact,cause=null,attacker=null){
  if(impact&&P.hp>0)qcPlayerImpact(impact,resistance);
  if(P.hp<=0){
   qcClearPlayerImpact();
-  if(remoteCommand&&cause==='bed')qc15Acting.deathCause=qcMakeDeath(cause,attacker||impact);
+  if(remoteCommand&&(cause==='bed'||cause==='wither'))qc15Acting.deathCause=qcMakeDeath(cause,attacker||impact);
   else qcDeathCause=qcMakeDeath(cause,attacker||impact);
-  if(!remoteCommand||cause!=='bed')addChat(qcProfileName()+' · '+qc13Text('Death: ','Смерть: ','Смерть: ','Muerte: ')+qcDeathDescription());
+  if(!remoteCommand||cause!=='bed'&&cause!=='wither')addChat(qcProfileName()+' · '+qc13Text('Death: ','Смерть: ','Смерть: ','Muerte: ')+qcDeathDescription());
   if(qcHardcore&&!(typeof qc15Remote==='function'&&qc15Remote())){qcHardcoreDead=true;qcRefreshDeathLabels()}
   if(!gamerules.keepInventory){for(const [id,count] of Object.entries(P.inv))if(count>0)spawnDrop(P.x,P.y+.4,P.z,+id,(Math.random()-.5)*2,2+Math.random()*2,(Math.random()-.5)*2,1,count,qcGearTake(+id,count));for(const id of Object.keys(P.armor))spawnDrop(P.x,P.y+.4,P.z,+id,0,2,0,1,1,[qcArmorWear[id]]);P.inv={};P.armor={};qcStackState.clear();qcHotStackRefs=[];qcOffHand=null;qcInvWear=Object.create(null);qcArmorWear=Object.create(null);hotbar.fill(0);if(!remoteCommand){renderBar();updateStatsUI()}}
   if(!remoteCommand){show(true);qc14ReleaseMouse();save()}}
@@ -171,7 +172,7 @@ function updateSurvival(dt){
  if(P.hp>0&&gameMode!=='spectator'&&P.qcJumpBoost>0)P.qcJumpBoost=Math.max(0,P.qcJumpBoost-dt);
  if(P.hp>0&&gameMode!=='spectator')for(const k of ['qcFireRes','qcSwift','qcStrength','qcNightVision','qcResistance','qcWeakness'])P[k]=Math.max(0,(P[k]||0)-dt);
  if(gameMode!=='survival'||P.hp<=0){qcQuenchPlayer();if(gameMode==='creative'&&P.hp>0)qcStepPlayerFreeze(dt);return}
- qcStepPlayerFire(dt);qcPowderPlayerContact(dt);qcStepPlayerFreeze(dt);
+ qcStepPlayerFire(dt);qcPowderPlayerContact(dt);qcStepPlayerFreeze(dt);qcStepWither(P,dt);
  if(P.hp<=0)return;
  const fx=Math.floor(P.x),fz=Math.floor(P.z),fy=Math.floor(P.y-.045);
  const onMagma=(P.ground||Math.abs(P.y-Math.round(P.y))<.07)&&get(fx,fy,fz)===QC_MAGMA_BLOCK;
@@ -192,6 +193,18 @@ function updateSurvival(dt){
 }
 
 /* Individual chest slots; linked chest halves each retain their own 27 slots. */
+const QC_WITHER_ROSE_TILE=490;
+if(qcAtlasClaim(QC_WITHER_ROSE_TILE,'wither-rose',true)){
+ T[QC_WITHER_ROSE]=Array(3).fill(QC_WITHER_ROSE_TILE);PLANT.add(QC_WITHER_ROSE);COL[QC_WITHER_ROSE_TILE]='#605268';
+ qcNameItem(QC_WITHER_ROSE,['Wither Rose','Роза Иссушителя','Троянда Висушувача','Rosa del Wither']);
+ qcPaintPlantTile(QC_WITHER_ROSE_TILE,(x,y)=>{
+  const d=Math.abs(x-7.5);
+  if(y>=9&&(d<1.5||(y===11&&x>=4&&x<=6)||(y===12&&x>=9&&x<=11)))return x===7?'#736173':'#423848';
+  if(y<3||y>9||d>(y===3||y===9?2.5:y===4||y===8?4:5))return;
+  return ['#34303d','#52455a','#766677','#9d8598'][(x+y*3+x*y)%11<4?3-y%3:(x+y)%2];
+ });
+ tex.needsUpdate=true;
+}
 const QC_CHEST=450,QC_ENDER_CHEST=451,QC_CHEST_SIZE=27,QC_CHEST_STACK=64;
 const QC_BARREL=13280,QC_BARREL_LID=1517,QC_BARREL_SIDE=1518,QC_BARREL_BASE=1519;
 const QC_TRAPPED_CHEST=13283,QC_TRAPPED_CHEST_CAP=1506,QC_TRAPPED_CHEST_SIDE=1507,QC_TRAPPED_CHEST_LATCH=1508;
@@ -585,7 +598,8 @@ const QC_ENCHANT_RULES={
  riptide:[3,['trident'],['Riptide','Тягун','Відбійна течія','Propulsión acuática']],
  channeling:[1,['trident'],['Channeling','Громовержец','Громовержець','Conductividad']],
  knockback:[3,['sword'],['Knockback','Отдача','Відкидання','Empuje']],
- thorns:[3,['armor'],['Thorns','\u0428\u0438\u043f\u044b','\u0428\u0438\u043f\u0438','Espinas']]
+ thorns:[3,['armor'],['Thorns','\u0428\u0438\u043f\u044b','\u0428\u0438\u043f\u0438','Espinas']],
+ looting:[3,['sword'],['Looting','Добыча','Здобич','Botín']]
 };
 const QC_ENCHANT_LANGS=['en','ru','uk','es'],QC_ENCHANT_BOOKS=new Map();
 const qcEnchantLabel=(key,n)=>QC_ENCHANT_RULES[key][2][Math.max(0,QC_ENCHANT_LANGS.indexOf(cfg.lang))]+(QC_ENCHANT_RULES[key][0]>1||n>1?' '+(['','I','II','III','IV','V'][n]||n):'');
@@ -4004,7 +4018,7 @@ for(const tile of [456,457,458]){
  }
 }
 tex.needsUpdate=true;
-const qcCauldronBottles=new Set([QC_WEAKNESS_POTION,QC_LEAP_POTION,QC_WATER_FLASK,QC_PEARL_FLASK,QC_LAVA_FLASK,QC_DRAGON_FLASK,QC_AWKWARD,QC_HEAL_POTION,QC_SWIFT_POTION,QC_FIRE_POTION,QC_NIGHT_POTION,QC_POWER_POTION,QC_POISON_POTION,QC_FREEZE_POTION,QC_REGEN_POTION,QC_ABSORB_POTION,QC_RESIST_POTION]);
+const qcCauldronBottles=new Set([QC_WITHER_POTION,QC_WEAKNESS_POTION,QC_LEAP_POTION,QC_WATER_FLASK,QC_PEARL_FLASK,QC_LAVA_FLASK,QC_DRAGON_FLASK,QC_AWKWARD,QC_HEAL_POTION,QC_SWIFT_POTION,QC_FIRE_POTION,QC_NIGHT_POTION,QC_POWER_POTION,QC_POISON_POTION,QC_FREEZE_POTION,QC_REGEN_POTION,QC_ABSORB_POTION,QC_RESIST_POTION]);
 const qcCauldronBuckets=new Map([[QC_WATER_BUCKET,QC_WATER_FLASK],[QC_PEARL_BUCKET,QC_PEARL_FLASK],[QC_LAVA_BUCKET,QC_LAVA_FLASK]]);
 const qcCauldronBucketByFlask=new Map([...qcCauldronBuckets].map(([a,b])=>[b,a]));
 const qcArmorDye=(id,row)=>QC_LEATHER_ARMOR.includes(+id)&&qcCauldronDyes.has(row?.d)?row.d:0;
@@ -4069,7 +4083,7 @@ function qcCauldronUse(id){
  if(n)showItemToast(qc13Text('Cauldron','Котёл','Казан','Caldero')+' · '+(tr().items[qcCauldronDyes.get(d)?.flask??kind]||'')+' '+n+'/3');
  return true;
 }
-const qcCauldronFluidTint=(id,d)=>qcCauldronDyes.get(d)?.hex??(id===QC_PEARL_FLASK?'#82c3c7':id===QC_DRAGON_FLASK?'#ac66cb':id===QC_AWKWARD?'#9180b8':id===QC_HEAL_POTION?'#dc5784':id===QC_SWIFT_POTION?'#5ddcdd':id===QC_LEAP_POTION?'#78b765':id===QC_FIRE_POTION?'#ef8f37':id===QC_NIGHT_POTION?'#6f76e0':id===QC_POWER_POTION?'#e44d68':id===QC_POISON_POTION?'#79bc4e':id===QC_FREEZE_POTION?'#a9eef9':id===QC_REGEN_POTION?'#f68dbf':id===QC_ABSORB_POTION?'#f9cf61':id===QC_RESIST_POTION?'#a7acdc':id===QC_WEAKNESS_POTION?'#9690a7':'#629ad0');
+const qcCauldronFluidTint=(id,d)=>qcCauldronDyes.get(d)?.hex??(id===QC_PEARL_FLASK?'#82c3c7':id===QC_DRAGON_FLASK?'#ac66cb':id===QC_AWKWARD?'#9180b8':id===QC_HEAL_POTION?'#dc5784':id===QC_SWIFT_POTION?'#5ddcdd':id===QC_LEAP_POTION?'#78b765':id===QC_FIRE_POTION?'#ef8f37':id===QC_NIGHT_POTION?'#6f76e0':id===QC_POWER_POTION?'#e44d68':id===QC_POISON_POTION?'#79bc4e':id===QC_WITHER_POTION?'#66536f':id===QC_FREEZE_POTION?'#a9eef9':id===QC_REGEN_POTION?'#f68dbf':id===QC_ABSORB_POTION?'#f9cf61':id===QC_RESIST_POTION?'#a7acdc':id===QC_WEAKNESS_POTION?'#9690a7':'#629ad0');
 function qcCauldronIcon(c,id){
  if(id===QC_CAULDRON){
   c.fillStyle='#232930';c.fillRect(4,5,24,22);c.fillRect(6,25,4,4);c.fillRect(22,25,4,4);
@@ -4738,6 +4752,7 @@ const qcPotionArt=new Map([
  [QC_NIGHT_POTION,[[4,4,2,2,6,8,10,10,10,10,8,6],'#b4b9f0','#343d91','#95abff',6]],
  [QC_POWER_POTION,[[6,6,4,4,6,8,8,10,10,10,10,10],'#e9bdab','#942d31','#ff7956',5]],
  [QC_POISON_POTION,[[4,4,2,2,4,8,10,12,12,10,8,6],'#c1f1ab','#428329','#a4ee58',5]],
+ [QC_WITHER_POTION,[[4,4,2,2,4,8,10,12,12,10,8,6],'#c3a5d5','#382b40','#66536f',5]],
  [QC_FREEZE_POTION,[[4,4,2,2,4,6,8,10,10,8,8,6],'#d7fcff','#3777b6','#9af3ff',5]],
  [QC_REGEN_POTION,[[4,4,2,2,4,6,8,10,10,10,8,6],'#f8bfd7','#af467e','#f68dbf',5]],
  [QC_ABSORB_POTION,[[4,4,2,2,6,8,10,12,10,8,6,4],'#ffedaf','#b48020','#f9cf61',5]],
@@ -6209,7 +6224,7 @@ const RECIPES=[
  for(const [ids,labels] of oakLabels)for(const id of ids)qcNameItem(id,labels);
 }
 const STACK_SIZE=64, QC_INVENTORY_CAP=36;
-const QC_STACK_SINGLES=new Set([QC_WEAKNESS_POTION,QC_LEAP_POTION,QC_SPYGLASS,QC_AWKWARD,QC_HEAL_POTION,QC_SWIFT_POTION,QC_FIRE_POTION,QC_NIGHT_POTION,QC_POWER_POTION,QC_POISON_POTION,QC_FREEZE_POTION,QC_REGEN_POTION,QC_ABSORB_POTION,QC_RESIST_POTION,...QC_STRONG_POTIONS.keys(),...QC_SPLASH_POTIONS.keys(),...QC16_LINGERING.keys()]);
+const QC_STACK_SINGLES=new Set([QC_WITHER_POTION,QC_WEAKNESS_POTION,QC_LEAP_POTION,QC_SPYGLASS,QC_AWKWARD,QC_HEAL_POTION,QC_SWIFT_POTION,QC_FIRE_POTION,QC_NIGHT_POTION,QC_POWER_POTION,QC_POISON_POTION,QC_FREEZE_POTION,QC_REGEN_POTION,QC_ABSORB_POTION,QC_RESIST_POTION,...QC_STRONG_POTIONS.keys(),...QC_SPLASH_POTIONS.keys(),...QC16_LINGERING.keys()]);
 const QC_STACK_FILLED_VESSELS=new Set([
  QC_WATER_BUCKET,QC_LAVA_BUCKET,QC_PEARL_BUCKET,QC_MILK_BUCKET,
  QC_HONEY_BOTTLE,QC_WATER_FLASK,QC_PEARL_FLASK,QC_DRAGON_FLASK,QC_LAVA_FLASK,...qcCauldronFlaskDyes.keys()
@@ -6803,7 +6818,7 @@ function qcCreativeInventoryGroups(creative=true){
   ['Brewing','Зельеварение','Зіллєваріння',[QC_CAULDRON,QC_LAVA_FLASK,...QC_BREW_LABELS.map(a=>a[0]),...qcCauldronFlaskDyes.keys()]],
   ['Workstations','Рабочие блоки','Робочі блоки',[29,30,QC15_SMOKER,QC15_BLAST_FURNACE,QC16_SMITH,QC16_FLETCH,QC16_CARTO,QC_STONECUTTER,QC_GRINDSTONE,QC_LOOM,QC_ARMOR_STAND]],
    ['Anvil & tags','Зачарования и бирки','Зачарування та бирки',[QC_ENCHANT_TABLE,QC_BOOKSHELF,QC15_LECTERN,453,481,...QC_ENCHANT_BOOKS.keys()]],
-  ['Plants','Растения','Рослини',[...qcCoralCatalog,QC_COBWEB,QC_END_SAPLING,QC_END_LEAVES,QC_END_GRASS,QC_END_MUSHROOM,QC_END_MUSHROOM_PALE,QC_SIFT_SAPLING,...qcHugeMushroomMaterial.keys(),QC_SUNFLOWER,QC_AZALEA_GREEN,QC_AZALEA_LEAVES,QC_FLOWERING_AZALEA_LEAVES,240,241,...qcRegionalPlantRows.map(a=>a[0]),QC_KELP,QC_TALL_GRASS,QC_FERN,QC_TALL_FERN,QC_DESERT_GRASS,QC_CACTUS_FLOWER,...QC_DYE_FLOWERS.map(v=>v[0]),...QC_FARM14_SEEDS.map(a=>a[0]),QC_WHEAT_SEEDS,QC_WHEAT,QC_LILY_PAD,567,43,44,45,91,...LEAF_IDS,61,62,75,76,QC_SPRUCE_SAPLING,77,81,102,117,237,255,158,556,QC_GLOW_BERRY,QC_PICKLE]],
+  ['Plants','Растения','Рослини',[QC_WITHER_ROSE,...qcCoralCatalog,QC_COBWEB,QC_END_SAPLING,QC_END_LEAVES,QC_END_GRASS,QC_END_MUSHROOM,QC_END_MUSHROOM_PALE,QC_SIFT_SAPLING,...qcHugeMushroomMaterial.keys(),QC_SUNFLOWER,QC_AZALEA_GREEN,QC_AZALEA_LEAVES,QC_FLOWERING_AZALEA_LEAVES,240,241,...qcRegionalPlantRows.map(a=>a[0]),QC_KELP,QC_TALL_GRASS,QC_FERN,QC_TALL_FERN,QC_DESERT_GRASS,QC_CACTUS_FLOWER,...QC_DYE_FLOWERS.map(v=>v[0]),...QC_FARM14_SEEDS.map(a=>a[0]),QC_WHEAT_SEEDS,QC_WHEAT,QC_LILY_PAD,567,43,44,45,91,...LEAF_IDS,61,62,75,76,QC_SPRUCE_SAPLING,77,81,102,117,237,255,158,556,QC_GLOW_BERRY,QC_PICKLE]],
   ['Glass & panes','Стекло и панели','Скло й панелі',[7,QC_CLEAR_PANE,...QC_STAINED_BLOCKS,...QC_STAINED_PANES,QC_IRON_BARS]],
   ['Wool & dyes','Шерсть и красители','Вовна й барвники',[38,40,41,42,46,47,405,406,...colorNames.map((_,i)=>120+i),...colorNames.map((_,i)=>140+i),QC_MAGENTA_WOOL,QC_MAGENTA_DYE]],
   ['Materials','Материалы','Матеріали',[QC_RS_QUARTZ,QC16_TEMPLATE,QC15_COAL_BLOCK,QC_HEART_OF_THE_SEA,QC_NAUTILUS_SHELL,QC_TURTLE_SCUTE,QC_TURTLE_EGG,QC_POPPED_CHORUS,QC_GLISTERING_MELON,...qcRawMetalChunkColors.keys(),QC_INK_SAC,QC_GLOW_INK_SAC,323,QC14_GOLD_NUGGET,...(typeof QC_COPPER_NUGGET==='number'?[QC_COPPER_NUGGET]:[]),QC_REDSTONE_DUST,QC_LAPIS,570,571,572,57,31,32,33,39,82,86,89,QC_EMERALD,94,95,96,98,QC_NETHERITE_SCRAP,QC_NETHERITE_INGOT,349,QC_CHARCOAL,QC_PEARLESCENT,QC_GLOW_DUST]]];
@@ -7117,7 +7132,7 @@ function qcTickChorus(dt){
  qcChorusCursor=near.length?(qcChorusCursor+count)%near.length:0;
 }
 
-const QC_NATIVE_PLANT_SOILS=new Map([[QC_WART,[198]],[QC_DESERT_GRASS,[5]],
+const QC_NATIVE_PLANT_SOILS=new Map([[QC_WITHER_ROSE,[1,2,5,55,106,198,199,201,202,207,229,235,QC_COARSE_DIRT,QC_ROOTED_DIRT,QC_SOUL_SOIL,QC_END_SOIL,...qcSiftLandPlantSoils]],[QC_WART,[198]],[QC_DESERT_GRASS,[5]],
  [208,[207,208,QC_END_SOIL]],[QC_CHORUS_FLOWER,[207,208,QC_END_SOIL]],
  [QC_END_SAPLING,[QC_END_SOIL]],[QC_END_GRASS,[207,QC_END_SOIL]],
  [QC_END_MUSHROOM,[207,QC_END_SOIL]],[QC_END_MUSHROOM_PALE,[207,QC_END_SOIL]],
@@ -7443,7 +7458,7 @@ function digTime(t,id){
   if(tool?.kind==='hoe')return Math.max(.055,.44/(tool.speed*factor));
   if(tool?.kind==='sword')return .26;
  }
- if(kind===tool?.kind&&tool)return Math.max(.055,time/(tool.speed*factor));
+ if(kind===tool?.kind&&tool)return Math.max(.055,(t===199?.65:time)/(tool.speed*factor));
  if(tool&&efficiency&&!kind)return Math.max(.055,time/factor);
  if(kind==='hoe'&&(id===37||tool?.kind==='sword')){
   const material=(SLAB_VARIANTS.get(t)||qcStairs.get(t)||qcWalls.get(t))?.block??t;
@@ -7534,7 +7549,7 @@ function updateShots(dt){
    return d?Math.hypot(m.x-o.x,m.z-o.z)<d.r+.22&&o.y>m.y-.18&&o.y<m.y+d.h+.22:Math.hypot(m.x-o.x,m.y+.7-o.y,m.z-o.z)<.8;
   });
   if(m?.qcType&&(m.qcType!=='iron_golem'||qcShotDamage(q,m)>0))qcMobProvoke(m,16,q.qc15Shooter);
-  if(m&&qcShotDamage(q,m)>0){m.hp-=qcMitigateDamage(m,qcShotDamage(q,m));if(q.fire)qcEnchantBurn(m);qcMarkMobHurt(m,.35);qcKnockMob(m,3.3);if(m.hp<=0)m.dead=.45;sfx('hit')}
+  if(m&&qcShotDamage(q,m)>0){m.hp-=qcMitigateDamage(m,qcShotDamage(q,m));if(q.fire)qcEnchantBurn(m);qcMarkMobHurt(m,.35);qcKnockMob(m,3.3);if(m.hp<=0){m.dead=.45;if(m.qcType==='wither_skeleton')m.qcPlayerLooting=0;}sfx('hit')}
    if(m||q.t<0||stopped){if(m&&m.hp>0&&QC16_TIPPED.has(q.arrowId))qcApplyPotion(q.arrowId,m);if(m||stopped)q.onImpact?.(o);spawnParticles(o.x-.5,o.y-.5,o.z-.5,arrow?'#b6d9e8':'#fff',5);disposeMesh(q.m,!arrow);shots.splice(i,1);break}
   }
  }
@@ -8040,9 +8055,9 @@ function qcFortuneDropCount(target,drop,tool,silk,luck,rand=Math.random){
  if(qcAmethystCluster(target))return kind==='pick'?4*(luck>0?Math.max(1,Math.floor(rand()*(luck+2))):1):2;
  if(target===QC_MELON)return Math.min(9,3+Math.floor(rand()*5)+qcFortuneExtra(kind==='axe'?luck:0,rand));
  if(target===467)return 2+Math.floor(rand()*3)+qcFortuneExtra(kind==='axe'?luck:0,rand);
- const base=target===QC_LAPIS_ORE||target===7907?3+Math.floor(rand()*3):qcDeepRedOre(target)?2+Math.floor(rand()*3):
+ const base=target===QC_LAPIS_ORE||target===7907?3+Math.floor(rand()*3):target===QC_RS_QUARTZ_ORE||qcDeepRedOre(target)?2+Math.floor(rand()*3):
   target===QC_NETHER_GOLD?2+Math.floor(rand()*5):1;
- const ore=qcDeepOreById.has(target)||qcRawOreDrops.has(target)||[24,88,QC_LAPIS_ORE,QC_REDSTONE_ORE,QC_EMERALD_ORE,QC_PEARL_ORE,QC_NETHER_GOLD].includes(target);
+ const ore=qcDeepOreById.has(target)||qcRawOreDrops.has(target)||[24,88,QC_LAPIS_ORE,QC_REDSTONE_ORE,QC_EMERALD_ORE,QC_PEARL_ORE,QC_NETHER_GOLD,QC_RS_QUARTZ_ORE].includes(target);
  return kind==='pick'&&ore&&luck?base*Math.max(1,Math.floor(rand()*(luck+2))):base;
 }
 function qcHarvestSnow(pos,target,tool){
@@ -8195,7 +8210,7 @@ function qcActImpl(put,done,frameChecked=false){
    if(critical)qcMeleeCritFx(m.x,m.y+(m.h??1)*.6,m.z,true);
    if(m.qcType)qcMobProvoke(m,17);
    else if(!m.hostile){m.yaw=Math.atan2(m.x-P.x,m.z-P.z);m.walk=true;m.timer=2.5}
-   if(m.hp<=0)m.dead=.45;
+   if(m.hp<=0){m.dead=.45;if(m.qcType==='wither_skeleton')m.qcPlayerLooting=qcEnchantments(wear).looting||0;}
    return true;
   }
  }
@@ -10607,7 +10622,7 @@ function qcSafeOverworldSpawn(){
 function qcResetRespawnPosition(q=qcSafeOverworldSpawn()){
  if(!q)return false;
  const [x,y,z]=q;qcDeathCause=null;P.qcEffectsMeta=Object.create(null);
- Object.assign(P,{x,y,z,vx:0,vy:0,vz:0,hp:20,hg:20,qcSat:0,air:10,fallPeak:null,lavaBurn:0,ground:false,fly:false,qcAbsorb:0,qcGoldenTime:0,qcRegen:0,qcRegenBeat:0,qcPoison:0,qcPoisonBeat:0,qcFireRes:0,qcResistance:0,qcSwift:0,qcJumpBoost:0,qcStrength:0,qcNightVision:0,qcFrozen:0,qcFrozenBeat:0,qcFireTime:0,qcFireBeat:0,qcSoulBurn:false,qcRot:0});
+ Object.assign(P,{x,y,z,vx:0,vy:0,vz:0,hp:20,hg:20,qcSat:0,air:10,fallPeak:null,lavaBurn:0,ground:false,fly:false,qcAbsorb:0,qcGoldenTime:0,qcRegen:0,qcRegenBeat:0,qcPoison:0,qcPoisonBeat:0,qcFireRes:0,qcResistance:0,qcSwift:0,qcJumpBoost:0,qcStrength:0,qcNightVision:0,qcFrozen:0,qcFrozenBeat:0,qcFireTime:0,qcFireBeat:0,qcSoulBurn:false,qcRot:0,qcWitherTime:0,qcWitherBeat:0,qcWitherBoss:false});
  bodyHeight=STAND_HEIGHT;qcPortalDelay=1.6;qcPortalMustLeave=true;dirty=true;updateStatsUI();return true;
 }
 click('respawn',async()=>{

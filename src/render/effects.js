@@ -24,7 +24,7 @@ function qc16PotionNames(){
 }
 const qc16PotionClouds=[];
 function qc16PotionAllowedForPlayer(cloud,id){
- return gamerules.pvp||!cloud.owner||cloud.owner===id||!['weakness','poison','freezing'].includes(qcPotionInfo(cloud.id)?.key);
+ return gamerules.pvp||!cloud.owner||cloud.owner===id||!['weakness','poison','freezing','wither'].includes(qcPotionInfo(cloud.id)?.key);
 }
 function qc16DeleteCloud(i){
  const [cloud]=qc16PotionClouds.splice(i,1);scene.remove(cloud.mesh);
@@ -89,13 +89,14 @@ const QC_EFFECTS={
  fire_resistance:{prop:'qcFireRes',max:1,color:'#ffc166',names:['Fire Resistance','Огнестойкость','Вогнестійкість','Resistencia al fuego'],aliases:['fire','огнестойкость']},
  night_vision:{prop:'qcNightVision',max:1,color:'#95abff',names:['Night Vision','Ночное зрение','Нічне бачення','Visión nocturna'],aliases:['night','ночное_зрение']},
  poison:{prop:'qcPotionPoison',max:4,color:'#a4ee58',names:['Poison','Отравление','Отруєння','Veneno'],aliases:['отравление']},
+ wither:{prop:'qcWitherTime',max:4,color:'#50425e',names:['Wither','Иссушение','Висушення','Wither'],aliases:['wither_effect','иссушение','висушення']},
  freezing:{prop:'qcFrozen',max:1,color:'#9af3ff',names:['Freezing','Замерзание','Замерзання','Congelación'],aliases:['freeze','замерзание']},
  regeneration:{prop:'qcRegen',max:4,color:'#f68dbf',names:['Regeneration','Регенерация','Регенерація','Regeneración'],aliases:['regen','регенерация']},
  absorption:{prop:'qcGoldenTime',max:4,color:'#f9cf61',names:['Absorption','Поглощение','Поглинання','Absorción'],aliases:['поглощение']},
  resistance:{prop:'qcResistance',max:4,color:'#a7acdc',names:['Resistance','Сопротивление','Опір','Resistencia'],aliases:['damage_resistance','сопротивление']}
 };
 const QC_BASIC_POTION_EFFECTS=new Map([
- [QC_WEAKNESS_POTION,['weakness',75]],
+ [QC_WEAKNESS_POTION,['weakness',75]],[QC_WITHER_POTION,['wither',12]],
  [QC_LEAP_POTION,['jump_boost',75]],
  [QC_HEAL_POTION,['healing',0]],[QC_PEARL_FLASK,['healing',0]],[QC_SWIFT_POTION,['speed',75]],[QC_POWER_POTION,['strength',65]],
  [QC_FIRE_POTION,['fire_resistance',90]],[QC_NIGHT_POTION,['night_vision',75]],[QC_POISON_POTION,['poison',22]],
@@ -133,6 +134,7 @@ function qcPoisonEvery(t){return 1.6/Math.max(1,qcEffectLevel(t,'poison'))}
 const qcSpectatorEffects=new Set(['night_vision','speed']);
 function qcApplyEffect(t,key,level,seconds,hidden=false,force=false,scale=1,base=0){
  const d=QC_EFFECTS[key],self=t===P;if(!d||(self&&gameMode==='spectator'&&(!force||!qcSpectatorEffects.has(key)))||!(t.hp>0)||t.dead)return false;
+ if(key==='wither'&&!force&&['wither','wither_skeleton'].includes(t.qcType))return false;
  level=Math.max(1,Math.min(d.max,level|0));
  if(key==='healing'){
   t.hp=Math.min(self?20:qcPotionMaxHP(t),t.hp+Math.max(1,Math.round((base===QC_PEARL_FLASK?4:level===1?7:13)*scale)));
@@ -153,6 +155,7 @@ function qcApplyEffect(t,key,level,seconds,hidden=false,force=false,scale=1,base
  if(key==='poison'&&!old){if(self)t.qcPoisonBeat=0;else t.qcPotionPoisonBeat=0}
  if(key==='regeneration'&&!old)t.qcRegenBeat=0;
  if(key==='freezing'&&!old)t.qcFrozenBeat=0;
+ if(key==='wither'&&!old){t.qcWitherBeat=0;t.qcWitherBoss=false;}
  if(self)updateStatsUI();dirty=true;return true;
 }
 function qcApplyPotion(id,target=P,scale=1){
@@ -175,6 +178,7 @@ function qcRemoveEffects(t,key){
   if(name==='poison')t[t===P?'qcPoisonBeat':'qcPotionPoisonBeat']=0;
   if(name==='regeneration')t.qcRegenBeat=0;
   if(name==='freezing')t.qcFrozenBeat=0;
+  if(name==='wither'){t.qcWitherBeat=0;t.qcWitherBoss=false;}
  }
  if(t===P&&!key)t.qcRot=0;
  dirty=true;
@@ -240,9 +244,28 @@ function qcStepEffectBubbles(dt){
 function qcPotionMaxHP(m){
  return m.qcPotionMaxHp??QC_TYPES[m.qcType]?.hp??mobMaxHp(m.kind,m.hostile);
 }
+function qcStepWither(t,dt){
+ if(t.hp<=0||t.dead)return;
+ const rose=get(Math.floor(t.x),Math.floor(t.y+.13),Math.floor(t.z))===QC_WITHER_ROSE;
+ if(rose&&qcEffectTime(t,'wither')<1.4)qcApplyEffect(t,'wither',1,2.5);
+ const active=Math.min(dt,t.qcWitherTime||0);
+ if(active<=0)return;
+ const interval=1/Math.max(1,qcEffectLevel(t,'wither'));
+ t.qcWitherBeat=(t.qcWitherBeat||0)+active;t.qcWitherTime=Math.max(0,t.qcWitherTime-dt);
+ if(t.qcWitherBeat>=interval){
+  t.qcWitherBeat%=interval;
+  if(t===P)damagePlayer(1,true,null,'wither');
+  else{t.hp-=qcMitigateDamage(t,1);qcMarkMobHurt(t,.26);
+   if(t.hp<=0){t.dead=.45;t.qcWitherKilled=!!t.qcWitherBoss;}
+  }
+ }
+ if(t.qcWitherTime<=0){t.qcWitherBeat=0;t.qcWitherBoss=false;}
+ dirty=true;
+}
 function qcStepMobElixirs(m,dt){
+ qcStepWither(m,dt);if(m.dead)return;
  const regen=Math.min(dt,m.qcRegen||0);
- for(const k of QC_MOB_ELIXIRS)if(m[k]>0)m[k]=Math.max(0,m[k]-dt);
+ for(const k of QC_MOB_ELIXIRS)if(k!=='qcWitherTime'&&m[k]>0)m[k]=Math.max(0,m[k]-dt);
  if(!(m.qcGoldenTime>0))m.qcAbsorb=0;
  if(regen>0&&m.hp>0){m.qcRegenBeat=(m.qcRegenBeat||0)+regen;if(m.qcRegenBeat>=qcRegenEvery(m)){m.qcRegenBeat%=qcRegenEvery(m);m.hp=Math.min(qcPotionMaxHP(m),m.hp+1)}}
  if(!(m.qcRegen>0))m.qcRegenBeat=0;

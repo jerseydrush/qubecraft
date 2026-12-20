@@ -187,22 +187,51 @@ function qcSubstrateTone(name,f,v){
  }
 }
 const QC_DIM_SOUND={
- 'Nether Wastes':{base:54,wind:237,air:.03,interval:5.3},
- 'Soul Sand Valley':{base:43,wind:165,air:.039,interval:6.8,notes:[0,1,7]},
- 'Basalt Deltas':{base:48,wind:510,air:.047,interval:3.8,notes:[0,3,6]},
- 'Warped Forest':{base:65,wind:355,air:.015,interval:4.7,notes:[0,2,7,13]},
- 'Crimson Forest':{base:58,wind:306,air:.025,interval:5.2,notes:[0,3,7,10]},
+ 'Nether Wastes':{base:54,wind:237,air:.034,interval:4.6,cue:'embers'},
+ 'Soul Sand Valley':{base:43,wind:165,air:.043,interval:5.4,notes:[0,1,7],cue:'wind'},
+ 'Basalt Deltas':{base:48,wind:510,air:.047,interval:3.5,notes:[0,3,6],cue:'basalt'},
+ 'Warped Forest':{base:65,wind:355,air:.019,interval:4.5,notes:[0,2,7,13],cue:'echo'},
+ 'Crimson Forest':{base:58,wind:306,air:.029,interval:4.2,notes:[0,3,7,10],cue:'spores'},
  'End Barrens':{base:59,wind:184,air:.005,bed:.011,interval:8.3},
  'Pearl Shoals':{base:112,wind:455,air:.02,interval:3.8,notes:[0,5,9,12]},
  'Crimson Isles':{base:103,wind:660,air:.012,interval:4.8,notes:[0,4,7,11]},
  'Turquoise Groves':{base:121,wind:815,air:.01,interval:4.4,notes:[0,2,7,9]}
 };
+function qcNetherAirCue(from,to,duration,amp,delay,bus){
+ const t=audio.currentTime+delay,source=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();
+ source.buffer=qcNoiseBuffer();source.loop=true;filter.type='bandpass';filter.Q.value=.9;
+ filter.frequency.setValueAtTime(from,t);filter.frequency.exponentialRampToValueAtTime(to,t+duration);
+ gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(amp,t+duration*.26);
+ gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+ source.connect(filter).connect(gain).connect(bus);
+ source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()};
+ source.start(t,Math.random()*.35);source.stop(t+duration+.02);
+}
 function qcDimensionTone(p,f,pick){
  const amp=.021*cfg.amb,bus=ambGain;
  // Events route through the existing live-world fade bus. Radically different registers and envelopes.
  if(p.dimension==='nether'){
-  qcChime(p.base*2,.71,amp*2.2,0,'triangle',bus);
-  for(let i=0;i<3;i++)qcChime(p.base*(2.09+i*.71),.10+i*.018,amp*(1-.18*i),i*.084,i===1?'triangle':'sawtooth',bus);
+  const vary=.85+Math.random()*.30;
+  switch(p.cue){
+  case 'wind':
+   qcNetherAirCue(220*vary,450*vary,1.18,amp*2,0,bus);
+   qcChime(117*vary,.95,amp*.74,.12,'sine',bus);break;
+  case 'basalt':
+   for(let i=0;i<3;i++)qcNetherAirCue((620-i*110)*vary,190,.11+i*.03,amp*(2-i*.4),i*.096,bus);
+   qcChime(62*vary,.36,amp*1.4,.15,'triangle',bus);break;
+  case 'echo':
+   qcChime(f*.81*vary,.77,amp*1.45,0,'sine',bus);
+   qcChime(f*1.23*vary,.94,amp*.75,.23,'sine',bus);
+   qcChime(f*.81*vary,.62,amp*.44,.44,'triangle',bus);break;
+  case 'spores':
+   qcNetherAirCue(790*vary,405,.72,amp*1.65,0,bus);
+   qcChime(f*.43*vary,.56,amp*.94,.11,'triangle',bus);
+   qcNetherAirCue(1050*vary,820,.14,amp*.95,.28,bus);break;
+  default:
+   qcChime(p.base*1.64*vary,.75,amp*1.55,0,'triangle',bus);
+   qcNetherAirCue(1060*vary,390,.27,amp*1.65,.11,bus);
+   qcNetherAirCue(820*vary,330,.15,amp*1.15,.34,bus);break;
+  }
  }else if(p.dimension==='end'){
   qcChime(f*.65,1.43,amp*1.5,0,'sine',bus);
   qcChime(f*.65*1.008,1.34,amp,.09,'sine',bus);

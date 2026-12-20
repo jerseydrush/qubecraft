@@ -234,7 +234,7 @@ function qcGameFrame(t){
  qcRepeatHeldThrow(t);
  const finished=qcTickSubsteps(simDt,step=>{
   qcTickClock+=step*1000;
-  if(playing&&qc15Guest()&&qc15Room.ready){physics(step);updateMining(step);qcStepPlayerArrows(step)}
+  if(playing&&qc15Guest()&&qc15Room.ready){physics(step);updateMining(step);qcStepPlayerArrows(step);if(P.qcWitherTime>0)P.qcWitherTime=Math.max(0,P.qcWitherTime-step);}
   if(!qc15Guest()&&(playing||qc15Room?.host)&&!qc15Room?.awaitingDisk&&!qc15Room?.restoringDisk){
    qcLeadBegin();
    if(playing){if(qcStepDimension(step))return false;physics(step)}
@@ -252,7 +252,7 @@ function qcGameFrame(t){
    stepFurnaces(step);qcStepBrewing(step);qcStepCopper(step);
    if(playing||qcBookDialog||qc15Room?.host||qcChestOpen?.id===QC_TRAPPED_CHEST||qcRSTrappedSignals.size)qcRedstoneTick(step);
   }
-  qcCampfireSmoke(step);updateParticles(step);qcStepEffectBubbles(step);
+  qcCampfireSmoke(step);qcNetherMotes(step);updateParticles(step);qcStepEffectBubbles(step);
   return !qcTickFrozen;
  });
  if(!finished&&qcWorldLoading)return;
