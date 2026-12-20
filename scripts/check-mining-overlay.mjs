@@ -53,6 +53,86 @@ try{
  await cdp("Page.navigate",{url},sessionId);
  await poll(()=>run("typeof qc15NetTick==='function'&&typeof qcDrawMiningDecal==='function'"));
  await run("qcEnterWorld([true,null,18631,'survival',{type:'flat',structures:false,biome:'Plains',difficulty:'peaceful',allowCheats:true}],'overworld')");
+ const center=await run('('+function(){
+  cfg.captureMouse=false;show(true);canvas.focus({preventScroll:true});
+  window.mineFixture={
+   w:160,h:120,
+   base:[40,37,40],first:null,
+   prepare(kind,id,tool,lit){
+    const [x,y,z]=this.base;
+    this.first=null;mining=false;qcClearMiningProgress();cfg.captureMouse=false;show(true);canvas.focus({preventScroll:true});
+    for(let dx=-3;dx<=3;dx++)for(let dz=-2;dz<=4;dz++)setBlock(x+dx,y-2,z+dz,3,true);
+    setBlock(x,y,z,0,true);setBlock(x,y,z-1,0,true);setBlock(x,y-1,z,2,true);
+    if(kind==='slab')id=Array.from(SLAB_VARIANTS).find(([,v])=>!v.top)[0];
+    if(kind==='stairs')id=Array.from(qcStairs.values())[0].stairs;
+    if(kind==='fern')id=QC_FERN;
+    if(kind==='bell')id=QC_VILLAGE_BELL;
+    if(kind==='rod')id=QC_END_ROD;
+    if(kind==='ladder'){
+     id=Array.from(qcLadders.keys())[0];
+     const facing=qcTorchDirections.findIndex(v=>v&&v[0]===0&&v[1]===1);
+     setBlock(x,y,z-1,3,true);setBlock(x,y,z,id,true,facing);
+    }else setBlock(x,y,z,id,true);
+    setBlock(x+2,y-1,z+1,3,true);setBlock(x+2,y,z+1,lit?35:0,true);
+    if(tool){if(!P.inv[tool])giveToHotbar(tool,1);activeSlot=hotbar.indexOf(tool);}else activeSlot=hotbar.findIndex(v=>!v);
+    renderBar();
+    Object.assign(P,{x:x+.5,y:y-1,z:z+3.5,yaw:0,pitch:kind==='slab'||kind==='stairs'||kind==='rod'||kind==='bell'?-.14:kind==='fern'?-.10:0,ground:true,vx:0,vy:0,vz:0});
+    qcRenderPlayerView(false,performance.now(),.016);
+    qc15WarmTallColumn((x/C|0)+(z/C|0)*CHUNKS);
+    const geo=qcBuildMeshRows(x/C|0,z/C|0,null,false,true,new Map([[(x%C)*C+z%C,[y]]]),false,true,y,y+1).next().value;
+    return {ray:ray()?.c,live:qcLiveInput(),pointer:qcDesktopPointer,id:hotbar[activeSlot],counts:geo.map(v=>v.i.length),block:get(x,y,z),dig:digTime(id,tool)};
+   },
+   snap(checkOcclusion=false){
+    const [x,y,z]=this.base;
+    const mesh=qcMiningDecal;
+    const result={mining,playing,progress:qcMineProgress,shown:!!mesh?.visible,count:mesh?.geometry.index?.count??0,hit:ray()?.c};
+    if(!mesh?.visible)return result;
+    const {w,h}=this,target=new THREE.WebGLRenderTarget(w,h),a=new Uint8Array(w*h*4),b=new Uint8Array(w*h*4),saved=renderer.getRenderTarget();
+    function sample(arr){renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.readRenderTargetPixels(target,0,0,w,h,arr)}
+    try{sample(a);mesh.visible=false;sample(b)}finally{mesh.visible=true;renderer.setRenderTarget(saved);target.dispose()}
+    let changed=0;
+    for(let i=0;i<a.length;i+=4)if(Math.max(Math.abs(a[i]-b[i]),Math.abs(a[i+1]-b[i+1]),Math.abs(a[i+2]-b[i+2]))>=10)changed++;
+    let occluded=null;
+    if(checkOcclusion){
+     const wall=new THREE.Mesh(new THREE.PlaneGeometry(1.6,1.6),new THREE.MeshBasicMaterial({color:0xbb3131}));
+     wall.position.set(x+.5,y+.50,z+1.45);scene.add(wall);
+     // Re-create the offscreen target after the normal sample disposed it.
+     const masked=new THREE.WebGLRenderTarget(w,h);
+     try{
+      renderer.setRenderTarget(masked);renderer.render(scene,camera);renderer.readRenderTargetPixels(masked,0,0,w,h,a);
+      mesh.visible=false;renderer.render(scene,camera);renderer.readRenderTargetPixels(masked,0,0,w,h,b);
+      occluded=a.reduce((n,v,i)=>n+ +(v!==b[i]),0);
+     }finally{mesh.visible=true;wall.removeFromParent();wall.geometry.dispose();wall.material.dispose();renderer.setRenderTarget(saved);masked.dispose();}
+    }
+    return {...result,changed,occluded};
+   }
+  };
+  window.mineFixture.originalDraw=qcDrawMiningDecal;
+  qcDrawMiningDecal=(h,enabled)=>{
+   window.mineFixture.originalDraw(h,enabled);
+   if(qcMiningDecal?.visible&&!window.mineFixture.first)window.mineFixture.first=window.mineFixture.snap(window.mineFixture.occlusion);
+  };
+  return {x:innerWidth/2,y:innerHeight/2};
+ }.toString()+')()');
+
+ const liveReport=[];
+ for(const [name,id,tool,lit] of [['gravel',64,0,false],['stone',3,0,false],['log',8,0,false],['stone+torch',3,0,true],['wood+torch',8,0,true],['gravel+torch',64,0,true],['pick+stone+torch',3,12,true],['glass+torch',7,0,true],['ice',56,0,true],['slab',0,0,true],['stairs',0,0,true],['ladder',0,0,true],['rod',0,0,true],['bell',0,0,true],['fern',0,0,true]]){
+  const prep=await run('mineFixture.occlusion='+String(name==='stone+torch')+';mineFixture.prepare('+[JSON.stringify(name),id,tool,lit].join(',')+')');
+  await cdp('Input.dispatchMouseEvent',{type:'mousePressed',...center,button:'left',buttons:1,clickCount:1},sessionId);
+  let first;
+  try{first=await poll(()=>run('mineFixture.first'),3500)}catch{first=await run('mineFixture.snap()')}
+  await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',...center,button:'left',buttons:0,clickCount:1},sessionId);
+  liveReport.push({name,prep,first});
+ }
+ console.log('Held mouse, real world scene:',JSON.stringify(liveReport));
+ for(const {name,prep,first} of liveReport){
+  assert.deepEqual(prep.ray,[40,37,40],name);
+  assert(first.shown&&first.count>0&&first.changed>0,name+': '+JSON.stringify(first));
+ }
+ assert.equal(liveReport.find(r=>r.name==='stone+torch').first.occluded,0);
+ assert(liveReport.find(r=>r.name==='fern').prep.dig<=.055);
+ await run('qcDrawMiningDecal=mineFixture.originalDraw');
+
  const results=await run("("+async function(){
   renderer.setAnimationLoop(null);
   show(true);const x=40,y=32,z=40;
@@ -98,6 +178,16 @@ try{
   const released=!qcMiningDecal.visible&&qcMineProgress===0;
   setBlock(...block,11);mining=true;updateMining(.10);qcDrawMiningDecal(ray(),true);
   const protectedClean=get(...block)===11&&!qcMiningDecal.visible&&qcMineProgress===0;
+  // One or more simulation substeps may finish a quick dig before the renderer runs.
+  // It must survive for a drawn feedback frame, and then break normally.
+  setBlock(...block,QC_FERN,true);
+  P.y=y+.5-playerHeight()+.2;
+  mining=true;updateMining(.05);updateMining(.05);
+  const quickPending=get(...block)===QC_FERN&&qcMineProgress===1;
+  qcDrawMiningDecal(ray(),true);
+  const quickRendered=qcMiningDecal.visible&&qcMiningStage.value===9;
+  updateMining(.05);qcDrawMiningDecal(ray(),true);
+  const quickBroke=get(...block)===0&&!qcMiningDecal.visible;
   const ladder=Array.from(qcLadders.keys())[0],ladderChecks=[];
   for(let dir=1;dir<=4;dir++){
    const [dx,dz]=qcTorchDirections[dir],lx=48+dir*3,lz=48;
@@ -111,12 +201,12 @@ try{
    ladderChecks.push(betweenRungs&&get(...cell)===0&&get(...mounting)===3);
    setBlock(...mounting,0);
   }
-  return {initial,afterSwing,repeated,first,last,progressed,broken,partial,released,protectedClean,ladderChecks};
+  return {initial,afterSwing,repeated,first,last,progressed,broken,partial,released,protectedClean,quickPending,quickRendered,quickBroke,ladderChecks};
  }.toString()+")()");
  assert.deepEqual(results.initial,{visible:true,stage:0,cross:true},JSON.stringify(results));
  assert(results.afterSwing<.035&&results.repeated,JSON.stringify(results));
  assert(results.first>0&&results.last>results.first*1.8,JSON.stringify(results));
- assert(results.progressed&&results.broken&&results.partial&&results.released&&results.protectedClean,JSON.stringify(results));
+ assert(results.progressed&&results.broken&&results.partial&&results.released&&results.protectedClean&&results.quickPending&&results.quickRendered&&results.quickBroke,JSON.stringify(results));
  assert.deepEqual(results.ladderChecks,[true,true,true,true]);
  assert.deepEqual(log,[]);
  console.log('PASS shaped mining decal visible in WebGL and advancing, hold swings repeat, mining release and protected blocks clear the overlay');

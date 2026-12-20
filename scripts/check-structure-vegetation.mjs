@@ -62,6 +62,7 @@ try {
  const browser=await page();
  const result=await browser(async()=>{
   const brokenTree=[24,31,24],intactTree=[54,31,24],rootless=[24,27,55],cut=[54,27,55],intact=[75,27,55];
+  const fallenPumpkin=[24,31,77],intactPumpkin=[54,33,77],lostMelon=[75,28,77],structureLantern=[100,34,77];
   const prune=qcPruneStructureVegetation,world=[true,null,41853,'creative',{type:'flat',biome:'Plains',structures:false,allowCheats:true}];
   let hiveKey,safeHiveKey,observed=[];
   qcPruneStructureVegetation=()=>{
@@ -81,6 +82,18 @@ try {
     if(!qcCactusBloom(x,y+3,z))throw Error('Natural cactus fixture unavailable');
     data[idx(x,y+3,z)]=QC_CACTUS_FLOWER;
    }
+   const biome=worldConfig.biome;worldConfig.biome='Winter';worldConfig.type='biome';
+   try{
+    for(const [x,y,z] of [fallenPumpkin,intactPumpkin,lostMelon])qcBuild(x,y-1,z,1);
+    qcSetWildFarmFruit(...fallenPumpkin,QC_PUMPKIN);
+    qcSetWildFarmFruit(...intactPumpkin,QC_PUMPKIN);
+    qcSetWildFarmFruit(...lostMelon,QC_MELON);
+   }finally{worldConfig.biome=biome;worldConfig.type=type;}
+   const pumpkinCap=[fallenPumpkin[0],fallenPumpkin[1]+1,fallenPumpkin[2]];
+   if(!Object.hasOwn(edits,idx(...fallenPumpkin))&&get(...pumpkinCap)!==83)throw Error('Snowy native pumpkin fixture unavailable');
+   qcBuild(fallenPumpkin[0],fallenPumpkin[1]-1,fallenPumpkin[2],0);
+   qcBuild(lostMelon[0],lostMelon[1]-1,lostMelon[2],0);
+   qcBuild(...structureLantern,QC_JACK_O_LANTERN);
    // A structure beam replaces the same wood ID; geometric ID alone does not preserve tree ownership.
    qcBuild(...brokenTree,8);
    qcBuild(rootless[0],rootless[1]-1,rootless[2],0);
@@ -92,7 +105,8 @@ try {
     intactHive:data[safeHiveKey]===567&&qcGeneratedHives.has(safeHiveKey),
     rootless:column(rootless).every(id=>id===0),
     clipped:column(cut).join(',')==='61,4,0,0',
-    intact:column(intact).join(',')===[61,61,61,QC_CACTUS_FLOWER].join(',')
+    intact:column(intact).join(',')===[61,61,61,QC_CACTUS_FLOWER].join(','),
+    fruits:get(...fallenPumpkin)===0&&get(...pumpkinCap)===0&&get(...lostMelon)===0&&get(...intactPumpkin)===QC_PUMPKIN&&get(...structureLantern)===QC_JACK_O_LANTERN
    });
   };
   try{
@@ -101,15 +115,17 @@ try {
    const restored=structuredClone(worldPayload());
    const playerCactus=idx(rootless[0],rootless[1]+1,rootless[2]);
    restored.edits[playerCactus]=61;restored.edits[hiveKey]=567;restored.qcHives[hiveKey]=27;
+   restored.edits[idx(...fallenPumpkin)]=QC_PUMPKIN;restored.edits[idx(fallenPumpkin[0],fallenPumpkin[1]+1,fallenPumpkin[2])]=83;
    if(!await qcEnterWorld([true,restored],'overworld'))throw Error('Vegetation save unavailable');
    if(data[playerCactus]!==61||data[hiveKey]!==567||qcHives.get(hiveKey)!==27||qcGeneratedHives.has(hiveKey))throw Error('Player edits lost or treated as native');
+   if(get(...fallenPumpkin)!==QC_PUMPKIN||get(fallenPumpkin[0],fallenPumpkin[1]+1,fallenPumpkin[2])!==83)throw Error('Player-placed unsupported pumpkin or snow edit lost');
    return observed;
   }finally{qcPruneStructureVegetation=prune}
  });
  assert.equal(result.length,2);
  for(const pass of result)for(const [name,ok] of Object.entries(pass))assert.equal(ok,true,name);
  assert.deepEqual(log,[]);
- console.log('PASS real generator cactus/hive ownership, structure clipping, flowers and safe plants, saved edit/honey preservation');
+ console.log('PASS real generator cactus/hive/pumpkin/melon ownership, structure clipping, dependent snow, intact fruit, lantern, and saved edit/honey preservation');
 } finally {
  if(ws?.readyState===1)ws.send(JSON.stringify({id:99999999,method:'Browser.close'}));
  if(child.exitCode===null)await Promise.race([once(child,'exit'),pause(1500)]).catch(()=>{});

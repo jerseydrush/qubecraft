@@ -607,7 +607,7 @@ function qcStepCane(dt){
  }
 }
 // Track generator-owned cells only; saved and manually placed blocks are applied later.
-const qcNativeCactusColumns=new WeakMap();
+const qcNativeCactusColumns=new WeakMap(),qcNativeFarmFruits=new WeakMap();
 function qcWriteNativeCactus(x,y,z){
  const limit=Math.min(H,y+3);
  for(let h=y;h<limit;h++)data[idx(x,h,z)]=61;
@@ -627,6 +627,13 @@ function qcPruneStructureVegetation(){
   if(!joined&&inside(x,limit,z)&&get(x,limit,z)===QC_CACTUS_FLOWER)data[idx(x,limit,z)]=0;
  }
  qcNativeCactusColumns.delete(data);
+ const fruits=qcNativeFarmFruits.get(data);
+ if(fruits)for(const [k,{fruit,support,snow}] of fruits){
+  if(data[k]===fruit&&qcFarmSurfaceSoil(data[support]))continue;
+  if(data[k]===fruit)data[k]=0;
+  if(snow!==null&&data[snow]===83)data[snow]=0;
+ }
+ qcNativeFarmFruits.delete(data);
  for(const [k,{support,id,tree}] of qcGeneratedHiveSupports){
   if(data[k]===567&&data[support]===id&&!tree?.removed)continue;
   if(data[k]===567)data[k]=0;
@@ -984,6 +991,7 @@ function qcTridentRelease(source){
   P.ground=false;P.fallPeak=null;
   qcWithOffHand(off,()=>qcWearItem(QC_TRIDENT));sfx('splash');handSwing=.24;save();return;
  }
+ if(qcTridentShots.length>=48)return;
  const m=qcTridentModel(),v=d.multiplyScalar(15+10*k),recoverable=gameMode==='survival';
  m.position.copy(qcEyeOrigin()).addScaledVector(d,.19/Math.max(1,v.length()));
  qcOrientArrow(m,v);scene.add(m);
@@ -1050,18 +1058,20 @@ function qcTridentTick(dt){
   else{P.ground=false;P.vy=0;P.fallPeak=null;}
  }
  for(let i=qcTridentShots.length-1;i>=0;i--){
-  const q=qcTridentShots[i],p=q.m.position;q.t-=dt;
+  const q=qcTridentShots[i],p=q.m.position;
   if(q.returning){
+   q.t-=dt;
    const owner=typeof qc15TridentOwner==='function'&&qc15TridentOwner(q),v=qcTridentReturnPoint??=new THREE.Vector3();
    if(owner)v.copy(owner);else v.set(P.x,P.y+eyeOffset,P.z);
    v.sub(p);const d=v.length(),step=(8+q.loyalty*4)*dt;
    if(d<.65||q.t<=0){if(!(typeof qc15TridentCredit==='function'&&qc15TridentCredit(q)))giveToHotbar(QC_TRIDENT,1,q.wear);qcTridentRemove(i);dirty=true;save();continue}
    qcOrientArrow(q.m,v);p.addScaledVector(v,Math.min(d,step)/d);continue;
   }
-  q.v.y-=dt*8.7;qcOrientArrow(q.m,q.v);
-  const steps=Math.max(1,Math.ceil(q.v.length()*dt/.23)),before=qcTridentPrevPoint??=new THREE.Vector3();
+  const steps=Math.max(1,Math.ceil(q.v.length()*dt/.23)),before=qcTridentPrevPoint??=new THREE.Vector3(),slice=dt/steps;
   for(let step=0;step<steps;step++){
-   before.copy(p);p.addScaledVector(q.v,dt/steps);
+   if(!qcBubbleProjectileMotion(q,p,slice,8.7))q.t-=slice;
+   if(q.qcBubbleHeld&&qcBubbleTouchedPlayer(p)){qcTridentLand(i,p);break}
+   qcOrientArrow(q.m,q.v);before.copy(p);p.addScaledVector(q.v,slice);
    const x=Math.floor(p.x),y=Math.floor(p.y),z=Math.floor(p.z);
    const impact=qcBoltImpact(QC_TRIDENT,before,p,q.v);
    if(impact){
@@ -1534,12 +1544,13 @@ function qcEatGoldenApple(id,audio=true){
  const enchanted=id===QC_ENCHANTED_APPLE;
  if(gameMode==='survival'){
   qcTakeInvStack(id,qcHeldStack(id),1);P.hg=Math.min(20,P.hg+(enchanted?7:5));P.hp=Math.min(20,P.hp+(enchanted?3:1));
-  P.qcAbsorb=Math.max(P.qcAbsorb||0,enchanted?16:4);P.qcGoldenTime=Math.max(P.qcGoldenTime||0,enchanted?140:80);
-  P.qcRegen=Math.max(P.qcRegen||0,enchanted?20:7);P.qcRegenBeat=0;
-  qcSetEffectMeta(P,'absorption',Math.max(1,Math.min(4,Math.ceil(P.qcAbsorb/4))),false);
-  if(enchanted){qcApplyEffect(P,'fire_resistance',1,120);qcApplyEffect(P,'resistance',1,120)}
-  dirty=true;renderBar();updateStatsUI();
+  renderBar();
  }
+ P.qcAbsorb=Math.max(P.qcAbsorb||0,enchanted?16:4);P.qcGoldenTime=Math.max(P.qcGoldenTime||0,enchanted?140:80);
+ P.qcRegen=Math.max(P.qcRegen||0,enchanted?20:7);P.qcRegenBeat=0;
+ qcSetEffectMeta(P,'absorption',Math.max(1,Math.min(4,Math.ceil(P.qcAbsorb/4))),false);
+ if(enchanted){qcApplyEffect(P,'fire_resistance',1,120);qcApplyEffect(P,'resistance',1,120)}
+ dirty=true;updateStatsUI();
  if(audio)sfx('eat');haptic();
 }
 function qcMitigateDamage(t,amt){
@@ -2210,12 +2221,15 @@ function qcFarmFruitSpot(x,y,z,fruit){
 }
 function qcSetWildFarmFruit(x,y,z,fruit){
  const k=idx(x,y,z);data[k]=fruit;
+ let fruits=qcNativeFarmFruits.get(data);
+ if(!fruits)qcNativeFarmFruits.set(data,fruits=new Map());
+ const record={fruit,support:idx(x,y-1,z),snow:null};fruits.set(k,record);
  if(fruit!==QC_PUMPKIN||!inside(x,y+1,z))return;
  const capKey=idx(x,y+1,z),biome=getBiome(x,z);
  // Preserve explicit removals and placements at either voxel on saved maps.
  if(get(x,y+1,z)||Object.hasOwn(edits,k)||Object.hasOwn(edits,capKey))return;
  const snow=biome==='Winter'||biome==='Mountains'&&y-1>=37+qcOverworldReliefShift()+Math.sin((x+z)/6)*5;
- if(snow)data[capKey]=83;
+ if(snow){data[capKey]=83;record.snow=capKey;}
 }
 function qcFarmFruits(heights){
  for(let x=2;x<N-2;x++)for(let z=2;z<N-2;z++){
@@ -6543,7 +6557,7 @@ function qcTickTableBook(t){
   };
  }
 function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=null,captureOwners=true,previewSimple=false,minY=MIN_Y,maxY=H){
- let facePlanIndex=0;
+ let facePlanIndex=0,sparseWork=0;
  // The CPU fallback (including warm-up and local edits) can reject buried ordinary
  // cubes without entering material, shape and lighting processing. Match the Worker mask.
  const opaque=!plan&&inlineCull&&typeof qc15OpaqueMeshFlags==='function'?qc15OpaqueMeshFlags():null;
@@ -6589,9 +6603,14 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
   if(columns&&!onlyY)continue;
   for(let row=onlyY?0:minY,end=onlyY?onlyY.length:maxY;row<end;row++){
   const y=onlyY?onlyY[row]:row;
-  if(sliced&&((y-MIN_Y)&pauseMask)===0)yield;
   owner=column*height+y-MIN_Y;
   let mask=plan?plan[facePlanIndex++]:63;
+  if(sliced){
+   // The Worker already classified masked rows: charge visible rows at the
+   // previous cadence, but yield less often on cheap invisible-row visits.
+   if(plan){sparseWork+=mask?32:1;if(sparseWork>=(pauseMask+1)*32){sparseWork=0;yield}}
+   else if(((y-MIN_Y)&pauseMask)===0)yield;
+  }
   if(!mask)continue;
   let id=get(x,y,z);if(!id)continue;
   if(opaque?.[id]){
@@ -7586,6 +7605,48 @@ function qcBubbleDirection(x,y,z){
  while(y>MIN_Y&&qcBubbleSource(x,y-1,z))y--;
  const base=get(x,y-1,z);
  return base===QC_MAGMA_BLOCK?-1:base===198?1:0;
+}
+// A source column only owns a narrow band at an unblocked surface; a roof,
+// gap, or flowing-water layer cannot sustain a hovering body.
+function qcBubbleBodyFlow(x,y,z,reach=.17){
+ x=Math.floor(x);z=Math.floor(z);
+ const cell=Math.floor(y),below=Math.floor(y-reach),start=qcBubbleSource(x,cell,z)?cell:below;
+ if(start===cell&&!qcBubbleSource(x,cell,z))return null;
+ const dir=qcBubbleDirection(x,start,z);if(!dir)return null;
+ if(dir<0)return y<start+1?{dir,top:start+1,open:false}:null;
+ let top=start+1;
+ while(qcBubbleSource(x,top,z))top++;
+ const above=get(x,top,z),open=top<H&&soft(above)&&!isWater(above)&&!isLava(above)&&!QC_PORTAL_BLOCKS.has(above);
+ if(y>=top&&!open)return null;
+ return {dir,top,open};
+}
+function qcBubbleSpeed(flow,y,float){
+ return flow.dir<0?-4.8:!flow.open?4.6:Math.max(-1.9,Math.min(4.6,(flow.top+float-y)*12));
+}
+function qcBubbleProjectileMotion(q,p,dt,gravity){
+ const flow=qcBubbleBodyFlow(p.x,p.y,p.z);
+ q.qcBubbleHeld=false;
+ if(!flow){q.qcBubbleTime=0;q.v.y-=gravity*dt;return false}
+ q.qcBubbleTime=(q.qcBubbleTime||0)+dt;
+ const drag=Math.exp(-7*dt);
+ q.v.x*=drag;q.v.z*=drag;
+ q.v.y=mix(q.v.y,qcBubbleSpeed(flow,p.y,.045+Math.sin(q.qcBubbleTime*5)*.028),1-Math.exp(-18*dt));
+ q.qcBubbleHeld=flow.open&&Math.abs(p.y-flow.top)<.21&&Math.abs(q.v.y)<1.3&&Math.hypot(q.v.x,q.v.z)<.75;
+ // Pausing in an open upward column also lets a projectile reach a very high
+ // surface. Outside that column, or when it is covered, its original timer resumes.
+ return flow.open;
+}
+function qcBubbleTouchedPlayer(p){
+ const reached=(x,y,z)=>Math.abs(p.x-x)<.51&&Math.abs(p.z-z)<.51&&p.y>y-.10&&p.y<y+1.72;
+ if(P.hp>0&&gameMode!=='spectator'&&reached(P.x,P.y,P.z))return true;
+ const room=qc15Room;
+ if(!room?.host||!room.ready)return false;
+ for(const row of qc15Roster){
+  if(row.id===room.id||!row.ready)continue;
+  const a=room.accounts.get(row.id);
+  if(a?.hp>0&&a.p&&qc15AccountMode(a,room)!=='spectator'&&reached(...a.p))return true;
+ }
+ return false;
 }
 const qcColumnSprites=[];
 let qcColumnClock=0,qcColumnMaterial=null;
@@ -8600,8 +8661,12 @@ function updateDrops(dt){
   if(d.age>=QC_DROP_LIFE||d.y<MIN_Y){disposeMesh(d.m,true);drops.splice(i,1);dirty=true;continue}
   if(d.delay>0)d.delay=Math.max(0,d.delay-dt);
   if(!qcFluidContacts.has(d))qcFluidContact(d,0,-.12);
-  const surface=qcDropSurface(d),floating=surface!==null;
-  if(floating){
+  const source=qcBubbleBodyFlow(d.x,d.y,d.z,.17),surface=source?null:qcDropSurface(d),floating=!!source||surface!==null;
+  if(source){
+   const drag=Math.exp(-6*dt);
+   d.vx*=drag;d.vz*=drag;
+   d.vy=mix(d.vy,qcBubbleSpeed(source,d.y,.052+Math.sin(d.t*4)*.026),1-Math.exp(-18*dt));
+  }else if(floating){
    const lift=Math.max(-2,Math.min(3.8,(surface-d.y)*7));
    d.vy+=(lift-d.vy)*(1-Math.exp(-15*dt));
    d.vx*=Math.exp(-4*dt);d.vz*=Math.exp(-4*dt);

@@ -464,7 +464,7 @@ try {
    const direct=!!act(true,false)&&get(x+1,y,z)===5&&dropsOf(startDirect,QC_KELP)===1;second.after=[get(x+1,y,z),dropsOf(startDirect,QC_KELP)];
    hotbar[activeSlot]=0;qcSyncHotStacks();aimDown(x+2,y+1);
    const startMine=drops.length,targeted=ray()?.c.join(',')===[x+2,y,z].join(',');
-   mining=true;mineKey='';mineT=0;updateMining(.06);mining=false;
+   mining=true;qcClearMiningProgress();updateMining(.06);qcDrawMiningDecal(ray(),true);updateMining(.01);mining=false;
    const hand=get(x+2,y,z)===9&&dropsOf(startMine,QC_KELP)===1;
    return {placedAbove,landed,crushedBoth,direct,targeted,hand,diag:{first,second,landed:[get(x,y,z),get(x,y+1,z),get(x,y+2,z)],drops:drops.slice(startFall).map(q=>[q.id,q.count])}};
   }finally{mining=false;playing=false;gameMode=oldMode;Object.assign(P,oldPlayer);hotbar[activeSlot]=oldHeld;qcSyncHotStacks();}

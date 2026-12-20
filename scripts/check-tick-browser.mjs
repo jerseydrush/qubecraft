@@ -82,10 +82,10 @@ try {
   frames(2);keys.KeyW=true;
   const a=snapshot();
   frames(8);const b=snapshot();
+  toss(84);frames(2);runCmd('/tick freeze');const frozenState=worldPayload();
   hold(92);if(!qcBowBegin('fixture'))throw Error('bow');qcBowDraw.started-=1000;qcBowRelease('fixture');
   for (const id of [84,85,QC_TABLE_EGG,300,QC_XP_BOTTLE])toss(id);
-  frames(2);runCmd('/tick freeze');const frozenState=worldPayload();
-  toss(84);const c=snapshot();
+  const c=snapshot();
   frames(12);const d=snapshot();
   const openBefore=qcChatOpen();toggleChat(true);const openAfter=qcChatOpen();
   runCmd('/tick rate 40');runCmd('/tick unfreeze');
@@ -104,7 +104,7 @@ try {
  const worldOnly=({x,y,z,...world})=>world;
  assert.deepEqual(worldOnly(simulated.c),worldOnly(simulated.d),'freeze stops time, weather, mobs, drops, projectiles, redstone and clock');
  assert(simulated.c.z-simulated.d.z>2.5&&simulated.c.y===simulated.d.y,'frozen world must not stop player movement');
- assert.deepEqual(simulated.d.projectile.map(v=>v[0]),['arrow','snowball','iceShard','egg','snowball','pearl',simulated.d.projectile.at(-1)[0]]);
+ assert.deepEqual(simulated.d.projectile.map(v=>v[0]),['snowball','arrow','snowball','iceShard','egg','pearl',simulated.d.projectile.at(-1)[0]]);
  assert.equal(simulated.d.projectile.at(-1)[0],simulated.f.projectile.at(-1)[0]);
  assert(simulated.f.projectile.every((p,i)=>p[3]<simulated.e.projectile[i][3]&&p.at(-1)<simulated.e.projectile[i].at(-1)),'all frozen projectiles resume motion and timers');
  assert.deepEqual(simulated.saved,[20,true]);

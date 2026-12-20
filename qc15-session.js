@@ -1341,19 +1341,20 @@ function qc16NetworkCloudTick(cloud,p,radius){
 }
 function qc15FlushPvP(room){
  if(!qc15PvPQueue.length)return;
- for(const {room:owner,target,damage,x,z,potion,critical,axe} of qc15PvPQueue.splice(0)){
+ for(const {room:owner,target,damage,x,z,v,potion,critical,axe} of qc15PvPQueue.splice(0)){
   if(owner!==room||!gamerules.pvp)continue;
-  const impact={x,z,power:2.1,axe:axe===true};
+  const impact={x,z,v,power:2.1,axe:axe===true};
   const hurt=()=>{
    const health=P.hp+(P.qcAbsorb||0);
-   damagePlayer(damage,false,impact,'attack');
+   const blocked=damagePlayer(damage,false,impact,'attack')===true;
    if(critical&&P.hp+(P.qcAbsorb||0)<health)qcMeleeCritFx(P.x,P.y+1,P.z,true);
+   return blocked;
   };
-  if(target===room.id){hurt();if(potion&&P.hp>0)qcApplyPotion(potion);continue}
+  if(target===room.id){const blocked=hurt();if(potion&&!blocked&&P.hp>0)qcApplyPotion(potion);continue}
   const a=room.accounts.get(target);
   if(a?.hp>0&&!a.bed&&qc15AccountMode(a,room)!=='spectator'){
-   qc15WithPlayer(a,hurt);
-   if(potion&&a.hp>0)qc16ApplyGuestPotion(room,target,a,potion);else qc15SendInventory(target,a);
+   const blocked=qc15WithPlayer(a,hurt);
+   if(potion&&!blocked&&a.hp>0)qc16ApplyGuestPotion(room,target,a,potion);else qc15SendInventory(target,a);
   }
  }
 }
@@ -1375,7 +1376,7 @@ function qc15ProjectilePlayerHit(projectile,from,to,damage){
  if(gameMode!=='spectator')body(room.id,P.x,P.y,P.z,P.hp,qc15Sleeping);
  for(const row of qc15Roster){if(row.id===room.id||!row.ready)continue;const a=room.accounts.get(row.id);if(a&&qc15AccountMode(a,room)!=='spectator')body(row.id,a.p[0],a.p[1],a.p[2],a.hp,a.bed);}
  if(!chosen)return false;
- qc15PvPQueue.push({room,target:chosen,damage,x:from.x,z:from.z,potion:QC16_TIPPED.has(projectile.arrowId)?projectile.arrowId:null});if(qc15PvPQueue.length>16)qc15PvPQueue.shift();
+ qc15PvPQueue.push({room,target:chosen,damage,x:from.x,z:from.z,v:{x:dx,z:dz},potion:QC16_TIPPED.has(projectile.arrowId)?projectile.arrowId:null});if(qc15PvPQueue.length>16)qc15PvPQueue.shift();
  return true;
 }
 function qc15Shooter(){return qc15Room?.host?(qc15Acting?.netId||qc15Room.id):null}

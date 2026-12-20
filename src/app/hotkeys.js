@@ -66,6 +66,40 @@ const QC_TOUCH_ICONS={
  'place':'<path fill="#ab734e" d="m10 3 8 4v9l-8 5-8-5V7z"/><path fill="#84cc6e" d="m10 3 8 4-8 5-8-5z"/><path fill="#ffe590" d="M18 12h3v4h3v3h-3v4h-3v-4h-4v-3h4z"/>',
  'sprint-btn':'<path fill="#73c47a" d="M9 4h8v9h3v2h3v5H8v-4h2V9H9z"/><path fill="#d8f6ab" d="M9 4h8v2H9zM1 10h7v2H1zM3 14h5v2H3zM1 18h5v2H1z"/>'
 };
+const QC_HUD_ICONS={
+ 'btn-chat':'<path fill="#8672b9" d="M6 3h12v2h3v2h2v9h-3v2h-8l-5 4v-4H4v-2H2V7h2V5h2z"/><path fill="#d4c1fc" d="M6 5h12v2h3v8h-3v1h-7l-2 2v-2H6v-2H4V8h2z"/><path fill="#6b579a" d="M7 10h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z"/>',
+ 'btn-f3':'<path fill="#8bbbc0" d="M3 3h18v15H3zM10 18h4v2h4v2H6v-2h4z"/><path fill="#18323d" d="M5 5h14v11H5z"/><path fill="#86eab5" d="M7 7h2v2H7zm2 2h2v2H9zm-2 2h2v2H7zm5 1h5v2h-5z"/>',
+ 'qc-view-mode':'<path fill="#83d4a2" d="M3 3h6v2H5v4H3zm12 0h6v6h-2V5h-4zM3 15h2v4h4v2H3zm16 0h2v6h-6v-2h4z"/><path fill="#f2d39a" d="M9 7h6v6H9z"/><path fill="#6a9fc9" d="M8 14h8v4H8z"/><path fill="#7e563b" d="M9 7h6v2H9z"/>',
+ 'qc-mouse-toggle':'<path fill="#819bab" d="M8 2h8v2h3v3h2v10h-2v3h-3v2H8v-2H5v-3H3V7h2V4h3z"/><path fill="#d2e3eb" d="M8 4h3v7H5V7h3zm5 0h3v3h3v4h-6zM5 13h14v4h-3v3H8v-3H5z"/><path fill="#64d4a6" d="M11 5h2v4h-2z"/>',
+ 'qc-shot-button':'<path fill="#a7b7c6" d="M3 6h4V3h9l2 3h3v2h2v12H1V8h2z"/><path fill="#394d65" d="M3 8h18v10H3z"/><path fill="#70a9c5" d="M9 8h6v2h2v6h-2v2H9v-2H7v-6h2z"/><path fill="#b3eeec" d="M10 10h4v2h1v2h-1v2h-4v-2H9v-2h1z"/><path fill="#ffca78" d="M17 8h3v2h-3z"/>',
+ 'pause':'<path fill="#a66e3f" d="M5 3h6v18H5zm8 0h6v18h-6z"/><path fill="#ffe19a" d="M6 4h4v15H6zm8 0h4v15h-4z"/><path fill="#fff1c6" d="M6 4h2v14H6zm8 0h2v14h-2z"/>',
+ 'qc-hud-toggle':'<path fill="#91b4c9" d="M2 9h3V6h4V4h6v2h4v3h3v6h-3v3h-4v2H9v-2H5v-3H2z"/><path fill="#dce9eb" d="M4 10h3V8h3V6h4v2h3v2h3v4h-3v2h-3v2h-4v-2H7v-2H4z"/><path fill="#67b48a" d="M9 8h6v8H9z"/><path fill="#2c454d" d="M11 10h2v4h-2z"/>'
+};
+const QC_HUD_STYLE_NAMES={
+ en:['Chat','Debug (F3)','Change view','Mouse capture','Screenshot','Pause','HUD'],
+ ru:['Чат','Отладка (F3)','Сменить вид','Захват мыши','Снимок экрана','Пауза','Интерфейс'],
+ uk:['Чат','Налагодження (F3)','Змінити вигляд','Захоплення миші','Знімок екрана','Пауза','Інтерфейс'],
+ es:['Chat','Depuración (F3)','Cambiar vista','Captura del ratón','Captura de pantalla','Pausa','Interfaz']
+};
+function qcSetButtonGlyph(el,path,group='qc-touch-glyph'){
+ if(el.classList.contains(group))return;
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="crispEdges">'+path+'</svg>';
+ el.classList.add(group);el.style.setProperty('--qc-touch-glyph','url("data:image/svg+xml,'+encodeURIComponent(svg)+'")');
+}
+function qcUpdateHudButtonStyle(){
+ const toolbar=$('top-btns'),sample=$('qc-hud-style-sample');
+ if(!toolbar||!sample)return;
+ const names=QC_HUD_STYLE_NAMES[cfg.lang]||QC_HUD_STYLE_NAMES.en;
+ const text=QC_TOUCH_STYLE_TEXT[cfg.lang]||QC_TOUCH_STYLE_TEXT.en;
+ sample.setAttribute('aria-label',text[1]);
+ for(const node of [toolbar,sample])node.classList.toggle('qc-touch-icons',!cfg.touchButtonText);
+ Object.entries(QC_HUD_ICONS).forEach(([id,path],i)=>{
+  const button=$(id),preview=sample.children[i];if(!button||!preview)return;
+  qcSetButtonGlyph(button,path,'qc-hud-glyph');qcSetButtonGlyph(preview,path,'qc-hud-glyph');
+  if(i===0||i===1||i===5){button.title=names[i];button.setAttribute('aria-label',names[i]);}
+  preview.title=names[i];preview.setAttribute('aria-label',names[i]);preview.textContent=button.textContent;
+ });
+}
 const QC_TOUCH_STYLE_TEXT={
  en:['Show text on buttons','Button preview','Select block'],
  ru:['Подписи на кнопках','Предпросмотр кнопок','Выбрать блок'],
@@ -73,6 +107,7 @@ const QC_TOUCH_STYLE_TEXT={
  es:['Mostrar texto en los botones','Vista previa de botones','Seleccionar bloque']
 };
 function qcUpdateTouchButtonStyle(){
+ qcUpdateHudButtonStyle();
  const option=$('qc-touch-button-text'),sample=$('qc-touch-style-sample');
  if(!option||!sample)return;
  const text=QC_TOUCH_STYLE_TEXT[cfg.lang]||QC_TOUCH_STYLE_TEXT.en,actions=qcActionLabels[cfg.lang]||qcActionLabels.en,t=tr();
@@ -100,7 +135,11 @@ function qcSetupTouchButtonStyle(){
   body.append(option,caption);label.append(body);
   const sample=document.createElement('div');sample.id='qc-touch-style-sample';sample.setAttribute('role','group');
   for(const id of Object.keys(QC_TOUCH_ICONS)){const preview=document.createElement('span');preview.dataset.action=id;sample.append(preview)}
-  section.querySelector('summary').after(label,sample);
+  const hudSample=document.createElement('div');hudSample.id='qc-hud-style-sample';hudSample.setAttribute('role','group');
+  for(const id of Object.keys(QC_HUD_ICONS)){const preview=document.createElement('span');preview.dataset.action=id;hudSample.append(preview)}
+  const chooser=document.createElement('div');chooser.className='qc-button-style';chooser.append(label,hudSample);
+  section.before(chooser);
+  section.querySelector('summary').after(sample);
   option.onchange=()=>{cfg.touchButtonText=option.checked;qcUpdateTouchButtonStyle();qcPreviewTouch();store('qc_cfg',cfg)};
  }
  qcUpdateTouchButtonStyle();

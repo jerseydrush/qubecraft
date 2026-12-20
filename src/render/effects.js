@@ -331,13 +331,17 @@ function qcStepSplashes(dt){
  const q=qcSplashProbe??=new THREE.Vector3();
  for(let i=qcSplashShots.length-1;i>=0;i--){
   const o=qcSplashShots[i],p=o.mesh.position;
-  o.time-=dt;o.v.y-=12*dt;o.mesh.material.rotation-=dt*5;
-  const steps=Math.max(1,Math.ceil(o.v.length()*dt/.13));
+  o.mesh.material.rotation-=dt*5;
+  const steps=Math.max(1,Math.ceil(o.v.length()*dt/.13)),slice=dt/steps;
   let hit=false,direct=null;
   for(let j=0;j<steps;j++){
-   q.copy(p).addScaledVector(o.v,dt/steps);
-   if(!inside(Math.floor(q.x),Math.floor(q.y),Math.floor(q.z))){o.time=0;break}
-   if(qcSplashSolid(q)||isWater(get(Math.floor(q.x),Math.floor(q.y),Math.floor(q.z)))||isLava(get(Math.floor(q.x),Math.floor(q.y),Math.floor(q.z)))){hit=true;break}
+   if(!qcBubbleProjectileMotion(o,p,slice,12))o.time-=slice;
+   if(o.qcBubbleHeld&&qcBubbleTouchedPlayer(p)){hit=true;break}
+   q.copy(p).addScaledVector(o.v,slice);
+   const x=Math.floor(q.x),y=Math.floor(q.y),z=Math.floor(q.z);
+   if(!inside(x,y,z)){o.time=0;break}
+   const id=get(x,y,z);
+   if(qcSplashSolid(q)||isLava(id)||isWater(id)&&!qcBubbleDirection(x,y,z)){hit=true;break}
    p.copy(q);
    if(qcCrystalProjectile(p)){hit=true;break}
    direct=mobs.find(m=>{

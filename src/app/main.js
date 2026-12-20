@@ -230,7 +230,8 @@ function qcGameFrame(t){
  qc15NetTick(dt,simDt);qcFoodTick(t);
  // Freeze world time, not a player's local controls or personal movement.
  if(qcTickFrozen&&dt>0&&playing&&(!qc15Guest()||qc15Room.ready)&&!qc15Room?.awaitingDisk&&!qc15Room?.restoringDisk)physics(dt,true);
- if(simDt>0)qcRepeatHeldThrow(t);
+ // Held use is player input; only projectile movement/lifetime belong to the world clock.
+ qcRepeatHeldThrow(t);
  const finished=qcTickSubsteps(simDt,step=>{
   qcTickClock+=step*1000;
   if(playing&&qc15Guest()&&qc15Room.ready){physics(step);updateMining(step);qcStepPlayerArrows(step)}

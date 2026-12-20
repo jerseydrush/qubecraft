@@ -87,22 +87,79 @@ try {
   for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(let dy=-1;dy<=1;dy++)setBlock(x+dx,y+dy,z+dz,0,true);
   setBlock(x,y,z,4,true);
   setBlock(x,-33,z,3,true);setBlock(x,-32,z,3,true);
+  const edge=(Math.floor(x/C)+1)*C,cx=x/C|0,cz=z/C|0;
+  setBlock(edge,110,z,4,true);
+  const halo=qc15FaceSnapshot(cx,cz,96,129);
   setBlock(x,128,z,4,true);
+  const capBand=qc15FaceSnapshot(cx,cz,96,129);
+  const previous={lighting:qcMeshLighting,quality:qcQualityProfile,building:qcLavaLightBuilding};
+  let sparse;
+  try{
+   qcQualityProfile={name:'low'};qcLavaLightBuilding=true;
+   const count=plan=>{
+    qcMeshLighting={sky:new Map(),faces:new Map(),ambient:new Map(),soft:new Map(),torches:new Map()};qcLavaLightCache.clear();
+    const rows=qcBuildMeshRows(cx,cz,plan,true,true,null,true,false,96,129);let n=0,step;
+    while(!(step=rows.next()).done)n++;
+    return {n,mesh:JSON.stringify(step.value)};
+   };
+   const worker=count(qc15MeshApi.buildFacePlan(capBand)),fallback=count(null);
+   sparse={worker:worker.n,fallback:fallback.n,equal:worker.mesh===fallback.mesh};
+  }finally{
+   qcQualityProfile=previous.quality;qcMeshLighting=previous.lighting;qcLavaLightBuilding=previous.building;qcLavaLightCache.clear();
+  }
   const a=qc15FaceSnapshot(key%CHUNKS,key/CHUNKS|0,-64,-32),b=qc15FaceSnapshot(key%CHUNKS,key/CHUNKS|0,-32,0);
   const col=(x%16)*16+(z%16),below=qc15MeshApi.buildFacePlan(a)[col*32+31],above=qc15MeshApi.buildFacePlan(b)[col*32];
   globalThis.qcSectionFixture={x,y,z,key,disposed:0};
-  return {key,below,above,upper:qc15SectionTop(qc15SectionCount()-1),withinNearRadius:qc15SectionFloorAt(20,1)===0};
+  return {key,below,above,upper:qc15SectionTop(qc15SectionCount()-1),withinNearRadius:qc15SectionFloorAt(20,1)===0,haloOnly:!halo.occupied&&halo.voxels.includes(4),capOwned:capBand.occupied,sparse};
  });
  assert(!(f.below&8)&&!(f.above&4)&&f.upper===129&&f.withinNearRadius,JSON.stringify(f));
+ assert(f.haloOnly&&f.capOwned&&f.sparse.equal&&f.sparse.worker<f.sparse.fallback/20,JSON.stringify(f));
  const read=()=>host(()=>{
   const {x,y,z,key,disposed}=qcSectionFixture,bands=qc15MeshSections.get(key);
   const has=(s,owner)=>bands?.get(s)?.meshes.some(m=>qc15OwnerSpan(m.userData.qcChunkOwners,owner)>=0)||false;
   return {value:get(x,y,z),cap:get(x,128,z),floor:qc15SectionFloor,deep:has(0,qc15OverlayOwner(x,y,z)),
    top:has(5,qc15OverlayOwner(x,128,z)),disposed,bands:[...(bands?.keys()||[])],stats:{...qc15MeshStats}};
  });
- await poll(async()=>{const a=await read();return a.top&&a.floor===2&&!a.bands.includes(0)}).catch(async e=>{console.log(await read(),log);throw e});
+ await poll(async()=>{const a=await read();return a.top&&a.floor===2&&!a.bands.includes(0)&&a.stats.emptySectionsSkipped>0}).catch(async e=>{console.log(await read(),log);throw e});
  const surface=await read();
+ assert(surface.stats.emptySectionsSkipped>0,JSON.stringify(surface));
  assert.equal(surface.value,4);
+
+ const preemption=await host(()=>{
+  const prev={focus:{...qc15StreamFocus},queue:qcWorldMeshQueue,jobs:new Map(qc15MeshJobs)};
+  try{
+   qc15MeshJobs.clear();
+   const player=4+4*CHUNKS,seam=player-1,far=1;
+   Object.assign(qc15StreamFocus,{x:64.2,z:72,player,target:-1,limit:10000});
+   qcWorldMeshQueue=new Set([far]);
+   const farIgnored=!qc15MeshCanPreemptNear();
+   qcWorldMeshQueue.add(player);
+   const playerRetained=qc15MeshCanPreemptNear();
+   qc15MeshJobs.set(player,{section:-1});
+   const activeSkipped=!qc15MeshCanPreemptNear();
+   qcWorldMeshQueue.add(seam);
+   const seamRetained=qc15MeshCanPreemptNear();
+   qcWorldMeshQueue.delete(seam);
+   qc15StreamFocus.target=far;
+   return {farIgnored,playerRetained,activeSkipped,seamRetained,targetRetained:qc15MeshCanPreemptNear()};
+  }finally{
+   Object.assign(qc15StreamFocus,prev.focus);qcWorldMeshQueue=prev.queue;qc15MeshJobs.clear();
+   for(const [key,job] of prev.jobs)qc15MeshJobs.set(key,job);
+  }
+ });
+ assert(Object.values(preemption).every(Boolean),JSON.stringify(preemption));
+ const emptyKey=f.key-1;
+ await poll(()=>host("qc15MeshSections.get("+emptyKey+")?.get(5)?.meshes.length===0"));
+ const replay=await host(()=>{
+  const key=qcSectionFixture.key-1,x=(key%CHUNKS)*C+7,z=(key/CHUNKS|0)*C+7,y=126;
+  const empty=qc15MeshSections.get(key).get(5);
+  setBlock(x,y,z,4,true);
+  globalThis.qcEmptyReplay={x,y,z,key,previous:empty.revision};
+  return empty.meshes.length===0&&get(x,y,z)===4;
+ });
+ assert(replay);
+ await poll(()=>host("(()=>{const {x,y,z,key,previous}=qcEmptyReplay,s=qc15MeshSections.get(key)?.get(5);return s?.revision>previous&&s.meshes.some(m=>qc15OwnerSpan(m.userData.qcChunkOwners,qc15OverlayOwner(x,y,z))>=0)})()"));
+ console.log('PASS speculative preemption guard preserves target/player/seam, and empty sector rebuilds after block placement',preemption);
  await host("P.y=-54");
  await poll(async()=>{const a=await read();return a.deep&&a.floor===0}).catch(async e=>{console.log(await read(),log);throw e});
  const down=await host(()=>{

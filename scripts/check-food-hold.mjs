@@ -92,10 +92,23 @@ try {
   const special=P.inv[QC_GOLD_APPLE]===3&&P.qcAbsorb>=4&&P.qcGoldenTime>0;
   gameMode='creative';equip(apple);mouseDown();advance(1500);mouseUp();
   const creativeFull=P.hg===20&&P.inv[apple]===3&&!qcHeldFood;
-  return {untouched,canceled,normal,fastWait,fast,touchCancel,menuCancel,swapCancel,survivalFull,special,creativeFull};
+  qcRemoveEffects(P);
+  openInv(false,false);$('inv-search').value=tr().items[QC_ENCHANTED_APPLE];openInv(false);
+  const catalogue=$('inv-grid').querySelector('button[data-qc-inv-item="'+QC_ENCHANTED_APPLE+'"]');
+  const creativeAppleCatalogue=!!catalogue;
+  catalogue?.click();qcCloseInventory(true);
+  if(!P.inv[QC_ENCHANTED_APPLE])throw Error('Creative catalogue did not grant the enchanted apple');
+  if(!qcSetHotStack(activeSlot,QC_ENCHANTED_APPLE,0))throw Error('No enchanted apple hotbar slot');
+  const count=P.inv[QC_ENCHANTED_APPLE];
+  mouseDown();advance(1499);
+  const beforeBite=P.qcAbsorb===0&&qcEffectTime(P,'resistance')===0;
+  advance(1500);mouseUp();
+  const creativeAppleBuffs=beforeBite&&P.inv[QC_ENCHANTED_APPLE]===count&&P.qcAbsorb===16&&
+   qcEffectLevel(P,'absorption')===4&&['absorption','regeneration','fire_resistance','resistance'].every(k=>qcEffectTime(P,k)>0);
+  return {untouched,canceled,normal,fastWait,fast,touchCancel,menuCancel,swapCancel,survivalFull,special,creativeFull,creativeAppleCatalogue,creativeAppleBuffs};
  });
  for(const [k,v] of Object.entries(state))assert.equal(v,true,k);
- console.log('PASS desktop RMB, mobile Use, short release/menu/slot cancel, 1.5s meals and 0.8s melon, golden apple buffs, Creative full-hunger nonconsumption');
+ console.log('PASS desktop RMB, mobile Use, short release/menu/slot cancel, 1.5s meals and 0.8s melon, golden apple buffs, Creative full-hunger nonconsumption and enchanted apple catalogue/buffs');
  if(process.env.QC_FOOD_NETWORK==='1'){
   const host=await page(),guest=await page();
   const exec=(target,fn,...args)=>target('('+fn.toString()+')('+args.map(JSON.stringify).join(',')+')');

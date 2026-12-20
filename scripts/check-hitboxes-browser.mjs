@@ -78,7 +78,19 @@ try {
   setBlock(x-4,y-1,z+4,OBSIDIAN_ID,true);
   const crystal=qcMarker([x-4,y,z+4],true);
   if(!boat||!stand||!cart||!crystal)throw Error('missing debug entity fixture');
-  window.qcBoundsFixture={boat,stand,cart,frames,crystal};
+  qcTickFrozen=true;
+  const take=(id,slot)=>{
+   if(!qcCreativeAcquire(id,4)||!qcSetHotStack(slot,id,0))throw Error('No projectile item '+id);
+  };
+  take(84,activeSlot);if(!qcTryHeldThrow(84))throw Error('No snowball launched in freeze');
+  const snowball=shots.at(-1);if(snowball?.kind!=='snowball')throw Error('Missing snowball');
+  take(300,activeSlot);if(!qcTryHeldThrow(300)||!qcPearls.length)throw Error('Missing pearl');
+  qcLooseStartFall(x+2,y+4,z-4,64);
+  const block=falling.find(f=>f.id===64&&f.x===x+2&&f.z===z-4);
+  spawnDrop(x-2,y+3,z-5,15,0,.5,0,0,1);
+  const drop=drops.at(-1);
+  if(!block||!drop)throw Error('Missing falling block/item');
+  window.qcBoundsFixture={boat,stand,cart,frames,crystal,snowball,pearl:qcPearls.at(-1),block,drop};
   show(true);canvas.focus();
  });
  const shortcut=async()=>{
@@ -89,7 +101,7 @@ try {
  await poll(()=>run('qcShowEntityBounds&&qcEntityLines?.visible'));
  const result=await run(()=>{
   qcUpdateEntityBounds(true);
-  const {boat,stand,cart,frames,crystal}=window.qcBoundsFixture;
+  const {boat,stand,cart,frames,crystal,snowball,pearl,block,drop}=window.qcBoundsFixture;
   const geo=qcEntityLines.geometry,points=geo.getAttribute('position'),colors=geo.getAttribute('color');
   const near=(a,b)=>Math.abs(a-b)<1e-4;
   const chosen=(r,g,b)=>{
@@ -116,15 +128,22 @@ try {
   const stance=match(s,qcStandBounds)&&arms.length===48&&qcStandHandBoxes.every((b,i)=>match(arms.slice(i*24,(i+1)*24),b));
   const p=chosen(.74,.43,1),[px,py,pz]=crystal.p,crystals=p.length===24&&p.every(([a,h,b])=>near(Math.abs(a-px-.5),QC_CRYSTAL_MELEE_HALF)&&near(Math.abs(b-pz-.5),QC_CRYSTAL_MELEE_HALF)&&
    (near(h-py,QC_CRYSTAL_MELEE_MIN_Y)||near(h-py,QC_CRYSTAL_MELEE_MAX_Y)));
+  const matchesMesh=(verts,mesh)=>{
+   const {min,max}=new THREE.Box3().setFromObject(mesh);
+   return verts.length===24&&verts.every(p=>p.every((v,i)=>near(v,min.getComponent(i)-.021)||near(v,max.getComponent(i)+.021)));
+  };
+  const flight=chosen(.92,.55,1);
+  const shots=qcTickFrozen&&flight.length===48&&matchesMesh(flight.slice(0,24),snowball.m)&&matchesMesh(flight.slice(24),pearl.mesh);
+  const fallingBounds=matchesMesh(chosen(1,.57,.26),block.m)&&matchesMesh(chosen(1,.9,.56),drop.m);
   // Subsequent frames keep the same position/color buffers (one line mesh).
   qcUpdateEntityBounds(true);
   const reused=qcEntityLines.geometry===geo&&geo.getAttribute('position')===points&&geo.getAttribute('color')===colors;
-  return {hull,sphere,planes,stance,crystals,reused,player:chosen(1,.9,.36).length===24&&chosen(.22,.62,1).length>=6};
+  return {hull,sphere,planes,stance,crystals,shots,fallingBounds,reused,player:chosen(1,.9,.36).length===24&&chosen(.22,.62,1).length>=6};
  });
  assert(Object.values(result).every(Boolean),JSON.stringify(result));
  await shortcut();await poll(()=>run('!qcShowEntityBounds&&!qcEntityLines.visible'));
  assert.deepEqual(log,[]);
- console.log('PASS trusted F3+B toggles precise stand, rotated boat, cart, three frame planes, crystal, player and gaze outlines in one reused buffer');
+ console.log('PASS trusted F3+B toggles precise stand, rotated boat, cart, three frame planes, crystal, frozen projectiles, falling block, dropped item, player and gaze outlines in one reused buffer');
 } finally {
  if(ws?.readyState===1)ws.send(JSON.stringify({id:99999999,method:'Browser.close'}));
  if(child.exitCode===null)await Promise.race([once(child,'exit'),pause(1500)]).catch(()=>{});

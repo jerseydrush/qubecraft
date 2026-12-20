@@ -112,7 +112,7 @@ function damagePlayer(amt,raw,impact,cause=null,attacker=null){
  }
  if(cause==='sonic')qcMobAttackSound(source,'sonic');
  else if(!cause||cause==='ram')qcMobAttackSound(source);
- if(!forced&&qcShieldTryBlock(amt,impact,cause,attacker))return;
+ if(!forced&&qcShieldTryBlock(amt,impact,cause,attacker))return true;
  const thornArmor=!forced&&qcThornsAttack(source,cause)?qcThornsArmor():0,absorbedBefore=P.qcAbsorb||0;
  const resistance=impact?qcNetheriteResistance():0;
  const remoteCommand=(forced||cause==='bed')&&qc15Remote();
@@ -2296,23 +2296,23 @@ let bodyHeight=STAND_HEIGHT,touchCrouch=false,touchSprint=false,crawlHeld=false,
 const shiftKey=code=>qcIsKey('crouch',code);
 let qcSwimming=false,qcRestoredPose=0,qcResumeSwim=false,qcSwimMoved=false;
 let qcForwardSprint=false,qcForwardTap=-Infinity,qcSprintLens=false;
-let qcJoyForwardTap=-Infinity,qcJoyForwardPressed=false,qcJoyForwardSprint=false;
+let qcJoyForwardTap=-Infinity,qcJoyForwardPressed=false,qcJoyForwardSwim=false;
 function qcPressJoyForward(now){
  const radius=Math.hypot(joy.x,joy.y),forward=-joy.y;
  if(qcJoyForwardPressed&&(radius<.25||forward<.22)){
-  qcJoyForwardPressed=qcJoyForwardSprint=false;
+  qcJoyForwardPressed=qcJoyForwardSwim=false;
   if(radius>=.25)qcJoyForwardTap=-Infinity;
  }
  if(!qcJoyForwardPressed&&forward>=.42&&forward>=Math.abs(joy.x)*.9){
   qcJoyForwardPressed=true;
-  qcJoyForwardSprint=now-qcJoyForwardTap<=350;
-  qcJoyForwardTap=qcJoyForwardSprint?-Infinity:now;
+  qcJoyForwardSwim=now-qcJoyForwardTap<=350;
+  qcJoyForwardTap=qcJoyForwardSwim?-Infinity:now;
  }else if(!qcJoyForwardPressed&&radius>=.42&&(forward<=0||Math.abs(joy.x)>Math.max(0,forward)*1.8)){
   qcJoyForwardTap=-Infinity;
  }
 }
 function qcResetJoyForward(){
- qcJoyForwardPressed=qcJoyForwardSprint=false;qcJoyForwardTap=-Infinity;
+ qcJoyForwardPressed=qcJoyForwardSwim=false;qcJoyForwardTap=-Infinity;
 }
 function qcPressForward(now){
  qcForwardSprint=now-qcForwardTap<=300;
@@ -3049,15 +3049,17 @@ function qcPlayerClimbable(x,y,z,h){
  const water=!dryDeck&&(isWater(b1)||isWater(b2));
  const lava=isLava(b1)||isLava(b2);
  const hasInput=Math.hypot(f,s)>.05;
- const forwardSprint=qcForwardSprint&&qcHeld('forward')||qcJoyForwardSprint;
- // Pushing the stick all the way only auto-sprints in the forward cone.
- const joyFullForward=-joy.y>=Math.abs(joy.x)*.9&&Math.hypot(joy.x,joy.y)>.85;
- const wantsSprint=forwardSprint||qcHeld('sprint')||touchSprint||joyFullForward;
+ const forwardSprint=qcForwardSprint&&qcHeld('forward');
+ const wantsSprint=forwardSprint||qcHeld('sprint')||touchSprint;
+ // Joystick depth/taps can enter the existing swim posture, but only the
+ // explicit sprint button or keyboard may raise land/flight speed.
+ const joySwim=water&&(qcJoyForwardSwim||(-joy.y>=Math.abs(joy.x)*.9&&Math.hypot(joy.x,joy.y)>.85));
+ const wantsSwim=wantsSprint||joySwim;
  if(qcResumeSwim){
-  if(!water||lava||P.fly||sneakDown()||wantsSprint||(qcSwimMoved&&!hasInput))qcResumeSwim=false;
+  if(!water||lava||P.fly||sneakDown()||wantsSwim||(qcSwimMoved&&!hasInput))qcResumeSwim=false;
   else if(hasInput)qcSwimMoved=true;
  }
- qcSwimming=qcResumeSwim||(water&&!lava&&!P.fly&&hasInput&&wantsSprint&&!sneakDown()&&!qcShieldBlocking());
+ qcSwimming=qcResumeSwim||(water&&!lava&&!P.fly&&hasInput&&wantsSwim&&!sneakDown()&&!qcShieldBlocking());
  updatePosture();
  if(qcFootEscapeLayer!==null&&(P.vy<=0||P.fly||Math.floor(P.y)!==qcFootEscapeLayer||!collides(P.x,P.y,P.z)))qcFootEscapeLayer=null;
  if(!water&&!lava&&(qcHeld('jump')||jumping))qcTryFootEscape();
@@ -5161,7 +5163,7 @@ function renderBar(){
  }
  qcSyncHotStacks();
  const bar=$('bar');bar.innerHTML='';
- if(gameMode!=='spectator'&&(touch||qcOffHand)){const b=document.createElement('button');qcDrawOffSlot(b);bar.append(b)}
+ if(gameMode!=='spectator'){const b=document.createElement('button');qcDrawOffSlot(b);bar.append(b)}
  hotbar.slice(0,qcVisibleSlots()).forEach((id,i)=>{
   const b=document.createElement('button');const index=qcHotStackRefs[i]?.[1]??0;drawIcon(b,id,true,qcInvWear[id]?.[qcStackOffset(id,index)]??qcGearMax(id),qcStackList(id)[index]);
   b.classList.toggle('on',i===activeSlot);
@@ -6279,10 +6281,14 @@ function qcShieldBlocking(){
  return !!h&&qcLiveInput()&&P.hp>0&&gameMode!=='spectator'&&(h.off||h.slot===activeSlot)&&qcHandItem(h.off)===QC_SHIELD&&qcHandIndex(h.off,QC_SHIELD)===h.index;
 }
 function qcShieldRelease(source){if(qcShieldUse?.source===source)qcShieldUse=null}
+const QC_SHIELD_FRONT_DOT=Math.cos(75*Math.PI/180);
 function qcShieldFaces(impact,attacker){
  if(!qcShieldBlocking()||!impact&&!attacker)return false;
+ // Matter coming in from the sky has no horizontal side to raise the shield at.
+ // Projectile velocity points at the player; melee uses the attacker's position.
  const d=impact?.v,enemy=attacker||impact,x=d?-d.x:enemy.x-P.x,z=d?-d.z:enemy.z-P.z;
- return Number.isFinite(x)&&Number.isFinite(z)&&x*-Math.sin(P.yaw)+z*-Math.cos(P.yaw)>.05;
+ const len=Math.hypot(x,z);
+ return len>1e-6&&Number.isFinite(len)&&-x*Math.sin(P.yaw)-z*Math.cos(P.yaw)>=len*QC_SHIELD_FRONT_DOT;
 }
 function qcShieldTryBlock(amt,impact,cause,attacker){
  // A host-validated melee axe strike penetrates immediately; other hits still use normal guard.
@@ -7240,7 +7246,7 @@ function qcBowRelease(source){
  if(typeof qc15Action==='function'&&qc15Action('release')){qcBowCancel();qcTridentCancel();return;}
  if(qcBowDraw?.source!==source)return;
  const time=performance.now()-qcBowDraw.started,valid=qcBowValid(),{off,index}=qcBowDraw;
- qcBowCancel();if(!valid||time<QC_BOW_MIN)return;
+ qcBowCancel();if(!valid||time<QC_BOW_MIN||shots.length>=128)return;
  const raw=Math.min(1,time/QC_BOW_DRAW),power=raw*(.58+.42*raw);
  const ammo=qc16BowAmmo();if(!ammo)return;
  const [arrowId,ammoStack]=ammo,m=qcArrowModel(arrowId),v=qcEyeDirection().multiplyScalar(8+19*power);
@@ -7454,8 +7460,8 @@ function qcDeepMiningCue(dt,h){
  if(vol<=0)return;
  qcChime(43,.90,vol,.01,'triangle',out);qcChime(84,.76,.42*vol,.035,'sine',out);qcChime(59,.51,.55*vol,.22,'triangle',out);
 }
-let qcMineTarget=null,qcMineProgress=0;
-function qcClearMiningProgress(){qcMineTarget=null;qcMineProgress=0;mineT=0;mineKey=''}
+let qcMineTarget=null,qcMineProgress=0,qcMineDrawnKey='';
+function qcClearMiningProgress(){qcMineTarget=null;qcMineProgress=0;qcMineDrawnKey='';mineT=0;mineKey=''}
 function updateMining(dt){
  qcMineTarget=null;qcMineProgress=0;
  if(qcAdventure){mining=false;qcClearMiningProgress();return}
@@ -7477,21 +7483,27 @@ function updateMining(dt){
  if(!permitted){qcClearMiningProgress();return}
  let id=hotbar[activeSlot];if(!(P.inv[id]>0))id=0;
  const time=digTime(tile,id),key=h.c+':'+tile+':'+activeSlot+':'+id+':'+time;
- if(key!==mineKey){mineKey=key;mineT=0}
+ if(key!==mineKey){mineKey=key;qcMineDrawnKey='';mineT=0}
  if(handSwing<=.035)handSwing=.24;
  mineT+=dt;
- if(mineT>=time){qcClearMiningProgress();act(false,true);return}
- qcMineTarget=[...h.c,tile];qcMineProgress=mineT/time;
+ if(mineT>=time&&(qcMineDrawnKey===key||qcHudHidden())){qcClearMiningProgress();act(false,true);return}
+ qcMineTarget=[...h.c,tile];qcMineProgress=Math.min(1,mineT/time);
 }
 function qcShotDamage(q,m){return q.dmg+(m.qcType==='blaze'&&(q.kind==='snowball'||q.kind==='iceShard')?4:0)}
 let qcShotBefore=null;
 function updateShots(dt){
  for(let i=shots.length-1;i>=0;i--){
-  const q=shots[i];q.t-=dt;q.v.y-=9*dt;
-  const o=q.m.position,arrow=q.kind==='arrow',before=arrow?(qcShotBefore??=new THREE.Vector3()):null;if(arrow)qcOrientArrow(q.m,q.v);
-  const steps=(arrow||qcCrystals.length)?Math.max(1,Math.ceil(q.v.length()*dt/.24)):1;
+  const q=shots[i],o=q.m.position,arrow=q.kind==='arrow',before=arrow?(qcShotBefore??=new THREE.Vector3()):null;
+  const steps=Math.max(1,Math.ceil(q.v.length()*dt/.24)),slice=dt/steps;
   for(let j=0;j<steps;j++){
-   if(arrow)before.copy(o);o.addScaledVector(q.v,dt/steps);
+   if(!qcBubbleProjectileMotion(q,o,slice,9))q.t-=slice;
+   if(q.qcBubbleHeld&&qcBubbleTouchedPlayer(o)){
+    if(arrow&&q.recover&&!q.qcCreativeBolt)spawnDrop(o.x,o.y-.3,o.z,q.arrowId||93,0,0,0);
+    else if(!arrow)q.onImpact?.(o);
+    spawnParticles(o.x-.5,o.y-.5,o.z-.5,arrow?'#b6d9e8':'#fff',4);
+    disposeMesh(q.m,!arrow);shots.splice(i,1);break;
+   }
+   if(arrow){qcOrientArrow(q.m,q.v);before.copy(o)}o.addScaledVector(q.v,slice);
    const impact=arrow?qcBoltImpact(q.arrowId||93,before,o,q.v):null;
    if(impact){
     if(impact.crystal){qcBreakCrystal(impact.crystal,true);disposeMesh(q.m)}
@@ -7967,10 +7979,11 @@ function qcThrowPearl(owner=null){
 function qcStepPearls(dt){
  for(let i=qcPearls.length-1;i>=0;i--){
   const q=qcPearls[i],p=q.mesh.position;
-  q.v.y-=10*dt;q.t-=dt;
-  const n=Math.max(1,Math.ceil(q.v.length()*dt/.17));let hit=false;
+  const n=Math.max(1,Math.ceil(q.v.length()*dt/.17)),slice=dt/n;let hit=false;
   for(let j=0;j<n;j++){
-   p.addScaledVector(q.v,dt/n);
+   if(!qcBubbleProjectileMotion(q,p,slice,10))q.t-=slice;
+   if(q.qcBubbleHeld&&qcBubbleTouchedPlayer(p)){hit=true;break}
+   p.addScaledVector(q.v,slice);
    if(!inside(Math.floor(p.x),Math.floor(p.y),Math.floor(p.z))){q.t=0;break}
    const id=get(p.x|0,Math.floor(p.y),p.z|0);
    if(qcCrystalProjectile(p)){hit=true;break}
@@ -11002,7 +11015,7 @@ drag($('joy'),e=>!e.target.closest('#sprint-btn'),e=>{
  if(r.width<1||r.height<1)return;
  let x=(e.clientX-r.left-r.width/2)/(r.width*.375),y=(e.clientY-r.top-r.height/2)/(r.height*.375);const l=Math.max(1,Math.hypot(x,y));
  joy.x=x/l;joy.y=y/l;qcPressJoyForward(performance.now());$('knob').style.translate=`${joy.x*r.width*.29}px ${joy.y*r.height*.29}px`;
-},()=>{joy.x=joy.y=0;qcJoyForwardPressed=qcJoyForwardSprint=false;$('knob').style.translate=''});
+},()=>{joy.x=joy.y=0;qcJoyForwardPressed=qcJoyForwardSwim=false;$('knob').style.translate=''});
 drag(canvas,e=>touch&&e.pointerType!=='mouse',(e,x,y)=>look(x,y,.006),()=>{},qcAppleTouch);
 // WKWebView may interpret the second finger as pinch/rotate even though both
 // surfaces use touch-action:none. Suppress these proprietary events in play.
@@ -11042,7 +11055,9 @@ const qcBoundsCorners=new Float32Array(24),QC_BOUNDS_EDGES=new Uint8Array([0,1,1
 function qcUpdateEntityBounds(show){
  if(qcEntityLines)qcEntityLines.visible=show&&qcShowEntityBounds;
  if(!show||!qcShowEntityBounds)return;
- const n=(1+mobs.length)*30+(drops.length+qcTransportCarts.size)*QC_BOUNDS_CIRCLE*6+
+ const replicaCount=typeof qc15NetBolts==='undefined'?0:qc15NetBolts.size;
+ const projectiles=shots.length+qcPearls.length+qcSplashShots.length+qcTridentShots.length+qcMobShots.length+qcStuckBolts.length+replicaCount;
+ const n=(1+mobs.length+projectiles)*30+(drops.length+falling.length)*24+(drops.length+qcTransportCarts.size)*QC_BOUNDS_CIRCLE*6+
   (qcBoats.length+qcCrystals.length+qcArmorStands.size*(1+qcStandHandBoxes.length))*24+qcFrames.size*8;
  if(!qcEntityLines||qcEntityLines.geometry.getAttribute('position').count<n){
   if(qcEntityLines){scene.remove(qcEntityLines);qcEntityLines.geometry.dispose();qcEntityLines.material.dispose()}
@@ -11090,7 +11105,30 @@ function qcUpdateEntityBounds(show){
    line(x,y+p,z+q,x,y+u,z+w,red,g,b);
   }
  };
- for(const d of drops)if(isNear(d.x,d.z))sphere(d.x,d.y,d.z,QC_DROP_PICKUP_RADIUS,1,.75,.29);
+ const meshBounds=(mesh,r,g,blue)=>{
+  if(!mesh||!isNear(mesh.position.x,mesh.position.z))return false;
+  const bounds=qcBoundsScratch.setFromObject(mesh);if(bounds.isEmpty())return false;
+  const {min,max}=bounds,pad=.021;
+  box(min.x-pad,min.y-pad,min.z-pad,max.x+pad,max.y+pad,max.z+pad,r,g,blue);return true;
+ };
+ const projectile=(mesh,velocity)=>{
+  if(!meshBounds(mesh,.92,.55,1)||!velocity)return;
+  const len=Math.hypot(velocity.x,velocity.y,velocity.z);if(!(len>.001))return;
+  const p=mesh.position;
+  gaze(p.x,p.y,p.z,velocity.x/len,velocity.y/len,velocity.z/len,.52);
+ };
+ for(const q of shots)projectile(q.m,q.v);
+ for(const q of qcPearls)projectile(q.mesh,q.v);
+ for(const q of qcSplashShots)projectile(q.mesh,q.v);
+ for(const q of qcTridentShots)projectile(q.m,q.v);
+ for(const q of qcMobShots)projectile(q.mesh,q.v);
+ for(const q of qcStuckBolts)projectile(q.mesh);
+ if(typeof qc15NetBolts!=='undefined')for(const mesh of qc15NetBolts.values())projectile(mesh);
+ for(const f of falling)meshBounds(f.m,1,.57,.26);
+ for(const d of drops)if(isNear(d.x,d.z)){
+  sphere(d.x,d.y,d.z,QC_DROP_PICKUP_RADIUS,1,.75,.29);
+  meshBounds(d.m,1,.9,.56);
+ }
  const orientedBox=(x,y,z,s,c,minX,minY,minZ,maxX,maxY,maxZ,red,g,blue)=>{
   const q=qcBoundsCorners;
   for(let i=0;i<8;i++){

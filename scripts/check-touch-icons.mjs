@@ -42,7 +42,7 @@ try {
   else if(m.method==='Fetch.requestPaused')void cdp('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/javascript'}],body:three.toString('base64')},m.sessionId);
   else if(m.method==='Runtime.exceptionThrown')log.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);
  });
- async function page(){
+ async function page(mobile=true){
   const {browserContextId}=await cdp('Target.createBrowserContext');
   const {targetId}=await cdp('Target.createTarget',{url:'about:blank',browserContextId});
   const {sessionId}=await cdp('Target.attachToTarget',{targetId,flatten:true});
@@ -54,8 +54,10 @@ try {
    if(m.exceptionDetails)throw Error([m.exceptionDetails.exception?.description||m.exceptionDetails.text,...log].join("\n"));
    return m.result.value;
   };
-  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true},sessionId);
-  await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:3},sessionId);
+  if(mobile){
+   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true},sessionId);
+   await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:3},sessionId);
+  }
   await cdp('Page.navigate',{url:base},sessionId);
   await poll(()=>run('typeof THREE==="object" && !!P && typeof qc15NetTick==="function" && typeof qc15Translate==="function" && !!document.getElementById("qc15-tab")'));
   return {run,dispatch:(type,touchPoints)=>cdp('Input.dispatchTouchEvent',{type,touchPoints},sessionId),reload:()=>cdp('Page.reload',{},sessionId),resize:(width,height)=>cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:2,mobile:true},sessionId)};
@@ -67,19 +69,48 @@ try {
 
 
 
+ const desktop=await page(false);
+ const desktopState=await desktop.run(async()=>{
+  const pick=el=>getComputedStyle(el,'::before').backgroundImage.startsWith('url("data:image/svg');
+  $('settings').classList.remove('hide');
+  const toggle=$('qc-touch-button-text'),sample=$('qc-hud-style-sample'),buttons=Object.keys(QC_HUD_ICONS).map(id=>$(id));
+  const chooserVisible=!touch&&toggle.getClientRects().length>0&&sample.getClientRects().length>0;
+  const icons=[...buttons,...sample.children].every(pick);
+  const labels=buttons.every(b=>!!b.getAttribute('aria-label'));
+  const unique=new Set(buttons.map(b=>getComputedStyle(b,'::before').backgroundImage)).size;
+  toggle.click();
+  const legacy=toggle.checked&&[...buttons,...sample.children].every(el=>!pick(el)&&!!el.textContent);
+  toggle.click();
+  if(!await qcEnterWorld([true,null,17717,'creative',{type:'flat',structures:false}],'overworld'))throw Error('Desktop world failed');
+  $('settings').classList.add('hide');show(true);renderBar();
+  const slot=()=>document.querySelector('#bar .qc-offhand-slot');
+  const empty=slot()?.getBoundingClientRect();
+  if(!empty||!empty.width||qcOffHand)throw Error('Missing initial empty off-hand slot');
+  const label=slot().getAttribute('aria-label');qcCreativeAcquire(15,1);qcSetOffHand(15,0);renderBar();
+  const filled=slot()?.getBoundingClientRect(),hasApple=qcOffHand?.[0]===15&&!!slot().querySelector('canvas');
+  qcSetOffHand(0,0);renderBar();
+  const cleared=slot()?.getBoundingClientRect(),stableOffhand=hasApple&&filled.width===empty.width&&cleared.width===empty.width&&slot().getAttribute('aria-label')===label;
+  $('btn-f3').click();const debug=showF3&&!$('f3').classList.contains('hide');
+  $('qc-hud-toggle').click();const hid=$('hud').classList.contains('qc-hud-hidden')&&$('qc-hud-toggle').getClientRects().length===1;
+  $('qc-hud-toggle').click();const actions=debug&&hid&&!$('hud').classList.contains('qc-hud-hidden');
+  return {chooserVisible,icons,labels,unique,legacy,stableOffhand,actions};
+ });
+ assert.deepEqual(desktopState,{chooserVisible:true,icons:true,labels:true,unique:7,legacy:true,stableOffhand:true,actions:true});
+ console.log('PASS desktop HUD buttons, seven pixel icons and legacy setting, empty/filled/empty off-hand slot and shortcuts');
  const {run,dispatch,reload,resize}=await page();
  const styles=await run(()=>{
   if(!touch)throw Error('touch emulation required');
   $('settings').classList.remove('hide');$('touch-layout').open=true;
   const toggle=$('qc-touch-button-text'),jump=$('jump'),sample=$('qc-touch-style-sample');
   const rendersIcon=el=>getComputedStyle(el,'::before').backgroundImage.startsWith('url("data:image/svg');
-  const original=!toggle.checked&&rendersIcon(jump)&&rendersIcon(sample.firstElementChild)&&jump.getAttribute('aria-label')===tr().jump;
+  const hud=Array.from(document.querySelectorAll('#top-btns button.qc-hud-glyph, #qc-hud-style-sample span'));
+  const original=!toggle.checked&&hud.length===14&&hud.every(rendersIcon)&&rendersIcon(jump)&&rendersIcon(sample.firstElementChild)&&jump.getAttribute('aria-label')===tr().jump;
   const sprint=$('sprint-btn');
   qcPreviewTouch();
   const isCompact=el=>el.textContent===''&&rendersIcon(el)&&el.getBoundingClientRect().width===46&&el.getBoundingClientRect().height===44;
   const sprintIcon=isCompact($('qc-touch-preview').querySelector('.qc-preview-sprint-btn'))&&sprint.getAttribute('aria-label')===(qcActionLabels[cfg.lang]||qcActionLabels.en)[6];
   toggle.click();
-  const liveText=toggle.checked&&!rendersIcon(jump)&&!rendersIcon(sample.firstElementChild)&&sample.firstElementChild.textContent===tr().jump;
+  const liveText=toggle.checked&&hud.every(el=>!rendersIcon(el))&&!rendersIcon(jump)&&!rendersIcon(sample.firstElementChild)&&sample.firstElementChild.textContent===tr().jump;
   const overlay=$('qc-touch-preview');
   const placementPreview=!overlay.hidden&&!!overlay.querySelector('.qc-preview-jump');
   return {original,liveText,placementPreview,sprintIcon,sprintText:sprint.textContent.endsWith(sprint.getAttribute('aria-label'))&& !rendersIcon(sprint)};
@@ -121,8 +152,8 @@ try {
   await resize(width,height);
   await poll(()=>run('innerWidth==='+width+' && innerHeight==='+height));
   const stick=await run(()=>{
-   const r=$('joy').getBoundingClientRect();
-   return {x:r.x+r.width/2,y:r.y+r.height/2,unit:r.width*.375};
+   const r=$('joy').getBoundingClientRect(),b=$('sprint-btn').getBoundingClientRect();
+   return {x:r.x+r.width/2,y:r.y+r.height/2,unit:r.width*.375,button:{x:b.x+b.width/2,y:b.y+b.height/2}};
   });
   const point=(x,y)=>({x:stick.x+x*stick.unit,y:stick.y+y*stick.unit});
   await run('qcResetJoyForward(); P.fly=false; P.yaw=0; P.pitch=0');
@@ -130,13 +161,35 @@ try {
   await dispatch('touchMove',[point(0,-.65)]);
   await poll(()=>run('joy.y<-.55 && joy.y>-.75 && !qcSprintLens && P.vz<-1'));
   await dispatch('touchMove',[point(0,-1.05)]);
-  await poll(()=>run('joy.y<-.97 && qcSprintLens && P.vz<-5'));
+  await poll(()=>run('joy.y<-.97 && !touchSprint && !qcSprintLens && P.vz<-4 && P.vz>-5'));
   await dispatch('touchMove',[point(1.05,0)]);
   await poll(()=>run('joy.x>.97 && !qcSprintLens && P.vx>2'));
   await dispatch('touchMove',[point(0,1.05)]);
   await poll(()=>run('joy.y>.97 && !qcSprintLens && P.vz>2'));
   await dispatch('touchEnd',[]);
+
   await poll(()=>run('joy.x===0 && joy.y===0 && !qcSprintLens'));
+  // Two forward touches must not defeat the OFF toggle either.
+  for(let i=0;i<2;i++){
+   await dispatch('touchStart',[point(0,0)]);
+   await dispatch('touchMove',[point(0,-1.05)]);
+   assert(await run('joy.y<-.97 && !touchSprint && !qcSprintLens'));
+   await dispatch('touchEnd',[]);
+  }
+  const toggleSprint=async(pressed)=>{
+   await dispatch('touchStart',[stick.button]);await dispatch('touchEnd',[]);
+   await poll(()=>run('touchSprint==='+pressed+' && $("sprint-btn").getAttribute("aria-pressed")==="'+pressed+'"'));
+  };
+  await toggleSprint(true);
+  await dispatch('touchStart',[point(0,0)]);
+  await dispatch('touchMove',[point(0,-1.05)]);
+  await poll(()=>run('joy.y<-.97 && touchSprint && qcSprintLens && P.vz<-5.5'));
+  await dispatch('touchEnd',[]);
+  await toggleSprint(false);
+  await dispatch('touchStart',[point(0,0)]);
+  await dispatch('touchMove',[point(0,-1.05)]);
+  await poll(()=>run('joy.y<-.97 && !touchSprint && !qcSprintLens && P.vz<-4 && P.vz>-5'));
+  await dispatch('touchEnd',[]);
  }
  const horseJump=await run(()=>{
   qcResetJoyForward();const m=qcAddMob('horse',[18.5,31,19.5],{tame:true,qcSaddle:true,hp:22,egg:QC_HORSE_EGG});
@@ -159,7 +212,7 @@ try {
  await poll(()=>run("!jumping&&qcMountForPlayer()?.y>33&&$('qc-horse-jump').hidden"));
  console.log('PASS real mobile touch jump holds to charge and launches the horse on release');
  assert.deepEqual(log,[]);
- console.log('PASS mobile SVG controls, localized accessible label, live text option and preview, persisted mode, real touch jump, and compact sprint toggle, gradual walk, full forward sprint and no sideways/backward auto-sprint in both orientations');
+ console.log('PASS mobile SVG controls, localized accessible label, live text option and preview, persisted mode, real touch jump, and compact sprint toggle, full-forward walk with sprint OFF, sprint only when ON, and sideways/backward walk in both orientations');
 } finally {
  ws?.close();child.kill();await game.close();
  await rm(root,{recursive:true,force:true,maxRetries:7,retryDelay:200});

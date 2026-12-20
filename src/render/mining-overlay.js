@@ -32,10 +32,10 @@ function qcMiningArt(){
  for(let stage=0;stage<10;stage++){
   const draw=s=>{
    for(const branch of branches.slice(0,stage+1))
-    path(stage===0?branch.slice(0,3):branch,16*stage,s);
+    path(stage===0?branch.slice(0,4):branch,16*stage,s);
   };
-  ctx.fillStyle='rgba(245,234,224,.26)';draw(1);
-  ctx.fillStyle='rgba(18,14,14,.72)';draw(0);
+  ctx.fillStyle='rgba(246,238,226,.46)';draw(1);
+  ctx.fillStyle='rgba(12,10,10,.79)';draw(0);
  }
  const texture=new THREE.CanvasTexture(c);
  texture.minFilter=texture.magFilter=THREE.NearestFilter;texture.generateMipmaps=false;
@@ -43,36 +43,56 @@ function qcMiningArt(){
 }
 function qcCreateMiningDecal(){
  const art=qcMiningArt();
- const mat=new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+ const mat=new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-3});
  mat.onBeforeCompile=shader=>{
   shader.uniforms.qcMiningArt={value:art};shader.uniforms.qcMiningStage=qcMiningStage;
-  shader.fragmentShader='uniform sampler2D qcMiningArt; uniform float qcMiningStage;\n'+shader.fragmentShader.replace('#include <map_fragment>',[
+  shader.uniforms.qcVillageBellPose=qcVillageBellPose;shader.uniforms.qcVillageBellSwing=qcVillageBellSwing;
+  shader.vertexShader='attribute float qcMineBatch; varying float vQcMineBatch; uniform vec4 qcVillageBellPose; uniform float qcVillageBellSwing;\n'+shader.vertexShader.replace('#include <begin_vertex>',[
+   '#include <begin_vertex>',
+   'vQcMineBatch=qcMineBatch;',
+   'vec3 delta=position-qcVillageBellPose.xyz;',
+   'if(qcMineBatch>7.5 && abs(delta.x)<.51 && abs(delta.y)<.99 && abs(delta.z)<.51){',
+   ' float sn=sin(qcVillageBellPose.w),cs=cos(qcVillageBellPose.w);',
+   ' if(qcVillageBellSwing>.5)transformed.yx=qcVillageBellPose.yx+vec2(delta.y*cs-delta.x*sn,delta.y*sn+delta.x*cs);',
+   ' else transformed.yz=qcVillageBellPose.yz+vec2(delta.y*cs-delta.z*sn,delta.y*sn+delta.z*cs);',
+   '}'
+  ].join('\n'));
+  shader.fragmentShader='uniform sampler2D qcMiningArt; uniform float qcMiningStage; varying float vQcMineBatch;\n'+shader.fragmentShader.replace('#include <map_fragment>',[
    'vec2 cellUV=fract(vUv * vec2(512.0,3.0));',
    'vec2 crackUV=vec2((qcMiningStage+cellUV.x)/10.0,cellUV.y);',
    'vec4 crack=texture2D(qcMiningArt,crackUV);',
-   'crack.a *= smoothstep(0.06,0.40,texture2D(map,vUv).a);',
+   'float sourceAlpha=texture2D(map,vUv).a;',
+   'if(vQcMineBatch<2.5 && sourceAlpha<0.5) discard;',
+   'if(vQcMineBatch>=2.5 && sourceAlpha<0.025) discard;',
+   'crack.a *= vQcMineBatch<2.5?1.0:smoothstep(0.025,0.32,sourceAlpha);',
    'if(crack.a < 0.035) discard;',
    'diffuseColor *= crack;'
   ].join('\n'));
  };
- mat.customProgramCacheKey=()=>'qc-mining-decal-v1';
+ mat.customProgramCacheKey=()=>'qc-mining-decal-v2';
  const m=new THREE.Mesh(new THREE.BufferGeometry(),mat);m.visible=false;m.renderOrder=24;scene.add(m);
  return m;
 }
 function qcMiningGeometry(cells){
- const pos=[],uv=[],indices=[];
+ const pos=[],uv=[],indices=[],batchIds=[];
  for(const [x,y,z] of cells){
   const cx=Math.floor(x/C),cz=Math.floor(z/C),columns=new Map([[((x%C)*C+z%C),[y]]]);
   const batches=qcBuildMeshRows(cx,cz,null,false,true,columns,false,true,y,y+1).next().value;
-  for(const batch of [batches[0],batches[3],batches[4],batches[5]]){
-   if(!batch.i.length)continue;
+  // 0/2 are the same opaque/cutout terrain in different light. 3/4/5
+  // include ice, glass and other translucent surfaces; 8 is the bell body.
+  // Fluid in batch 1 is not the hit block. The untextured cosmetic saw and
+  // book models in 6/7 have separate textured block bases covered by 0/2.
+  for(const type of [0,2,3,4,5,8]){
+   const batch=batches[type];if(!batch.i.length)continue;
    const off=pos.length/3;pos.push(...batch.p);uv.push(...batch.u);
+   for(let i=0;i<batch.p.length;i+=3)batchIds.push(type);
    for(const index of batch.i)indices.push(off+index);
   }
  }
  const g=new THREE.BufferGeometry();
  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+ g.setAttribute('qcMineBatch',new THREE.Float32BufferAttribute(batchIds,1));
  g.setIndex(indices);
  if(indices.length)g.computeBoundingSphere();
  return g;
@@ -101,4 +121,7 @@ function qcDrawMiningDecal(hit,enabled){
  }
  qcMiningStage.value=Math.min(9,Math.floor(qcMineProgress*10));
  m.visible=m.geometry.index.count>0;
+ // A fast block can finish within a simulation step on a slow device. Give
+ // its feedback one world render before removing it, without slowing long digs.
+ qcMineDrawnKey=mineKey;
 }
