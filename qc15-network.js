@@ -128,7 +128,7 @@ const qc15NetButton=qc15Button($('menu').querySelector('.panel'),'Multiplayer','
 qc15NetButton.id='qc15-multiplayer-menu';
 $('worlds-btn').insertAdjacentElement('afterend',qc15NetButton);
 const qc15Tab=qc15Make('div',$('hud'));qc15Tab.id='qc15-tab';qc15Tab.hidden=true;
-const qc15TabButton=qc15Button($('pause').parentElement,'Players','Игроки',()=>qc15ShowTab(!qc15TableVisible));qc15TabButton.classList.add('hide');
+const qc15TabButton=$('qc-players-button');qc15TabButton.onclick=()=>qc15ShowTab(!qc15TableVisible);
 const qc15NetBanner=qc15Make('div',$('hud'));qc15NetBanner.id='qc15-net-banner';qc15NetBanner.hidden=true;qc15NetBanner.setAttribute('role','status');
 function qc15Translate(){
  for(const [el,...words] of qc15I18n)el.textContent=qc15Text(...words);
@@ -404,7 +404,7 @@ function qc15RenderTab(){
   qc15Make('span',row,p.nick);qc15Make('span',row,Math.floor(p.ping||0)+' ms');
  }
 }
-function qc15ShowTab(on){qc15TableVisible=!!on;qc15Tab.hidden=!on;qc15RenderTab()}
+function qc15ShowTab(on){qc15TableVisible=!!on;qc15Tab.hidden=!on;qc15TabButton.setAttribute('aria-expanded',String(!!on));qc15RenderTab()}
 addEventListener('keydown',e=>{
  if(e.code==='Tab'&&playing&&qc15Room&&!qcChatOpen()){e.preventDefault();e.stopImmediatePropagation();qc15ShowTab(true)}
  if(e.code==='Escape'&&!qc15Net.classList.contains('hide')){e.preventDefault();e.stopImmediatePropagation();qc15HideNet()}

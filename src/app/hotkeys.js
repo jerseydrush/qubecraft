@@ -67,6 +67,7 @@ const QC_TOUCH_ICONS={
  'sprint-btn':'<path fill="#73c47a" d="M9 4h8v9h3v2h3v5H8v-4h2V9H9z"/><path fill="#d8f6ab" d="M9 4h8v2H9zM1 10h7v2H1zM3 14h5v2H3zM1 18h5v2H1z"/>'
 };
 const QC_HUD_ICONS={
+ 'qc-players-button':'<path fill="#284d5a" d="M13 3h7v2h2v7h-2v2h3v7H1v-7h3v-2H2V5h2V3h7v2h2z"/><path fill="#a9dbb0" d="M13 5h7v2h1v5h-8zM15 14h5v2h2v3h-7z"/><path fill="#84cadc" d="M4 5h7v2h2v5h-2v2H4v-2H2V7h2zM4 16h7v1h2v4H1v-4h3z"/><path fill="#3d6675" d="M5 8h2v2H5zm4 0h2v2H9zm6 0h2v2h-2zm4 0h1v2h-1z"/>',
  'btn-chat':'<path fill="#8672b9" d="M6 3h12v2h3v2h2v9h-3v2h-8l-5 4v-4H4v-2H2V7h2V5h2z"/><path fill="#d4c1fc" d="M6 5h12v2h3v8h-3v1h-7l-2 2v-2H6v-2H4V8h2z"/><path fill="#6b579a" d="M7 10h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z"/>',
  'btn-f3':'<path fill="#8bbbc0" d="M3 3h18v15H3zM10 18h4v2h4v2H6v-2h4z"/><path fill="#18323d" d="M5 5h14v11H5z"/><path fill="#86eab5" d="M7 7h2v2H7zm2 2h2v2H9zm-2 2h2v2H7zm5 1h5v2h-5z"/>',
  'qc-view-mode':'<path fill="#83d4a2" d="M3 3h6v2H5v4H3zm12 0h6v6h-2V5h-4zM3 15h2v4h4v2H3zm16 0h2v6h-6v-2h4z"/><path fill="#f2d39a" d="M9 7h6v6H9z"/><path fill="#6a9fc9" d="M8 14h8v4H8z"/><path fill="#7e563b" d="M9 7h6v2H9z"/>',
@@ -76,10 +77,10 @@ const QC_HUD_ICONS={
  'qc-hud-toggle':'<path fill="#91b4c9" d="M2 9h3V6h4V4h6v2h4v3h3v6h-3v3h-4v2H9v-2H5v-3H2z"/><path fill="#dce9eb" d="M4 10h3V8h3V6h4v2h3v2h3v4h-3v2h-3v2h-4v-2H7v-2H4z"/><path fill="#67b48a" d="M9 8h6v8H9z"/><path fill="#2c454d" d="M11 10h2v4h-2z"/>'
 };
 const QC_HUD_STYLE_NAMES={
- en:['Chat','Debug (F3)','Change view','Mouse capture','Screenshot','Pause','HUD'],
- ru:['Чат','Отладка (F3)','Сменить вид','Захват мыши','Снимок экрана','Пауза','Интерфейс'],
- uk:['Чат','Налагодження (F3)','Змінити вигляд','Захоплення миші','Знімок екрана','Пауза','Інтерфейс'],
- es:['Chat','Depuración (F3)','Cambiar vista','Captura del ratón','Captura de pantalla','Pausa','Interfaz']
+ en:['Players','Chat','Debug (F3)','Change view','Mouse capture','Screenshot','Pause','HUD'],
+ ru:['Игроки','Чат','Отладка (F3)','Сменить вид','Захват мыши','Снимок экрана','Пауза','Интерфейс'],
+ uk:['Гравці','Чат','Налагодження (F3)','Змінити вигляд','Захоплення миші','Знімок екрана','Пауза','Інтерфейс'],
+ es:['Jugadores','Chat','Depuración (F3)','Cambiar vista','Captura del ratón','Captura de pantalla','Pausa','Interfaz']
 };
 function qcSetButtonGlyph(el,path,group='qc-touch-glyph'){
  if(el.classList.contains(group))return;
@@ -104,7 +105,8 @@ function qcUpdateHudButtonStyle(){
  Object.entries(QC_HUD_ICONS).forEach(([id,path],i)=>{
   const button=$(id),preview=sample.children[i];if(!button||!preview)return;
   qcSetButtonGlyph(button,path,'qc-hud-glyph');qcSetButtonGlyph(preview,path,'qc-hud-glyph');
-  if(i===0||i===1||i===5){button.title=names[i];button.setAttribute('aria-label',names[i]);}
+  if(id==='qc-players-button')qcHudSymbol(button).textContent=names[i];
+  if(['qc-players-button','btn-chat','btn-f3','pause'].includes(id)){button.title=names[i];button.setAttribute('aria-label',names[i]);}
   preview.title=names[i];preview.setAttribute('aria-label',names[i]);qcHudSymbol(preview).textContent=qcHudSymbol(button).textContent;
  });
 }

@@ -116,8 +116,8 @@ try {
   const centeredLegacy=window.qcTestHudCenter(false);toggle.click();
   return {chooserVisible,icons,labels,unique,legacy,stableOffhand,actions,centeredIcons,centeredLegacy};
  });
- assert.deepEqual(desktopState,{chooserVisible:true,icons:true,labels:true,unique:7,legacy:true,stableOffhand:true,actions:true,centeredIcons:true,centeredLegacy:true});
- console.log('PASS desktop HUD buttons, seven pixel icons and legacy setting, empty/filled/empty off-hand slot and shortcuts');
+ assert.deepEqual(desktopState,{chooserVisible:true,icons:true,labels:true,unique:8,legacy:true,stableOffhand:true,actions:true,centeredIcons:true,centeredLegacy:true});
+ console.log('PASS desktop HUD buttons, eight pixel icons and legacy setting, empty/filled/empty off-hand slot and shortcuts');
  const {run,dispatch,reload,resize,installHudCenter}=await page();
  const styles=await run(()=>{
   if(!touch)throw Error('touch emulation required');
@@ -125,7 +125,7 @@ try {
   const toggle=$('qc-touch-button-text'),jump=$('jump'),sample=$('qc-touch-style-sample');
   const rendersIcon=el=>getComputedStyle(el,'::before').backgroundImage.startsWith('url("data:image/svg');
   const hud=Array.from(document.querySelectorAll('#top-btns button.qc-hud-glyph, #qc-hud-style-sample > span'));
-  const original=!toggle.checked&&hud.length===14&&hud.every(rendersIcon)&&rendersIcon(jump)&&rendersIcon(sample.firstElementChild)&&jump.getAttribute('aria-label')===tr().jump;
+  const original=!toggle.checked&&hud.length===16&&hud.every(rendersIcon)&&rendersIcon(jump)&&rendersIcon(sample.firstElementChild)&&jump.getAttribute('aria-label')===tr().jump;
   const sprint=$('sprint-btn');
   qcPreviewTouch();
   const isCompact=el=>el.textContent===''&&rendersIcon(el)&&el.getBoundingClientRect().width===46&&el.getBoundingClientRect().height===44;
@@ -239,6 +239,42 @@ try {
  }finally{await dispatch('touchEnd',[])}
  await poll(()=>run("!jumping&&qcMountForPlayer()?.y>33&&$('qc-horse-jump').hidden"));
  console.log('PASS real mobile touch jump holds to charge and launches the horse on release');
+ const playerHud=await page();
+ const {run:runHud,resize:resizeHud,dispatch:tapHud}=playerHud;
+ await runHud(async()=>{
+  if(!await qcEnterWorld([true,null,9921,'creative',{type:'flat',structures:false}],'overworld'))throw Error('HUD room world failed');
+  show(true);hasStarted=true;
+  if($('qc-players-button').getClientRects().length)throw Error('Players visible before joining');
+  qc15ShowNet();qc15SetMode('relay');qc15Nick.value='Mobile HUD';qc15RelayUrl.value=location.origin.replace('http','ws');void qc15ConnectUI(true);
+ });
+ await poll(()=>runHud("qc15Room?.ready && !!$('qc-players-button').getClientRects().length"));
+ for(const [width,height] of [[320,700],[390,844],[844,390]]){
+  await resizeHud(width,height);
+  await poll(()=>runHud('innerWidth==='+width+' && innerHeight==='+height));
+  const res=await runHud(()=>{
+   const button=$('qc-players-button'),o=$('qc-touch-button-text'),bounds=()=>button.getBoundingClientRect();
+   const visible=[...$('top-btns').children].filter(el=>el.getClientRects().length);
+   const leftmost=visible[0]===button&&visible.every(el=>el.getBoundingClientRect().left>=bounds().left);
+   const icon=getComputedStyle(button,'::before').backgroundImage.startsWith('url("data:image/svg');
+   const preview=[...$('qc-hud-style-sample').children].find(el=>el.dataset.action===button.id);
+   o.click();
+   const labelVisible=getComputedStyle(button.firstElementChild).display!=='none'&&button.textContent==='Players';
+   const oldModeFits=bounds().left>=0&&[...visible].every(el=>el.getBoundingClientRect().right<=innerWidth);
+   const previewLabel=preview.textContent==='Players'&&getComputedStyle(preview,'::before').backgroundImage==='none';
+   o.click();
+   const b=bounds(),iconFits=b.left>=0&&b.right<=innerWidth;
+   return {leftmost,icon,labelVisible,oldModeFits,previewLabel,iconFits,x:b.x+b.width/2,y:b.y+b.height/2};
+  });
+  const {x,y,...checks}=res;
+  assert.deepEqual(checks,{leftmost:true,icon:true,labelVisible:true,oldModeFits:true,previewLabel:true,iconFits:true},width+'x'+height);
+  await tapHud('touchStart',[{x,y}]);await tapHud('touchEnd',[]);
+  await poll(()=>runHud("!$('qc15-tab').hidden && $('qc-players-button').getAttribute('aria-expanded')==='true'"));
+  await tapHud('touchStart',[{x,y}]);await tapHud('touchEnd',[]);
+  await poll(()=>runHud("$('qc15-tab').hidden && $('qc-players-button').getAttribute('aria-expanded')==='false'"));
+ }
+ await runHud("qc15Close(true)");
+ assert(await runHud("$('qc-players-button').getClientRects().length===0"));
+ console.log('PASS mobile multiplayer Players button, leftmost fit, shared icon setting and real touch in all viewports');
  assert.deepEqual(log,[]);
  console.log('PASS mobile SVG controls, localized accessible label, live text option and preview, persisted mode, real touch jump, and compact sprint toggle, full-forward walk with sprint OFF, sprint only when ON, and sideways/backward walk in both orientations');
 } finally {
