@@ -565,6 +565,7 @@ function materialForHand(key,draw){
  return handMaterials.get(key);
 }
 function qcHeldParts(id){
+ if(id===QC_WITHER_ROSE)return qcWitherRoseParts.map(([a,b,c,d,e,f,ink])=>[a,b,c,d,e,f,null,QC_WITHER_ROSE_COLORS[ink]]);
  const hopper=qcHopperVisual(id);if(hopper)return hopper;
  if(typeof qcTrophyHead==='function'&&qcTrophyHead(id))return qcTrophyModels.get(id);
  const control=qcRSControlParts(id);
@@ -762,6 +763,7 @@ function qcMakeHeld(id,dye=0,shieldBanner=0){
   const model=qcBoatModel(id),{mesh}=model;mesh.scale.setScalar(.23);mesh.rotation.set(.49,-.51,.18);
   mesh.userData.kind='boat';mesh.userData.qcBoatPreview={boards:model.boards,x:0,y:0,z:0};return mesh;
  }
+ if(id===QC_WITHER_ROSE&&qcWitherRosePackTile()===null){const rose=qcHeldVoxel(id);rose.rotation.set(.10,-.43,-.17);rose.scale.setScalar(1.20);return rose;}
  if(id===48||QC_BEDS.has(id)||T[id]&&!PLANT.has(id)&&!ITEM_EMOJI[id])return qcHeldVoxel(id);
  const mat=materialForHand('item'+id,ctx=>ctx.drawImage(qcMakeItemIcon(id),0,0));
  const paint=dye?mat.clone():mat;if(dye)paint.color.set(qcCauldronDyes.get(dye).hex);

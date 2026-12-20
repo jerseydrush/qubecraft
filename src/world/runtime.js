@@ -6855,10 +6855,15 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
    continue;
   }
    if(qcSiftPlantArt.has(id)){qcEmitSiftPlant(geo[torchLit?2:0],quad,id,x,y,z);continue}
+  if(id===QC_WITHER_ROSE&&qcWitherRosePackTile()===null){
+   const g=geo[torchLit?2:0],light=.26+.74*getLight(x,y,z);
+   for(const [face,shade] of qcWitherRoseFaces)quad(g,face.map(([a,b,c,u,v])=>[x+a,y+b,z+c,u,v]),QC_WITHER_ROSE_TILE,light*shade);
+   continue;
+  }
   if(PLANT.has(id)&&id!==208&&!qcLadders.has(id)){
    const sh=qcIsFire(id)?1:getLight(x,y,z),g=geo[torchLit?2:0];
    for(const [a,b] of [[0,1],[1,0]]){
-    quad(g,[[x,y,z+a,0,0],[x+1,y,z+b,1,0],[x,y+1,z+a,0,1],[x+1,y+1,z+b,1,1]],qcIsBerryVine(id)?T[103][1]:T[id][1],sh,true);
+    quad(g,[[x,y,z+a,0,0],[x+1,y,z+b,1,0],[x,y+1,z+a,0,1],[x+1,y+1,z+b,1,1]],id===QC_WITHER_ROSE?(qcWitherRosePackTile()??T[id][1]):qcIsBerryVine(id)?T[103][1]:T[id][1],sh,true);
     if(id===QC_BERRY_VINE){
      const d=.12,e=.88,v=a+(b-a)*d+.009,w=a+(b-a)*e+.009;
      quad(geo[2],[[x+d,y+.10,z+v,0,0],[x+e,y+.10,z+w,1,0],[x+d,y+.91,z+v,0,1],[x+e,y+.91,z+w,1,1]],QC_GLOW_BERRY_TILE,1,true);
@@ -8572,7 +8577,7 @@ function qcDropVisual(id){
   const model=qcDropModels.get(id).clone(true);model.scale.setScalar(.55);
   model.traverse(part=>{if(part.material)part.material=part.material.clone()});return model;
  }
- if(!T[id]||PLANT.has(id)||qcAquaticPlant(id)){
+ if(!T[id]||PLANT.has(id)&&(id!==QC_WITHER_ROSE||qcWitherRosePackTile()!==null)||qcAquaticPlant(id)){
   const mat=new THREE.MeshBasicMaterial({map:qcItemDropTexture(id),alphaTest:.35,side:THREE.DoubleSide});
   return new THREE.Mesh(qcDropIconGeo,mat);
  }

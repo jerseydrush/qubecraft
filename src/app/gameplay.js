@@ -192,19 +192,47 @@ function updateSurvival(dt){
  }
 }
 
-/* Individual chest slots; linked chest halves each retain their own 27 slots. */
-const QC_WITHER_ROSE_TILE=490;
+// Shared palette and shape for the planted rose, held item and dropped model.
+// Concrete painters use legacy tile 490; keep the rose on a dedicated built-in tile.
+const QC_WITHER_ROSE_TILE=1187;
+const QC_WITHER_ROSE_COLORS=['#241929','#3c233d','#5b3454','#814b71','#b878a2','#304838','#527154','#83a477'];
+const QC_WITHER_ROSE_PIXELS=[
+ '................','......011.......','...002322100....','..01233123320...','..023134321210..','..013223432110..','...0122332110...','....00112100....',
+ '......565.......','.......66...5...','..556..66.5675..','...5675656765...','.....565655.....','......665.......','......65........','......55........'
+];
+const qcWitherRoseSwatches=QC_WITHER_ROSE_COLORS.map((_,i)=>{
+ const y=QC_WITHER_ROSE_PIXELS.findIndex(row=>row.includes(String(i))),x=QC_WITHER_ROSE_PIXELS[y].indexOf(String(i));
+ return [(x+.5)/16,(15.5-y)/16];
+});
+const qcWitherRoseParts=[
+ [7.1,0,7.2,8.45,5.2,8.6,5],[7.55,5.2,7.25,8.8,9.1,8.6,6],
+ [4.9,3.4,7.45,7.55,4.65,8.68,5],[3.25,4.35,6.8,6.4,5.45,9.1,6],[2.35,5.0,6.5,4.4,5.7,8.0,7],
+ [8.55,5.35,7.1,10.8,6.52,8.5,5],[9.85,6.08,6.45,13.15,7.02,8.65,6],[12.2,6.65,6.15,13.8,7.36,7.53,7],
+ [7.42,5.82,8.58,8.55,6.78,10.5,6],[6.95,6.48,9.95,8.38,7.32,11.85,5],
+ [6.1,8.7,6.0,10.3,10.15,10.35,5],[6.0,9.8,6.1,10.45,11.45,10.15,0],
+ [4.75,10.4,6.05,7.0,13.0,9.5,1],[5.55,11.1,4.8,9.7,13.3,6.9,2],
+ [9.7,10.8,6.15,11.85,13.4,10.1,1],[6.05,10.9,9.3,10.75,13.35,11.6,2],
+ [6.85,11.55,6.9,10.12,13.7,9.42,2],[6.45,13.02,6.87,8.01,14.18,9.25,3],
+ [7.41,13.2,6.31,9.82,14.35,7.42,3],[8.6,13.15,7.45,10.2,14.48,8.69,3],
+ [7.9,13.45,8.59,9.58,14.48,9.77,2],[7.98,14.19,7.36,9.1,15.02,8.68,4]
+];
+const qcWitherRoseFaces=qcWitherRoseParts.flatMap(box=>qcMeshFaces.map(([n,light,coords])=>{
+ const [u,v]=qcWitherRoseSwatches[box[6]];
+ return [coords.map(([a,b,c])=>[box[a?3:0]/16,box[b?4:1]/16,box[c?5:2]/16,u,v]),light];
+}));
+function qcWitherRosePackTile(){return qcPackOverrideFace(QC_WITHER_ROSE,[0,0,1])??(qcPackTiles.has(QC_WITHER_ROSE_TILE)?QC_WITHER_ROSE_TILE:null)}
 if(qcAtlasClaim(QC_WITHER_ROSE_TILE,'wither-rose',true)){
- T[QC_WITHER_ROSE]=Array(3).fill(QC_WITHER_ROSE_TILE);PLANT.add(QC_WITHER_ROSE);COL[QC_WITHER_ROSE_TILE]='#605268';
+ T[QC_WITHER_ROSE]=Array(3).fill(QC_WITHER_ROSE_TILE);PLANT.add(QC_WITHER_ROSE);COL[QC_WITHER_ROSE_TILE]='#814b71';
  qcNameItem(QC_WITHER_ROSE,['Wither Rose','Роза Иссушителя','Троянда Висушувача','Rosa del Wither']);
- qcPaintPlantTile(QC_WITHER_ROSE_TILE,(x,y)=>{
-  const d=Math.abs(x-7.5);
-  if(y>=9&&(d<1.5||(y===11&&x>=4&&x<=6)||(y===12&&x>=9&&x<=11)))return x===7?'#736173':'#423848';
-  if(y<3||y>9||d>(y===3||y===9?2.5:y===4||y===8?4:5))return;
-  return ['#34303d','#52455a','#766677','#9d8598'][(x+y*3+x*y)%11<4?3-y%3:(x+y)%2];
- });
+ const tx=qcAtlasTileX(QC_WITHER_ROSE_TILE),ty=qcAtlasPixelY(QC_WITHER_ROSE_TILE);
+ cx.clearRect(tx,ty,16,16);
+ QC_WITHER_ROSE_PIXELS.forEach((row,y)=>{for(let x=0;x<16;x++)if(row[x]!=='.'){
+  cx.fillStyle=QC_WITHER_ROSE_COLORS[Number(row[x])];cx.fillRect(tx+x,ty+y,1,1);
+ }});
  tex.needsUpdate=true;
 }
+
+/* Individual chest slots; linked chest halves each retain their own 27 slots. */
 const QC_CHEST=450,QC_ENDER_CHEST=451,QC_CHEST_SIZE=27,QC_CHEST_STACK=64;
 const QC_BARREL=13280,QC_BARREL_LID=1517,QC_BARREL_SIDE=1518,QC_BARREL_BASE=1519;
 const QC_TRAPPED_CHEST=13283,QC_TRAPPED_CHEST_CAP=1506,QC_TRAPPED_CHEST_SIDE=1507,QC_TRAPPED_CHEST_LATCH=1508;
@@ -4942,6 +4970,10 @@ function qcIsoBucket(c,id){
 }
 
 function qcPaintItem(c,id){
+ if(id===QC_WITHER_ROSE){
+  const tile=qcWitherRosePackTile()??QC_WITHER_ROSE_TILE;
+  c.imageSmoothingEnabled=false;c.drawImage(atlas,qcAtlasTileX(tile),qcAtlasPixelY(tile),16,16,0,0,32,32);return;
+ }
  if(id===QC_LEAD){qcLeadPaint(c);return}
  if(qcMusicBlockIcon(c,id))return;
  if(qcPaintCartItem(c,id))return;
