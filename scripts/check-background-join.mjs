@@ -62,7 +62,7 @@ try {
  const host=await page(),guest=await page();
  const open=(handle,nick,hosting,code='')=>handle("qc15ShowNet();qc15SetMode("+JSON.stringify(mode)+");qc15Nick.value="+JSON.stringify(nick)+";qc15Code.value="+JSON.stringify(code)+";qc15Direct.value=location.host;qc15PrivateUrl.value=location.origin.replace('http','ws');qc15RelayUrl.value="+JSON.stringify(relay)+"||location.origin.replace('http','ws');void qc15ConnectUI("+hosting+")");
  await host(async()=>await start(true,null,47402,'survival',{type:'flat',biome:'Plains',difficulty:'peaceful',structures:false}));
- await host(()=>{setBlock(21,128,21,3);setBlock(21,-60,21,2)});
+ await host(()=>{setBlock(21,127,21,3);setBlock(21,-60,21,2)});
  await open(host,'Hopper host',true);
  await poll(()=>host('worldLoaded && qc15Room?.ready'));
  await guest(()=>{
@@ -83,9 +83,9 @@ try {
  await poll(()=>guest("playing && !qcWorldPendingPlay && $('menu').classList.contains('hide') && $('worlds').classList.contains('hide') && !$('hud').classList.contains('hide')"));
  console.log('PASS actual LAN guest enters gameplay after simulated background-tab join');
  await poll(()=>host("qc15Room.accounts.size===1"));
- assert.deepEqual(await guest('[generatorVersion,MIN_Y,H,get(21,128,21),get(21,-60,21)]'),[await host('qcGeneratorForSave(null)'),-64,129,3,2],'tall world snapshot includes edits at both vertical extremes');
- await host(()=>{setBlock(21,128,21,4);setBlock(21,-60,21,3)});
- await poll(()=>guest('get(21,128,21)===4&&get(21,-60,21)===3'));
+ assert.deepEqual(await guest('[generatorVersion,MIN_Y,H,get(21,127,21),get(21,-60,21)]'),[await host('qcGeneratorForSave(null)'),-64,128,3,2],'tall world snapshot includes edits at both vertical extremes');
+ await host(()=>{setBlock(21,127,21,4);setBlock(21,-60,21,3)});
+ await poll(()=>guest('get(21,127,21)===4&&get(21,-60,21)===3'));
  console.log('PASS actual LAN snapshot and new block edits synchronize across tall-world vertical bounds');
  const rain=await host(()=>{
   const open=[21,29,24],roofed=[22,29,24],glassRoof=[23,29,24],lava=[24,29,24];

@@ -1161,10 +1161,14 @@ function qcMiningProfile(id){
  if(id===QC_BOOKSHELF)return ['axe',2,0];
  if(id===567)return ['axe',.6,0];
  if(id===QC_POWDER_SNOW)return ['shovel',.65,0];
- if(id===55||id===QC_SNOW_BRICKS)return ['shovel',1,0];
  if(id===QC_MAGMA_BLOCK)return ['pick',2.5,1];
- const slab=SLAB_VARIANTS.get(id)||qcStairs.get(id)||qcWalls.get(id);
- if(slab)id=slab.block;
+ // Building shapes inherit the material's tool and timing, not generic block timing.
+ const form=SLAB_VARIANTS.get(id)||qcStairs.get(id)||qcWalls.get(id);
+ if(form)id=form.block;
+ if(id===QC_SNOW_BRICKS)return ['shovel',1.8,0];
+ if(id===55)return ['shovel',1,0];
+ if(id===56)return ['pick',2,1];
+ if(id===214||id===QC_POLISHED_ICE)return ['pick',2.9,1];
  if(id===39)return ['hoe',.85,0];
  if(id===36||id===QC_WET_SPONGE)return ['hoe',.8,0];
  if(id===QC_MELON||id===QC_PUMPKIN||qcFruitFacings.has(id))return ['axe',1.15,0];
@@ -2844,22 +2848,23 @@ function boxes(x,y,z,id){
  return[[0,0,0,16,16,16]];
 }
 
-/* Generator 22 widens only the Overworld Y range. H is exclusive (+128 is buildable). */
+/* H is the exclusive upper boundary. Keep generator 22–24 cell keys (+128 included). */
 const C=16;
-const QC_OVERWORLD_MIN_Y=-32,QC_TALL_GENERATOR=22,QC_CONNECTED_CAVE_GENERATOR=23,QC_VILLAGE_PATH_GENERATOR=24;
+const QC_OVERWORLD_MIN_Y=-32,QC_TALL_GENERATOR=22,QC_CONNECTED_CAVE_GENERATOR=23,QC_VILLAGE_PATH_GENERATOR=24,QC_OVERWORLD_192_GENERATOR=25;
 let N=96,H=48,MIN_Y=0,CHUNKS=N/C;
 const qcTallOverworld=(version=generatorVersion,dim=qcDimName)=>dim==='overworld'&&version>=QC_TALL_GENERATOR;
 const qcDimensionMinY=(dim,version=generatorVersion)=>dim==='overworld'?(qcTallOverworld(version,dim)?-64:QC_OVERWORLD_MIN_Y):0;
-const qcDimensionHeight=(dim,version=generatorVersion)=>qcTallOverworld(version,dim)?129:version>=4?64:48;
+const qcDimensionHeight=(dim,version=generatorVersion)=>qcTallOverworld(version,dim)?(version>=QC_OVERWORLD_192_GENERATOR?128:129):version>=4?64:48;
 const qcSeaLevel=()=>qcTallOverworld()?63:17;
 const qcConnectedCaves=()=>qcDimName==='overworld'&&generatorVersion>=QC_CONNECTED_CAVE_GENERATOR;
 // New saves use an exclusive sea plane; v22 keeps its historical top source at Y63.
 const qcOceanTopY=()=>qcSeaLevel()-(qcConnectedCaves()?1:0);
 const qcOverworldReliefShift=()=>worldConfig.type==='flat'?0:qcSeaLevel()-17;
 const qcDataLength=()=>N*N*(H-MIN_Y);
-const QC_CURRENT_GENERATOR=QC_VILLAGE_PATH_GENERATOR;
+const QC_CURRENT_GENERATOR=QC_OVERWORLD_192_GENERATOR;
 function qcGeneratorForSave(s){
  if(!s||s.generatorVersion===QC_CURRENT_GENERATOR)return QC_CURRENT_GENERATOR;
+ if(s.generatorVersion===QC_VILLAGE_PATH_GENERATOR)return QC_VILLAGE_PATH_GENERATOR;
  if(s.generatorVersion===23)return 23;
  if(s.generatorVersion===22)return 22;
  if(s.generatorVersion===21)return 21;

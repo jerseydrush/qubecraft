@@ -67,7 +67,7 @@
  .qc-durability i{height:100%;display:block;float:left;border-radius:2px}
  #bar button,#inv-grid button{position:relative}
  #qc-spyglass{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at center,transparent 0 31vmin,#372715 31.15vmin,#372715 32vmin,rgba(12,8,6,.88) 32.35vmin);z-index:1}
- #top-btns #qc-shot-button{min-width:42px;padding:10px 8px}
+ #top-btns #qc-shot-button{min-width:42px;padding:0 8px}
  #qc-shot .panel{width:min(760px,95vw);padding:clamp(8px,2dvh,20px)}
  #qc-shot-preview{-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;display:block;max-height:60dvh;max-width:100%;width:auto;object-fit:contain;margin:auto;border-radius:8px;touch-action:auto}
  @media(orientation:landscape) and (max-height:360px){#qc-shot .panel{gap:5px}#qc-shot-preview{max-height:50dvh}#qc-shot button{padding:7px}}
@@ -110,7 +110,7 @@
  #inv-grid button.qc-picked{border-color:#94cc74;background:#364e41}
  #inv .panel{min-width:0}
 
- #top-btns #qc-view-mode{min-width:42px;padding:10px 8px}
+ #top-btns #qc-view-mode{min-width:42px;padding:0 8px}
  @media(max-width:390px){#top-btns{gap:4px}#top-btns button{padding-left:8px;padding-right:8px}}
  #craft-grid.qc-brew-grid{grid-template-columns:minmax(0,1fr);text-align:left;gap:8px;overscroll-behavior:contain;color:#edf1f6}
  .qc-brew-head{display:flex;align-items:center;gap:9px;padding:3px 2px}

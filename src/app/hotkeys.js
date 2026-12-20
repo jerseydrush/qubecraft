@@ -86,6 +86,14 @@ function qcSetButtonGlyph(el,path,group='qc-touch-glyph'){
  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="crispEdges">'+path+'</svg>';
  el.classList.add(group);el.style.setProperty('--qc-touch-glyph','url("data:image/svg+xml,'+encodeURIComponent(svg)+'")');
 }
+function qcHudSymbol(el){
+ let symbol=el.firstElementChild;
+ if(!symbol?.classList.contains('qc-hud-symbol')){
+  symbol=document.createElement('span');symbol.className='qc-hud-symbol';
+  symbol.setAttribute('aria-hidden','true');symbol.textContent=el.textContent;el.replaceChildren(symbol);
+ }
+ return symbol;
+}
 function qcUpdateHudButtonStyle(){
  const toolbar=$('top-btns'),sample=$('qc-hud-style-sample');
  if(!toolbar||!sample)return;
@@ -97,7 +105,7 @@ function qcUpdateHudButtonStyle(){
   const button=$(id),preview=sample.children[i];if(!button||!preview)return;
   qcSetButtonGlyph(button,path,'qc-hud-glyph');qcSetButtonGlyph(preview,path,'qc-hud-glyph');
   if(i===0||i===1||i===5){button.title=names[i];button.setAttribute('aria-label',names[i]);}
-  preview.title=names[i];preview.setAttribute('aria-label',names[i]);preview.textContent=button.textContent;
+  preview.title=names[i];preview.setAttribute('aria-label',names[i]);qcHudSymbol(preview).textContent=qcHudSymbol(button).textContent;
  });
 }
 const QC_TOUCH_STYLE_TEXT={
@@ -151,6 +159,7 @@ function qcApplyControlsLanguage(){
  $('qc-reset-touch').textContent=$('qc-reset-keys').textContent=t[7];
  $('lbl-qc-sprint-fov').textContent=({en:'Wider FOV while sprinting',ru:'Расширять угол обзора при беге',uk:'Розширювати кут огляду під час бігу',es:'Ampliar el campo de visión al correr'})[cfg.lang];
  $('lbl-qc-show-clouds').textContent=({en:'Show clouds',ru:'Показывать облака',uk:'Показувати хмари',es:'Mostrar nubes'})[cfg.lang];
+ $('lbl-qc-fast-chunks').textContent=({en:'Fast chunk loading',ru:'Быстрая подгрузка чанков',uk:'Швидке завантаження чанків',es:'Carga rápida de chunks'})[cfg.lang];
  $('lbl-qc-smooth-light').textContent=({en:'Smooth lighting',ru:'Мягкое освещение',uk:'М’яке освітлення',es:'Iluminación suave'})[cfg.lang];
  qcRenderKeys();qcUpdateMouseButton();
 }
@@ -199,6 +208,14 @@ function qcSetupControls(){
   cfg.showClouds=e.target.checked;store('qc_cfg',cfg);
   qcUpdateCloudField(0);qcPreviewRevision++;
  };
+ const fastChunks=$('qc-fast-chunks');
+ const syncFastChunks=()=>{
+  const mobile=qcFastChunkDevice();
+  fastChunks.closest('label').classList.toggle('hide',!mobile);
+  fastChunks.checked=mobile&&cfg.fastChunks;
+ };
+ syncFastChunks();qcFastChunkPointer.onchange=syncFastChunks;
+ fastChunks.onchange=e=>{cfg.fastChunks=e.target.checked;store('qc_cfg',cfg)};
  $('qc-smooth-light').checked=cfg.smoothLighting;
  $('qc-smooth-light').onchange=e=>{
   cfg.smoothLighting=e.target.checked;store('qc_cfg',cfg);

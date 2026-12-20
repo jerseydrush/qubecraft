@@ -1276,6 +1276,8 @@ function qcPaintCopper(c,id){
 
 /* World save, export & import */
 const DEFAULT_RULES={keepInventory:false,randomTickSpeed:1,doFireTick:true,doDaylightCycle:true,doWeatherCycle:true,mobGriefing:true,tntGriefing:true,pvp:false,commandBlockOutput:true};
+// Saved worlds lacking this rule retain their older non-PvP behavior.
+const QC_NEW_WORLD_RULES={...DEFAULT_RULES,pvp:true};
 const QC15_DIFFICULTIES=Object.freeze({
  peaceful:{en:'Peaceful',ru:'Мирная',uk:'Мирна',es:'Pacífica',spawn:0,hunger:0,damage:0},
  easy:{en:'Easy',ru:'Лёгкая',uk:'Легка',es:'Fácil',spawn:.70,hunger:.67,damage:.75},
@@ -2194,7 +2196,7 @@ function* qcStartWorldSteps(fresh,custom,customSeed,customMode,newConfig,newRule
  qcRestoreDimension(s);qcWorldLoadLabel(qcDimName);yield [1,8];
  qcHardcore=s?.hardcore===true||!s&&customMode==='survival'&&newConfig?.difficulty==='hardcore';qcHardcoreDead=qcHardcore&&s?.hardcoreDead===true;
  $('dead').classList.add('hide');qcRefreshDeathLabels();
- const selectedMode=qcHardcore?'survival':customMode||s?.mode||'survival';qcAdventure=selectedMode==='adventure';gameMode=qcAdventure?'survival':selectedMode;worldConfig={...DEFAULT_WORLD,...(s?.worldConfig||newConfig)};gamerules={...DEFAULT_RULES,...(s?.gamerules||newRules)};if(qcHardcore)gamerules.keepInventory=false;
+ const selectedMode=qcHardcore?'survival':customMode||s?.mode||'survival';qcAdventure=selectedMode==='adventure';gameMode=qcAdventure?'survival':selectedMode;worldConfig={...DEFAULT_WORLD,...(s?.worldConfig||newConfig)};gamerules={...(s?DEFAULT_RULES:QC_NEW_WORLD_RULES),...(s?.gamerules||newRules)};if(qcHardcore)gamerules.keepInventory=false;
  if(activeAddons.length)worldConfig.addons=activeAddons;else delete worldConfig.addons;
  generatorVersion=qcGeneratorForSave(s);qcWorldSize(generatorVersion);
  qcTickRestore(s?.qcTickRate,s?.qcTickFrozen);
@@ -7421,7 +7423,6 @@ const shots=[];let mining=false,mineT=0,mineKey='',creativeMineT=0;
 function digTime(t,id){
  if(t===QC_KELP)return .05; // No tool is needed to harvest kelp.
  if(t===QC_LILY_PAD)return .15;
- if(t===56&&!id)return .78;
  const [kind,time]=qcMiningProfile(t),tool=qcToolStats(id);
  const efficiency=qcEnchantLevel(id,'efficiency'),factor=1+efficiency*.23;
  if(t===QC_COBWEB&&tool?.kind!=='sword')return 4.2;

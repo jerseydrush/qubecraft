@@ -117,8 +117,29 @@ try{
   const nextConfig={type:'biome',biome:'Plains',structures:false,allowCheats:true};
   const fresh=(seed,biome='Plains')=>qcEnterWorld([true,null,seed,'creative',{...nextConfig,biome}],'overworld');
   if(!await fresh(42))throw Error('v23 cave world did not start');
-  const fromFirst=structuredClone(worldPayload()),actualVersion=generatorVersion;
-  if(!await qcEnterWorld([true,fromFirst],'overworld'))throw Error('v23 save failed to reload');
+  const actualVersion=generatorVersion,newDepth=qcWorldMetadata(worldPayload()).height;
+  const newBounds=[inside(7,-64,7),inside(7,-65,7),inside(7,127,7),inside(7,128,7)];
+  const terrain=Uint16Array.from(data),newIndexes=[idx(7,127,7),idx(9,-63,9)];
+  setBlock(7,127,7,3,true);setBlock(9,-63,9,3,true);
+  const fromFirst=structuredClone(worldPayload());
+  if(!await qcEnterWorld([true,fromFirst],'overworld'))throw Error('v25 save failed to reload');
+  const v25Edits=[get(7,127,7),get(9,-63,9),get(7,128,7)];
+  qcPlanConnectedCaves=fn;
+  const oldTall={...fromFirst,generatorVersion:24,edits:{}};
+  if(!await qcEnterWorld([true,oldTall],'overworld'))throw Error('v24 world did not start');
+  let changed=0;
+  for(let y=MIN_Y;y<128;y++){
+   const a=idx(0,y,0),b=(y<0?192+y:y)*N*N;
+   for(let i=0;i<N*N;i++)changed+=+(data[a+i]!==terrain[b+i]);
+  }
+  const oldIndexes=[idx(7,127,7),idx(9,-63,9)];
+  setBlock(7,128,7,3,true);setBlock(9,-63,9,3,true);
+  const v24Save=structuredClone(worldPayload());
+  if(!await qcEnterWorld([true,v24Save],'overworld'))throw Error('v24 save failed to reload');
+  const v24={gen:generatorVersion,depth:qcWorldMetadata(worldPayload()).height,edits:[get(7,128,7),get(9,-63,9)]};
+  qcPlanConnectedCaves=function*(heights){
+   const mask=yield* fn(heights);plans.push(inspect(mask));return mask;
+  };
   if(!await fresh(777))throw Error('different v23 world did not start');
   qcPlanConnectedCaves=fn;
   if(!await fresh(42,'Warm Ocean'))throw Error('v23 ocean did not start');
@@ -129,7 +150,7 @@ try{
   setBlock(x,y-1,z,9,true);setBlock(x,y,z,9,true);wl.delete(idx(x,y,z));wl.delete(idx(x,y-1,z));
   const ice={freeze:qcFreezeSurfaceWater(x,z),at:get(x,y,z),below:get(x,y-1,z),above:get(x,y+1,z),top:y};
 
-  return {tall,legacy,deterministic,indexes,kept,boundsChecks,oldKept,ocean,plans,actualVersion,water,ice,
+  return {tall,legacy,deterministic,indexes,kept,boundsChecks,oldKept,ocean,plans,actualVersion,water,ice,newDepth,newBounds,v25Edits,v24,changed,newIndexes,oldIndexes,
    other:['nether','end','sift'].map(dim=>[qcDimensionMinY(dim),qcDimensionHeight(dim)])};
  }).toString().replace(/^/, '(').concat(')()'));
  assert.deepEqual(result.tall.bounds,[-64,129]);
@@ -155,7 +176,14 @@ try{
  assert.deepEqual(result.other,[[0,64],[0,64],[0,64]]);
  assert.equal(result.ocean.sea,63);assert.equal(result.ocean.top,9);assert.equal(result.ocean.airAbove,0);assert(result.ocean.floor<63);
 
- assert(result.actualVersion>=23,'new worlds use the connected-cave generator or later');
+ assert.equal(result.actualVersion,25);
+ assert.equal(result.newDepth,192);
+ assert.deepEqual(result.newBounds,[true,false,true,false]);
+ assert.deepEqual(result.v25Edits,[3,3,0]);
+ assert.deepEqual(result.v24,{gen:24,depth:193,edits:[3,3]});
+ assert.equal(result.changed,0,'the shared range must generate identical terrain');
+ assert.equal(result.newIndexes[0],result.oldIndexes[0]);
+ assert.equal(result.newIndexes[1]+128*128,result.oldIndexes[1]);
  const [newPlan,reloaded,anotherSeed]=result.plans;
  for(const {sizes} of result.plans){
   const major=sizes.filter(s=>s.voxels>=500);
@@ -170,7 +198,7 @@ try{
  assert.deepEqual(result.ice,{freeze:true,at:56,below:9,above:0,top:62});
 
  assert.deepEqual(log,[]);
- console.log('PASS v23 connected caves and sea plane, saved v22 ocean level, tall bounds, ore/bedrock and v21 compatibility',JSON.stringify(result));
+ console.log('PASS v25 exact 192-layer bounds and terrain parity, legacy v24 edits/height, connected caves, sea plane and v21/v22 compatibility',JSON.stringify(result));
 }finally{
  ws?.close();child.kill();await game.close();
  await rm(root,{recursive:true,force:true,maxRetries:4,retryDelay:150}).catch(()=>{});

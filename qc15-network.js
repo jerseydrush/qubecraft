@@ -288,7 +288,8 @@ async function qc15OpenHostWorld(custom,addr){
  if(!info?.persistent||info.version!==QC15_PROTOCOL||!Number.isSafeInteger(info.worldSeed)||info.worldSeed<1||info.worldSeed>2147483646||qc15Room||qcWorldLoading)return false;
  const title=info.name.trim().slice(0,48)||qc15Text('Server world','Мир сервера');
  const rollback=qc15NewSlot(title,true);
- if(await qcEnterWorld([true,null,info.worldSeed,'survival',{type:'normal',structures:true,biome:'Plains',difficulty:'normal'}],'overworld'))return true;
+ // Bootstrap a dedicated server without changing its legacy defaults or disk settings.
+ if(await qcEnterWorld([true,null,info.worldSeed,'survival',{type:'normal',structures:true,biome:'Plains',difficulty:'normal'},DEFAULT_RULES],'overworld'))return true;
  rollback();return false;
 }
 function qc15Address(value,lan){

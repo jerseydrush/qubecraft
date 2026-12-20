@@ -98,7 +98,7 @@ try{
   const enter=(biome,saved=null)=>start(true,saved,41853,'creative',{type:'biome',biome,structures:true,allowCheats:true});
   const street=()=>{const village=qcVillageSites[0];check(village,'village generated');const [x,h,z]=village.center;return get(x,h-1,z+5)};
   for(const [biome,material] of [['Plains',QC_DIRT_PATH],['Desert',QC_SMOOTH_SANDSTONE],['Taiga',64],['Winter',64],['Jungle',QC_DIRT_PATH]]){
-   await enter(biome);check(generatorVersion===QC_VILLAGE_PATH_GENERATOR,'new generator is village path revision');
+   await enter(biome);check(generatorVersion===QC_CURRENT_GENERATOR&&generatorVersion>=QC_VILLAGE_PATH_GENERATOR,'new generator includes the village path revision');
    check(street()===material,'village '+biome+' actual street block ID: '+street());palettes[biome]=street();
    if(biome==='Jungle'){
     const village=qcVillageSites[0],house=village.houses[0],entry=house.home[2]<village.center[2]?1:-1;
@@ -106,7 +106,7 @@ try{
     check(get(x-3,h,z-3)===100&&get(x-3,h+2,z-1)===101&&canonical(get(x,h,z+entry*3))===113,'Jungle village house uses Jungle logs, planks, doors');
    }
   }
-  let saved=worldPayload();await enter('Jungle',saved);check(street()===QC_DIRT_PATH&&generatorVersion===QC_VILLAGE_PATH_GENERATOR,'new generation survives reload');
+  let saved=worldPayload();await enter('Jungle',saved);check(street()===QC_DIRT_PATH&&generatorVersion===QC_CURRENT_GENERATOR,'new generation survives reload');
   for(const [biome,material] of [['Plains',64],['Desert',QC_SANDSTONE]]){
    await enter(biome);saved={...worldPayload(),generatorVersion:23};
    await enter(biome,saved);check(generatorVersion===23&&street()===material,'v23 keeps its '+biome+' street');

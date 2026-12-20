@@ -410,6 +410,18 @@ function qc15MeshBudget(now,profile,canBoost){
  if(bonus>.1)qc15MeshStats.mobileBoostFrames++;
  return {ms:base+bonus,boost:bonus>.1};
 }
+function qc15MeshFramePolicy(now,profile,canBoost){
+ if(cfg.fastChunks&&qcFastChunkDevice()){
+  // Opt-in throughput mode: preserve the exact PR budgets/caps without
+  // stacking the default adaptive bonus, or changing mesh priorities.
+  qc15LastFlush=now;qc15FastFrameRun=0;
+  const ms=profile==='low'?10:profile==='high'?16:13;
+  qc15MeshStats.budgetMs=ms;
+  return {ms,maxCommits:profile==='low'?4:6,maxIterations:12};
+ }
+ const budget=qc15MeshBudget(now,profile,canBoost);
+ return {ms:budget.ms,maxCommits:profile==='high'||budget.boost?2:1,maxIterations:budget.boost?4:3};
+}
 function flushChunks(){
  const profile=typeof qcQualityProfile!=='undefined'?qcQualityProfile?.name:null;
  const now=performance.now();
@@ -418,8 +430,8 @@ function flushChunks(){
  const player=(Math.floor(P.x/C)+Math.floor(P.z/C)*CHUNKS);
  const target=mark.visible?Math.floor(mark.position.x/C)+Math.floor(mark.position.z/C)*CHUNKS:-1;
  qc15SetStreamFocus(target,player,maxDistance);
- const budget=qc15MeshBudget(now,profile,qc15StreamFocus.mobileFast&&qc15MeshJobs.size>0&&qcWorldMeshQueue.size>0&&!dirtyChunks.size);
- const deadline=now+budget.ms;
+ const policy=qc15MeshFramePolicy(now,profile,qc15StreamFocus.mobileFast&&qc15MeshJobs.size>0&&qcWorldMeshQueue.size>0&&!dirtyChunks.size);
+ const deadline=now+policy.ms;
  if(qc15TallMeshWorld())qc15StreamVerticalSections(Math.min(deadline,now+.8));
  qc15MeshDirtyLight(now,deadline);
  qc15PaintConfirmedMeshes(Math.min(deadline,now+1.5));
@@ -432,9 +444,9 @@ function flushChunks(){
  }
  // Keep one submitted Worker job ahead of emission. A ready edit is never
  // delayed by a second speculative snapshot, and spare frame time drains completed jobs.
- const firstReady=qc15MeshPick(false),stopAfter=qc15MeshStats.commits+(profile==='high'||budget.boost?2:1);
+ const firstReady=qc15MeshPick(false),stopAfter=qc15MeshStats.commits+policy.maxCommits;
  if(firstReady<0||!qc15InteractiveKeys.has(firstReady))qc15MeshFillSlot(deadline);
- for(let n=0;n<(budget.boost?4:3)&&qc15MeshStats.commits<stopAfter&&performance.now()<deadline;n++){
+ for(let n=0;n<policy.maxIterations&&qc15MeshStats.commits<stopAfter&&performance.now()<deadline;n++){
   const ready=qc15MeshPick(false);
   if(ready<0){if(n===0&&qc15MeshWorker)qc15MeshFillSlot(deadline);break;}
   qc15MeshAdvance(qc15MeshJobs.get(ready),deadline);

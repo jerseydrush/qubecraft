@@ -55,11 +55,11 @@ canvas[data-qc-lamp-tint="blue"]{--qc-glow:#82dfff}canvas[data-qc-lamp-tint="pur
 @media(orientation:landscape) and (max-height:440px){.qc-touch-icons .qc-touch-glyph::before{width:21px;height:21px}}
 
 /* Shared button mode: the HUD uses the same crisp SVG pixel art as touch controls. */
-.qc-touch-icons .qc-hud-glyph{font-size:0!important}
-.qc-touch-icons .qc-hud-glyph::before{content:"";display:block;width:24px;height:24px;background:var(--qc-touch-glyph) center / contain no-repeat;pointer-events:none}
-#top-btns.qc-touch-icons button.qc-hud-glyph{position:relative;width:40px;min-width:40px;padding:0;display:grid;place-items:center}
-#top-btns.qc-touch-icons #qc-hud-toggle[aria-pressed="true"]::after{content:"";position:absolute;width:23px;height:2px;transform:rotate(-42deg);background:#fac389;box-shadow:0 1px #1b2d3d;pointer-events:none}
+.qc-hud-glyph{position:relative}.qc-hud-symbol{display:block;line-height:1;white-space:nowrap}.qc-touch-icons .qc-hud-symbol{display:none}
+.qc-touch-icons .qc-hud-glyph::before{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:24px;height:24px;background:var(--qc-touch-glyph) center / contain no-repeat;pointer-events:none}
+#top-btns.qc-touch-icons button.qc-hud-glyph{width:40px;min-width:40px;padding:0}
+#top-btns.qc-touch-icons #qc-hud-toggle[aria-pressed="true"]::after{content:"";position:absolute;left:50%;top:50%;width:23px;height:2px;transform:translate(-50%,-50%) rotate(-42deg);background:#fac389;box-shadow:0 1px #1b2d3d;pointer-events:none}
 #qc-hud-style-sample{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;padding:6px 0 0}
-#qc-hud-style-sample span{display:grid;place-items:center;min-width:30px;min-height:31px;padding:2px 4px;background:#233243;color:#effff9;border:1px solid #49635f;border-radius:7px;font-size:11px}
-#qc-hud-style-sample.qc-touch-icons span::before{width:21px;height:21px}
+#qc-hud-style-sample>.qc-hud-glyph{display:flex;align-items:center;justify-content:center;min-width:30px;min-height:31px;padding:2px 4px;background:#233243;color:#effff9;border:1px solid #49635f;border-radius:7px;font-size:11px}
+#qc-hud-style-sample.qc-touch-icons>.qc-hud-glyph::before{width:21px;height:21px}
 @media(max-width:360px){#top-btns.qc-touch-icons button.qc-hud-glyph{width:36px;min-width:36px}}

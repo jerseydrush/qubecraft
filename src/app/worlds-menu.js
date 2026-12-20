@@ -297,12 +297,20 @@ function qcWorldPackPaint(){
   container.append(row);
  }
 }
+// Remember manual choices separately for the modes in one unsaved form.
+const qcWorldNewCheatsByMode=new Map();
+function qcWorldSyncCreateCheats(){
+ if(qcWorldEdited||$('world-create').classList.contains('hide'))return;
+ const mode=$('mode-in').value,cheats=$('world-cheats'),hardcore=$('qc-difficulty').value==='hardcore';
+ cheats.disabled=hardcore;
+ cheats.checked=!hardcore&&(qcWorldNewCheatsByMode.get(mode)??mode==='creative');
+}
 function qcWorldOpenForm(slot=null){
  if(!qcWorldCanMutate())return;
  if(slot&&qc15LoadedSlot===slot.id&&worldLoaded&&!save()){qcWorldStatus('worlds-status','failed');return}
  const payload=slot?load(qc15SlotKey(slot.id)):null;
  if(slot&&!qcWorldMetadata(payload)){qcWorldStatus('worlds-status','unreadable');return}
- qcWorldEdited=slot;qcWorldFormIcon=qcWorldIconData(slot?.icon);++qcWorldIconEpoch;qcWorldIconPending=false;
+ qcWorldEdited=slot;qcWorldNewCheatsByMode.clear();qcWorldFormIcon=qcWorldIconData(slot?.icon);++qcWorldIconEpoch;qcWorldIconPending=false;
  const config=payload?.worldConfig||{},rules=payload?.gamerules||{};
  qc15WorldTitle.value=slot?qc15WorldName(slot):'';
  $('mode-in').value=payload?qcWorldMetadata(payload).mode:'survival';
@@ -314,7 +322,8 @@ function qcWorldOpenForm(slot=null){
  $('world-biome').value=config.biome||'Plains';$('world-structures').checked=config.structures!==false;
  $('world-generation').disabled=!!slot;
  $('world-pvp-row').hidden=!Object.hasOwn(DEFAULT_RULES,'pvp');
- for(const [key,id] of Object.entries(qcWorldRuleControl))$(id).checked=typeof rules[key]==='boolean'?rules[key]:DEFAULT_RULES[key]===true;
+ const defaults=payload?DEFAULT_RULES:QC_NEW_WORLD_RULES;
+ for(const [key,id] of Object.entries(qcWorldRuleControl))$(id).checked=typeof rules[key]==='boolean'?rules[key]:defaults[key]===true;
  $('rule-speed').value=Number.isFinite(rules.randomTickSpeed)?rules.randomTickSpeed:1;
  $('world-speed-value').textContent=$('rule-speed').value;
  qcWorldProfile=qcWorldProfileIds(config.resourcePacks);
@@ -325,7 +334,7 @@ function qcWorldOpenForm(slot=null){
  qcWorldStatus('world-form-status',null);
  $('worlds').classList.add('hide');$('world-create').classList.remove('hide');
  $('world-create').querySelector('.qc-world-form').scrollTop=0;
- syncWorldBiome();qcSyncDifficulty();qcWorldMenuTranslate();qcWorldPaintIcon();
+ syncWorldBiome();qcSyncDifficulty();qcWorldSyncCreateCheats();qcWorldMenuTranslate();qcWorldPaintIcon();
  qcWorldFormBaseline=slot?JSON.stringify(qcWorldCollectForm(payload)):null;
 }
 function qcWorldCollectForm(payload=null){
@@ -336,7 +345,7 @@ function qcWorldCollectForm(payload=null){
   structures:payload?original.structures!==false:$('world-structures').checked,
   difficulty,allowCheats:difficulty!=='hardcore'&&$('world-cheats').checked,
   resourcePacks:$('world-pack-inherit').checked?null:(qcWorldProfileIds(qcWorldProfile)||[]),addons:qcWorldAddons.slice()};
- const rules={...DEFAULT_RULES,...payload?.gamerules,randomTickSpeed:Number($('rule-speed').value)};
+ const rules={...(payload?DEFAULT_RULES:QC_NEW_WORLD_RULES),...payload?.gamerules,randomTickSpeed:Number($('rule-speed').value)};
  for(const [key,id] of Object.entries(qcWorldRuleControl))if(Object.hasOwn(DEFAULT_RULES,key))rules[key]=$(id).checked;
  if(difficulty==='hardcore')rules.keepInventory=false;
  return {config,mode,rules,name:qc15WorldTitle.value.trim().slice(0,48)};
@@ -447,6 +456,9 @@ function qcWorldMenuBind(){
  $('world-icon-file').onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file)void qcWorldChooseIcon(file)};
  $('world-icon-reset').onclick=()=>{++qcWorldIconEpoch;qcWorldIconPending=false;qcWorldFormIcon=null;qcWorldStatus('world-form-status',null);qcWorldPaintIcon()};
  $('world-type').addEventListener('change',qcWorldPaintIcon);
+ $('mode-in').addEventListener('change',qcWorldSyncCreateCheats);
+ $('qc-difficulty').addEventListener('change',qcWorldSyncCreateCheats);
+ $('world-cheats').addEventListener('change',e=>{if(!qcWorldEdited&&!e.target.disabled)qcWorldNewCheatsByMode.set($('mode-in').value,e.target.checked)});
  $('new-cancel').onclick=()=>{++qcWorldIconEpoch;qcWorldIconPending=false;qcWorldShowList()};$('new-go').onclick=()=>void qcWorldSubmitForm();
  $('world-action-cancel').onclick=qcWorldCloseAction;$('world-action-go').onclick=qcWorldTakeAction;
  $('world-action-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();qcWorldTakeAction()}});

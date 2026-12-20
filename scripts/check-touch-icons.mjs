@@ -60,7 +60,26 @@ try {
   }
   await cdp('Page.navigate',{url:base},sessionId);
   await poll(()=>run('typeof THREE==="object" && !!P && typeof qc15NetTick==="function" && typeof qc15Translate==="function" && !!document.getElementById("qc15-tab")'));
-  return {run,dispatch:(type,touchPoints)=>cdp('Input.dispatchTouchEvent',{type,touchPoints},sessionId),reload:()=>cdp('Page.reload',{},sessionId),resize:(width,height)=>cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:2,mobile:true},sessionId)};
+  const installHudCenter=()=>run(()=>{
+   window.qcTestHudCenter=icons=>{
+    const buttons=[...document.querySelectorAll('#top-btns button.qc-hud-glyph')].filter(el=>el.getClientRects().length);
+    const close=(a,b)=>Math.abs(a-b)<.55,offset=(value,size)=>value.endsWith('%')?parseFloat(value)*size/100:parseFloat(value);
+    return buttons.length>=6&&buttons.every(el=>{
+     const symbol=el.querySelector('.qc-hud-symbol'),rect=el.getBoundingClientRect();
+     if(!symbol)return false;
+     if(!icons){
+      const ink=symbol.getBoundingClientRect();
+      return ink.width>0&&close(ink.x+ink.width/2,rect.x+rect.width/2)&&close(ink.y+ink.height/2,rect.y+rect.height/2);
+     }
+     const icon=getComputedStyle(el,'::before'),translation=new DOMMatrixReadOnly(icon.transform);
+     return getComputedStyle(symbol).display==='none'&&icon.position==='absolute'&&
+      close(offset(icon.left,el.clientWidth)+translation.m41+parseFloat(icon.width)/2,el.clientWidth/2)&&
+      close(offset(icon.top,el.clientHeight)+translation.m42+parseFloat(icon.height)/2,el.clientHeight/2);
+    });
+   };
+  });
+  await installHudCenter();
+  return {run,installHudCenter,dispatch:(type,touchPoints)=>cdp('Input.dispatchTouchEvent',{type,touchPoints},sessionId),reload:()=>cdp('Page.reload',{},sessionId),resize:(width,height)=>cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:2,mobile:true},sessionId)};
  }
 
 
@@ -93,17 +112,19 @@ try {
   $('btn-f3').click();const debug=showF3&&!$('f3').classList.contains('hide');
   $('qc-hud-toggle').click();const hid=$('hud').classList.contains('qc-hud-hidden')&&$('qc-hud-toggle').getClientRects().length===1;
   $('qc-hud-toggle').click();const actions=debug&&hid&&!$('hud').classList.contains('qc-hud-hidden');
-  return {chooserVisible,icons,labels,unique,legacy,stableOffhand,actions};
+  const centeredIcons=window.qcTestHudCenter(true);toggle.click();
+  const centeredLegacy=window.qcTestHudCenter(false);toggle.click();
+  return {chooserVisible,icons,labels,unique,legacy,stableOffhand,actions,centeredIcons,centeredLegacy};
  });
- assert.deepEqual(desktopState,{chooserVisible:true,icons:true,labels:true,unique:7,legacy:true,stableOffhand:true,actions:true});
+ assert.deepEqual(desktopState,{chooserVisible:true,icons:true,labels:true,unique:7,legacy:true,stableOffhand:true,actions:true,centeredIcons:true,centeredLegacy:true});
  console.log('PASS desktop HUD buttons, seven pixel icons and legacy setting, empty/filled/empty off-hand slot and shortcuts');
- const {run,dispatch,reload,resize}=await page();
+ const {run,dispatch,reload,resize,installHudCenter}=await page();
  const styles=await run(()=>{
   if(!touch)throw Error('touch emulation required');
   $('settings').classList.remove('hide');$('touch-layout').open=true;
   const toggle=$('qc-touch-button-text'),jump=$('jump'),sample=$('qc-touch-style-sample');
   const rendersIcon=el=>getComputedStyle(el,'::before').backgroundImage.startsWith('url("data:image/svg');
-  const hud=Array.from(document.querySelectorAll('#top-btns button.qc-hud-glyph, #qc-hud-style-sample span'));
+  const hud=Array.from(document.querySelectorAll('#top-btns button.qc-hud-glyph, #qc-hud-style-sample > span'));
   const original=!toggle.checked&&hud.length===14&&hud.every(rendersIcon)&&rendersIcon(jump)&&rendersIcon(sample.firstElementChild)&&jump.getAttribute('aria-label')===tr().jump;
   const sprint=$('sprint-btn');
   qcPreviewTouch();
@@ -119,6 +140,7 @@ try {
  await run("globalThis.qcTestBeforeReload=true");
  await reload();
  await poll(()=>run('!globalThis.qcTestBeforeReload && typeof qcSetupControls==="function" && typeof qcEnterWorld==="function" && document.getElementById("qc-touch-button-text")?.checked'));
+ await installHudCenter();
  const pos=await run(async()=>{
   if(!await qcEnterWorld([true,null,14592,'creative',{type:'flat',structures:false}], 'overworld'))throw Error('world');
   $('settings').classList.add('hide');show(true);hasStarted=true;
@@ -137,6 +159,12 @@ try {
   const top=await run(()=>Array.from(document.querySelectorAll('#top-btns button')).filter(el=>el.getClientRects().length).map(el=>[el.id,el.getBoundingClientRect().top,el.getBoundingClientRect().height]));
   const pauseButton=top.find(([id])=>id==='pause');
   assert.ok(pauseButton&&top.length>=3,JSON.stringify(top));
+  const centered=await run(()=>{
+   const icons=window.qcTestHudCenter(true),option=$('qc-touch-button-text');option.click();
+   const legacy=window.qcTestHudCenter(false);option.click();
+   return {icons,legacy};
+  });
+  assert.deepEqual(centered,{icons:true,legacy:true});
   for(const [,y,height] of top)assert.deepEqual([y,height],pauseButton.slice(1),JSON.stringify(top));
   const sprint=await run(()=>{
    const el=$('sprint-btn'),r=el.getBoundingClientRect(),icon=getComputedStyle(el,'::before');

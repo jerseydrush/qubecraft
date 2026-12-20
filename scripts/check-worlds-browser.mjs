@@ -52,7 +52,50 @@ try{
  await cdp('Page.navigate',{url},sessionId);
  await poll(()=>run('typeof qcWorldMenuBind==="function" && typeof qc15NetTick==="function" && !!document.getElementById("qc15-tab")'));
 
- if(process.env.QC_BOOK_AUTHOR_ONLY==='1'){
+ if(process.env.QC_WORLD_DEFAULTS_ONLY==='1'){
+  const defaults=await run(`(async()=>{
+   const change=(id,value)=>{
+    const input=$(id);input.value=value;input.dispatchEvent(new Event('change',{bubbles:true}));
+   };
+   const cheats=$('world-cheats'),pvp=$('rule-pvp');
+   qcWorldOpenForm();
+   const freshSurvival=pvp.checked&&!cheats.checked&&!cheats.disabled;
+   change('mode-in','creative');
+   const freshCreative=pvp.checked&&cheats.checked&&!cheats.disabled;
+   cheats.click();change('mode-in','survival');const survivalBack=!cheats.checked;
+   cheats.click();change('mode-in','creative');const creativeCustom=!cheats.checked;
+   change('mode-in','survival');const survivalCustom=cheats.checked;
+   change('qc-difficulty','hardcore');const hardcore=!cheats.checked&&cheats.disabled;
+   change('qc-difficulty','normal');const unlocked=cheats.checked&&!cheats.disabled;
+   qcWorldOpenForm();change('mode-in','creative');change('world-type','flat');
+   $('world-structures').checked=false;$('new-go').click();
+   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+   const deadline=performance.now()+65000;
+   while(qcWorldFormLock&&performance.now()<deadline)await wait(100);
+   if(qcWorldFormLock||!worldLoaded)throw Error('New Creative world did not finish');
+   const made=qc15LoadSlot(),newSaved=made?.mode==='creative'&&made.worldConfig.allowCheats===true&&made.gamerules.pvp===true;
+   qcWorldOpenForm();change('world-type','flat');$('world-structures').checked=false;
+   pvp.click();change('mode-in','creative');cheats.click();await qcWorldSubmitForm();
+   const custom=qc15LoadSlot(),manualSaved=custom?.mode==='creative'&&custom.worldConfig.allowCheats===false&&custom.gamerules.pvp===false;
+   const legacy=qc15Slots.find(slot=>slot.id==='legacy'),legacyData=load(qc15SlotKey(legacy.id));
+   const legacyFallback=validateWorld(legacyData).gamerules.pvp===false;
+   legacyData.worldConfig.allowCheats=false;store(qc15SlotKey(legacy.id),legacyData);
+   const raw=qcWorldRaw(legacy.id);qcWorldOpenForm(legacy);
+   const olderBox=!pvp.checked&&!cheats.checked&&qcWorldRaw(legacy.id)===raw;
+   change('mode-in','creative');const notAuto=!cheats.checked;
+   await qcWorldSubmitForm();
+   const edited=load(qc15SlotKey(legacy.id)),legacySaved=edited.mode==='creative'&&edited.worldConfig.allowCheats===false&&edited.gamerules.pvp===false&&edited.compatibilitySentinel.retained===true;
+   const conf={type:'flat',biome:'Plains',structures:false,difficulty:'peaceful',allowCheats:false};
+   await start(true,null,553,'survival',conf);
+   const rawNew=gamerules.pvp===true;
+   await start(true,null,553,'survival',conf,DEFAULT_RULES);
+   const serverFallback=gamerules.pvp===false;
+   return {freshSurvival,freshCreative,survivalBack,creativeCustom,survivalCustom,hardcore,unlocked,newSaved,manualSaved,legacyFallback,olderBox,notAuto,legacySaved,rawNew,serverFallback};
+  })()`);
+  for(const [name,result] of Object.entries(defaults))assert.equal(result,true,name);
+  console.log('PASS fresh PvP and Creative cheats, mode-specific manual overrides, Hardcore lock, new saves, old-world editing, and legacy server rules');
+  assert.deepEqual(log,[]);
+ } else if(process.env.QC_BOOK_AUTHOR_ONLY==='1'){
   await run("start(true,null,553,'creative',{type:'flat',biome:'Plains',structures:false,difficulty:'peaceful'})");
   const book=await run(`(()=>{
    let x=24,y=42,z=24;

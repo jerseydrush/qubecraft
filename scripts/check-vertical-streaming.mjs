@@ -36,7 +36,7 @@ try {
   if(m.id){const p=pending.get(m.id);if(p){pending.delete(m.id);if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result)}}
   else if(m.method==='Runtime.exceptionThrown')log.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);
  });
- async function page(){
+ async function page(mobile=true){
   const {browserContextId}=await cdp('Target.createBrowserContext');
   const {targetId}=await cdp('Target.createTarget',{url:'about:blank',browserContextId});
   const {sessionId}=await cdp('Target.attachToTarget',{targetId,flatten:true});
@@ -47,17 +47,98 @@ try {
    if(m.exceptionDetails)throw Error([m.exceptionDetails.exception?.description||m.exceptionDetails.text,...log].join("\n"));
    return m.result.value;
   };
-  await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5},sessionId);
+  if(mobile)await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5},sessionId);
  await cdp('Page.navigate',{url:base},sessionId);
   await poll(()=>run('typeof qc15NetTick==="function" && typeof qc15Translate==="function" && !!document.getElementById("qc15-tab")'));
+  run.reload=async()=>{
+   await run('window.qcReloadProbe=1');await cdp('Page.reload',{},sessionId);
+   await poll(()=>run('!window.qcReloadProbe && typeof qc15MeshFramePolicy==="function" && typeof qcSetupControls==="function"'));
+  };
   run.mouse=(type,x,y,buttons)=>cdp('Input.dispatchMouseEvent',{type,x,y,clickCount:1,button:'right',buttons},sessionId);
   return run;
  }
+
+ const desktop=await page(false);
+ const desktopCfg=await desktop(()=>{
+  qcSetupControls();
+  return {touch,coarse:qcFastChunkPointer.matches,enabled:qcFastChunkDevice(),hidden:$('qc-fast-chunks').closest('label').classList.contains('hide'),
+   policy:['low','medium','high'].map(profile=>qc15MeshFramePolicy(1,profile,false))};
+ });
+ const normalPolicies=[{ms:2,maxCommits:1,maxIterations:3},{ms:3,maxCommits:1,maxIterations:3},{ms:4,maxCommits:2,maxIterations:3}];
+ assert(!desktopCfg.coarse&&!desktopCfg.enabled&&desktopCfg.hidden,JSON.stringify(desktopCfg));
+ assert.deepEqual(desktopCfg.policy,normalPolicies);
+
  const host=await page();
+ const inspect=()=>host(()=>{
+  qcSetupControls();qcApplyControlsLanguage();
+  return {pref:cfg.fastChunks,enabled:qcFastChunkDevice(),checked:$('qc-fast-chunks').checked,hidden:$('qc-fast-chunks').closest('label').classList.contains('hide'),
+   policy:['low','medium','high'].map(profile=>qc15MeshFramePolicy(1,profile,false))};
+ });
+ const exactPolicies=[{ms:10,maxCommits:4,maxIterations:12},{ms:13,maxCommits:6,maxIterations:12},{ms:16,maxCommits:6,maxIterations:12}];
+ const fresh=await inspect();
+ assert(fresh.pref&&fresh.enabled&&fresh.checked&&!fresh.hidden,JSON.stringify(fresh));
+ assert.deepEqual(fresh.policy,exactPolicies);
+ const hybrid=await host(()=>{
+  Object.defineProperty(qcFastChunkPointer,'matches',{value:false,configurable:true});
+  try{
+   qcSetupControls();
+   return touch&&!qcFastChunkDevice()&&$('qc-fast-chunks').closest('label').classList.contains('hide')&&qc15MeshFramePolicy(1,'low',false).ms===2;
+  }finally{delete qcFastChunkPointer.matches;qcSetupControls()}
+ });
+ assert(hybrid,'touch events alone must not enable the mode on a mouse-primary device');
+ const labels=await host(()=>{
+  const previous=cfg.lang;
+  try{return ['en','ru','uk','es'].map(lang=>{cfg.lang=lang;qcApplyControlsLanguage();return $('lbl-qc-fast-chunks').textContent})}
+  finally{cfg.lang=previous;qcApplyControlsLanguage()}
+ });
+ assert.deepEqual(labels,['Fast chunk loading','Быстрая подгрузка чанков','Швидке завантаження чанків','Carga rápida de chunks']);
+ await host("store('qc_cfg',{lang:'ru',showClouds:true})");
+ await host.reload();
+ const previousVersion=await inspect();
+ assert(previousVersion.pref&&previousVersion.checked&&!previousVersion.hidden);
+ assert.strictEqual(await host("$('lbl-qc-fast-chunks').textContent"),'Быстрая подгрузка чанков');
+ assert.strictEqual(await host("$('qc-fast-chunks').click();load('qc_cfg').fastChunks"),false);
+ await host.reload();
+ const disabled=await inspect();
+ assert(!disabled.pref&&!disabled.checked&&!disabled.hidden);
+ assert.deepEqual(disabled.policy,normalPolicies);
+ assert.strictEqual(await host("$('qc-fast-chunks').click();load('qc_cfg').fastChunks"),true);
+ await host.reload();
+ assert.deepEqual((await inspect()).policy,exactPolicies);
+ console.log('PASS defaults on only for mobile, four labels, previous settings, desktop bounds and both choices persist across reload');
+
  const entered=await host("qcEnterWorld([true,null,18631,'creative',{type:'flat',structures:false,biome:'Plains',allowCheats:true}],'overworld')");
  assert(entered,log.join('\n'));
  await host("show(true)");
  await poll(()=>host("worldLoaded&&!qcWorldLoading&&playing&&!!qc15MeshApi")).catch(async e=>{console.log(await host("({worldLoaded,qcWorldLoading,playing,api:!!qc15MeshApi,hidden:document.hidden,panoramaMenu})"),log);throw e});
+
+ const caps=await host(()=>{
+  const original={quality:qcQualityProfile,advance:qc15MeshAdvance,pick:qc15MeshPick,fill:qc15MeshFillSlot,fast:cfg.fastChunks,queue:qcWorldMeshQueue,playing,
+   commits:qc15MeshStats.commits,now:Object.getOwnPropertyDescriptor(performance,'now')};
+  const rows=[];
+  try{
+   Object.defineProperty(performance,'now',{configurable:true,value:()=>100});
+   playing=false;qcWorldMeshQueue=new Set([0]);qc15MeshPick=()=>0;qc15MeshFillSlot=()=>false;
+   for(const accelerated of [true,false])for(const profile of ['low','medium','high']){
+    cfg.fastChunks=accelerated;qcQualityProfile={name:profile};let commits=0,iterations=0;
+    qc15MeshAdvance=()=>{commits++;qc15MeshStats.commits++};flushChunks();
+    qc15MeshAdvance=()=>{iterations++};flushChunks();
+    rows.push({accelerated,profile,commits,iterations,ms:qc15MeshStats.budgetMs});
+   }
+  }finally{
+   if(original.now)Object.defineProperty(performance,'now',original.now);else delete performance.now;
+   qcQualityProfile=original.quality;qc15MeshAdvance=original.advance;qc15MeshPick=original.pick;qc15MeshFillSlot=original.fill;
+   cfg.fastChunks=original.fast;qcWorldMeshQueue=original.queue;playing=original.playing;qc15MeshStats.commits=original.commits;
+  }
+  return rows;
+ });
+ for(const [i,row] of caps.entries()){
+  const expect=i<3?exactPolicies[i]:normalPolicies[i-3];
+  assert.deepEqual([row.ms,row.commits,row.iterations],[expect.ms,expect.maxCommits,expect.maxIterations],JSON.stringify(row));
+ }
+ console.log('PASS real scheduler applies exact high-throughput and default frame-loop limits',caps);
+ await host("$('qc-fast-chunks').click()");
+
  const data=await host(()=>{
   const previous={playing,fast:qc15FastFrameRun,last:qc15LastFlush};
   let budget;
@@ -75,7 +156,7 @@ try {
    return {good,slow,idle,touch,fast:focus.mobileFast,stationary:qc15StreamFocus.mobileFast,ahead:focus.aheadZ,before,behind,limits:[MIN_Y,H]};
   }finally{playing=previous.playing;qc15LastFlush=previous.last;qc15FastFrameRun=previous.fast;}
  });
- assert.deepEqual(data.limits,[-64,129]);
+ assert.deepEqual(data.limits,[-64,128]);
  assert(data.touch&&data.fast&&!data.stationary&&data.ahead<-10&&data.before<data.behind,JSON.stringify(data));
  assert(data.good.boost&&data.good.ms>2&&data.good.ms<=3);
  assert.deepEqual(data.slow,{ms:2,boost:false});
@@ -89,16 +170,16 @@ try {
   setBlock(x,-33,z,3,true);setBlock(x,-32,z,3,true);
   const edge=(Math.floor(x/C)+1)*C,cx=x/C|0,cz=z/C|0;
   setBlock(edge,110,z,4,true);
-  const halo=qc15FaceSnapshot(cx,cz,96,129);
-  setBlock(x,128,z,4,true);
-  const capBand=qc15FaceSnapshot(cx,cz,96,129);
+  const halo=qc15FaceSnapshot(cx,cz,96,H);
+  setBlock(x,127,z,4,true);
+  const capBand=qc15FaceSnapshot(cx,cz,96,H);
   const previous={lighting:qcMeshLighting,quality:qcQualityProfile,building:qcLavaLightBuilding};
   let sparse;
   try{
    qcQualityProfile={name:'low'};qcLavaLightBuilding=true;
    const count=plan=>{
     qcMeshLighting={sky:new Map(),faces:new Map(),ambient:new Map(),soft:new Map(),torches:new Map()};qcLavaLightCache.clear();
-    const rows=qcBuildMeshRows(cx,cz,plan,true,true,null,true,false,96,129);let n=0,step;
+    const rows=qcBuildMeshRows(cx,cz,plan,true,true,null,true,false,96,H);let n=0,step;
     while(!(step=rows.next()).done)n++;
     return {n,mesh:JSON.stringify(step.value)};
    };
@@ -112,13 +193,13 @@ try {
   globalThis.qcSectionFixture={x,y,z,key,disposed:0};
   return {key,below,above,upper:qc15SectionTop(qc15SectionCount()-1),withinNearRadius:qc15SectionFloorAt(20,1)===0,haloOnly:!halo.occupied&&halo.voxels.includes(4),capOwned:capBand.occupied,sparse};
  });
- assert(!(f.below&8)&&!(f.above&4)&&f.upper===129&&f.withinNearRadius,JSON.stringify(f));
+ assert(!(f.below&8)&&!(f.above&4)&&f.upper===128&&f.withinNearRadius,JSON.stringify(f));
  assert(f.haloOnly&&f.capOwned&&f.sparse.equal&&f.sparse.worker<f.sparse.fallback/20,JSON.stringify(f));
  const read=()=>host(()=>{
   const {x,y,z,key,disposed}=qcSectionFixture,bands=qc15MeshSections.get(key);
   const has=(s,owner)=>bands?.get(s)?.meshes.some(m=>qc15OwnerSpan(m.userData.qcChunkOwners,owner)>=0)||false;
-  return {value:get(x,y,z),cap:get(x,128,z),floor:qc15SectionFloor,deep:has(0,qc15OverlayOwner(x,y,z)),
-   top:has(5,qc15OverlayOwner(x,128,z)),disposed,bands:[...(bands?.keys()||[])],stats:{...qc15MeshStats}};
+  return {value:get(x,y,z),cap:get(x,127,z),floor:qc15SectionFloor,deep:has(0,qc15OverlayOwner(x,y,z)),
+   top:has(5,qc15OverlayOwner(x,127,z)),disposed,bands:[...(bands?.keys()||[])],stats:{...qc15MeshStats}};
  });
  await poll(async()=>{const a=await read();return a.top&&a.floor===2&&!a.bands.includes(0)&&a.stats.emptySectionsSkipped>0}).catch(async e=>{console.log(await read(),log);throw e});
  const surface=await read();
