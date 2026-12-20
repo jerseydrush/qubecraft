@@ -6167,7 +6167,7 @@ const qcBedVisualCache=new Map();
 function qcBedVisualParts(item,head,dir=0){
  const key=item*8+Number(head)*4+dir;
  if(qcBedVisualCache.has(key))return qcBedVisualCache.get(key);
- const info=QC_BEDS.get(item),quilting=(info?.tile??35)+(info&&head?16:0);
+ const info=QC_BEDS.get(item),quilting=(head?info?.headTile:info?.tile)??35;
  const wood=[4,4,4],linen=[27,27,27],quilt=[quilting,quilting,quilting];
  const near=head?0:1,far=head?15:16;
  const model=[[1,3,near,15,5,far,wood],[.5,5,near,15.5,8,far,linen]];
@@ -6194,7 +6194,7 @@ function faceTile(id,x,y,z,n){
  if(id===52&&n[1]>0)return QC_FARM_TILE+(qcFarmPlots.get(idx(x,y,z))?.wet===true?1:0);
  if(id===1&&n[1]>=0&&qcDimension()==='overworld'&&getBiome(x,z)==='Winter')return n[1]>0?187:188;
  if((id===48||id===116)&&n[1]>0){
-  const bed=QC_BEDS.get(qcBedColors.get(idx(x,y,z)));if(bed)return bed.tile+(id===116?16:0);
+  const bed=QC_BEDS.get(qcBedColors.get(idx(x,y,z)));if(bed)return id===116?bed.headTile:bed.tile;
  }
  if(qc15IsFurnace(id)&&!n[1]&&furnaceGlow.has(idx(x,y,z)))return id===QC15_SMOKER?qc15SmokerArt[3]:id===QC15_BLAST_FURNACE?qc15BlastArt[3]:95;
  if(id===1&&generatorVersion<3&&getBiome(x,z)==='Jungle')return n[1]>0?55:n[1]<0?2:78;
@@ -6607,6 +6607,14 @@ function qcTickTableBook(t){
    return changed?shades:null;
   };
  }
+function qcChorusInteriorFace(box,core,n,neighbor){
+ const a=n[0]?0:n[1]?1:2,dir=n[a];
+ // Each arm shares an entire 6x6 face with the central cube.
+ if(core)return qcIsChorus(neighbor)||dir<0&&a===1&&qcEndSoil(neighbor);
+ if(box[a]===11)return dir<0||neighbor===208;
+ if(box[a+3]===5)return dir>0||neighbor===208||a===1&&qcEndSoil(neighbor);
+ return false;
+}
 function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=null,captureOwners=true,previewSimple=false,minY=MIN_Y,maxY=H){
  let facePlanIndex=0,sparseWork=0;
  // The CPU fallback (including warm-up and local edits) can reject buried ordinary
@@ -6766,6 +6774,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
   if(id===QC_VILLAGE_BELL){recordOwner(geo[8]);qcVillageEmitBell(geo[8],quad,x,y,z)}
   const trophy=qcTrophyHead(id),trophyFaces=trophy?qcTrophyMountAt(x,y,z).faceMap:null;
   const axisFaces=!shaped&&data===qcBlockAxisData&&qcAxisBlocks.has(id)?qcAxisMeshFaces[qcBlockAxes.get(idx(x,y,z))]:null;
+  const cullChorus=id===208&&!qcPackTiles.has(T[id][1])&&!qcPackFaceTiles.has(id);
   const smoothSnow=!!cornerLight&&isSnowLayer(id);
   const smoothPartial=!!cornerLight&&(SLAB_VARIANTS.has(id)||qcStairs.has(id));
   const leaf=isLeaf(id),smoothLeaf=!!cornerLight&&leaf;
@@ -6774,6 +6783,7 @@ function* qcBuildMeshRows(cxi,czi,plan=null,sliced=true,inlineCull=true,columns=
    if(!(mask&(1<<f)))continue;
    const [n,l,cs]=qcMeshFaces[f],rotation=axisFaces?.[f];
    const ax=x+n[0],ay=y+n[1],az=z+n[2];let o=qcAquaticFluid(get(ax,ay,az));if(o===QC_BARRIER)o=0;
+   if(cullChorus&&qcChorusInteriorFace(bx,bx===shapes[0],n,o))continue;
    if(joined&&n[0]===joined[0]&&n[2]===joined[1]&&n[1]===0&&
       (n[0]?(n[0]<0?bx[0]===0:bx[3]===16):(n[2]<0?bx[2]===0:bx[5]===16)))continue;
    if(bedJoin&&!n[1]&&(n[0]||n[2])===(id===48?1:-1)*(n[0]?bedJoin[0]:bedJoin[1])&&
@@ -7401,11 +7411,11 @@ function qcBlastProtected(id,p){
  return !id||id===11||id===OBSIDIAN_ID||id===QC_REINFORCED_DEEPSLATE||id===239||id===QC14_NETHERITE_BLOCK||id===QC_DEBRIS||
   qcProtectedPortalBlock(id)||qcLegacySiftFrame(p,id)||isWater(qcAquaticFluid(id))||isLava(id);
 }
-function qcCrystalStartFires(x,y,z){
- const candidates=[];
- for(let a=Math.floor(x)-3;a<=Math.floor(x)+3;a++)for(let c=Math.floor(z)-3;c<=Math.floor(z)+3;c++){
+function qcBlastStartFires(x,y,z,cause){
+ const candidates=[],bed=cause==='bed',area=bed?4:3,radius=bed?4.5:3.7;
+ for(let a=Math.floor(x)-area;a<=Math.floor(x)+area;a++)for(let c=Math.floor(z)-area;c<=Math.floor(z)+area;c++){
   for(let b=Math.floor(y)+1;b>=Math.floor(y)-3;b--){
-   if(!inside(a,b,c)||Math.hypot(a+.5-x,b+.25-y,c+.5-z)>3.7||get(a,b,c))continue;
+   if(!inside(a,b,c)||Math.hypot(a+.5-x,b+.25-y,c+.5-z)>radius||get(a,b,c))continue;
    const base=get(a,b-1,c);
    if(!qcFireSupport(base)||qcProtectedPortalBlock(base)||base===11||isLava(base)||isWater(base))continue;
    if(horizontal.some(([dx,dz])=>{const n=get(a+dx,b,c+dz);return isWater(qcAquaticFluid(n))||isLava(n)||qcProtectedPortalBlock(n)}))continue;
@@ -7477,7 +7487,7 @@ function qcBlastDropBlock(id,x,y,z,add){
 }
 function qcGameBlast(x,y,z,cause,owner=null,mobTriggered=false){
  const spec=QC_BLAST_SPECS[cause==='creeper'&&owner?.qcCharged?'charged':cause];
- const grief=cause==='tnt'?gamerules.tntGriefing!==false:!(cause==='creeper'||mobTriggered)||gamerules.mobGriefing!==false;
+ const grief=cause==='tnt'||cause==='bed'?gamerules.tntGriefing!==false:!(cause==='creeper'||mobTriggered)||gamerules.mobGriefing!==false;
  qcBlastEraseOldDrops(x,y,z,spec.blocks);
  if(cause==='tnt'){const a=Math.floor(x),b=Math.floor(y),c=Math.floor(z);if(get(a,b,c)===78)setBlock(a,b,c,0)}
  // Stack common crater debris by item rather than creating hundreds of meshes.
@@ -7503,7 +7513,7 @@ function qcGameBlast(x,y,z,cause,owner=null,mobTriggered=false){
     }
     if(id===56&&qcFrostWalkIce.has(idx(a,b,c)))qcThawWalkIce(a,b,c);else setBlock(a,b,c,0);if(qcLeafTreeTrunks.has(id))queueLeaves(a,b,c);
    }
- if(grief&&(cause==='crystal'||cause==='bed'))qcCrystalStartFires(x,y,z);
+ if(grief&&(cause==='crystal'||cause==='bed'))qcBlastStartFires(x,y,z,cause);
  for(const [id,{n,a,b,c}] of loot)spawnDrop(a+.5,b+.32,c+.5,id,(Math.random()-.5)*1.2,2.1,(Math.random()-.5)*1.2,.5,n);
  if(cause==='crystal')qcCrystalBurstFx(x,y,z);
  else{

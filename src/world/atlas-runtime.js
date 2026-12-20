@@ -93,8 +93,11 @@ for(const [id,[icon,en,ru,uk,es]] of Object.entries(QC_FISH_LABELS)){
  ITEM_EMOJI[id]=icon;I18N.en.items[id]=en;I18N.ru.items[id]=ru;I18N.uk.items[id]=uk;if(I18N.es)I18N.es.items[id]=es;
 }
 const QC_BOWL=344,QC_STEW=345,QC_SOUP=346;
+const QC_MAGENTA_WOOL=12700,QC_MAGENTA_BED=12715;
 const QC_BED_WOOL=[38,40,41,42,120,121,122,123,124,125,126,127,128,129,130];
-const QC_BEDS=new Map(QC_BED_WOOL.map((w,i)=>[390+i,{wool:w,tile:156+i}]));
+const QC_BEDS=new Map(QC_BED_WOOL.map((w,i)=>[390+i,{wool:w,tile:156+i,headTile:172+i}]));
+QC_BEDS.set(QC_MAGENTA_BED,{wool:QC_MAGENTA_WOOL,tile:1460,headTile:1461,
+ names:['Magenta Bed','Пурпурная кровать','Пурпурове ліжко','Cama magenta']});
 const qcBedColors=new Map(),qc15BedDirs=new Map(),qc15DoubleSlabs=new Map(),qc15Lecterns=new Map();
 const QC15_BED_DIRS=[[0,1],[1,0],[0,-1],[-1,0]];
 const QC15_SLEEP_SECONDS=3;
@@ -173,10 +176,11 @@ for(const [id,[icon,en,ru,uk,es]] of Object.entries(qcFoodNames)){
 }
 function qc15RegisterBedNames(){
 const spanish=['blanca','roja','amarilla','azul','negra','gris','naranja','verde','morada','rosa','marrón','índigo','celeste','gris oscura','lima'];
-for(const [id,{wool}] of QC_BEDS){
+for(const [id,{wool,names}] of QC_BEDS){
  ITEM_EMOJI[id]='🛏️';
  for(const [l,word] of [['en','Bed'],['ru','Кровать'],['uk','Ліжко'],['es','Cama']]){
   if(I18N[l]){
+    if(names){I18N[l].items[id]=names[['en','ru','uk','es'].indexOf(l)];continue;}
     const n=I18N[l].items[wool]||I18N.en.items[wool]||String(wool);
     const color=n.replace(/(?:\s*[-·]\s*|\s+)(wool|шерсть|вовна)$/iu,'');
     I18N[l].items[id]=l==='es'?word+' '+spanish[id-390]:l==='en'?color.replace(/\b[a-z]/g,c=>c.toUpperCase())+' '+word:color+' '+word.toLowerCase();

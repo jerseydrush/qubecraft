@@ -1,6 +1,6 @@
 'use strict';
 // Qubecraft 1.6 decorative additions. Existing colour, item and block IDs stay unchanged.
-const QC_MAGENTA_WOOL=12700,QC_MAGENTA_DYE=12701,QC_MAGENTA_POWDER=12702,QC_MAGENTA_CONCRETE=12703,QC_LOOM=12704,QC_GHAST_DISC=12705;
+const QC_MAGENTA_DYE=12701,QC_MAGENTA_POWDER=12702,QC_MAGENTA_CONCRETE=12703,QC_LOOM=12704,QC_GHAST_DISC=12705;
 const QC_DECOR_HEADS=new Map([
  [12706,['Zombie Head','Голова зомби','Голова зомбі','Cabeza de zombi','#6e9a52','#335242']],
  [12707,['Skeleton Skull','Череп скелета','Череп скелета','Cráneo de esqueleto','#d4cfb3','#49443b']],
@@ -45,7 +45,18 @@ for(const [i,[id,en,ru,uk,es]] of [
  T[id]=[tile,tile,tile];
 }
 QC_BED_WOOL.push(QC_MAGENTA_WOOL);
-QC_SUMMON_WOOL.push('magenta');
+const qcMagentaBed=QC_BEDS.get(QC_MAGENTA_BED);
+for(const [tile,head] of [[qcMagentaBed.tile,false],[qcMagentaBed.headTile,true]]){
+ qcDecorTile(tile,head?'magenta-bed-head':'magenta-bed-foot','#be4fc4',c=>{
+  for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+   const seam=x===1||x===14||y===2||y===13,join=x===7||x===8,tuck=head&&y>=2&&y<=4;
+   const tint=seam&&(x+y)%3!==0?.69:tuck?1.24:(x+2*y)%13===0&&!join?1.13:join?.95:1;
+   if(tint===1)continue;
+   const rgb=[190,79,196].map(ch=>Math.round(Math.min(255,ch*tint+(tuck?7:0))));
+   qcDecorRect(c,x,y,1,1,'rgb('+rgb.join(',')+')');
+  }
+ });
+}
 qcConcreteByPowder.set(QC_MAGENTA_POWDER,QC_MAGENTA_CONCRETE);
 qcConcreteBlocks.add(QC_MAGENTA_CONCRETE);
 QC_SIGN_DYES.set(QC_MAGENTA_DYE,'#be4fc4');

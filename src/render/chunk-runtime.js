@@ -16,7 +16,7 @@ function qc15MarkInteractiveMesh(x,z){
 }
 let qc15MeshData=null,qc15MeshApi=null,qc15MeshWorker=null,qc15MeshFlags=null,qc15MeshLightAt=0;
 const qc15MeshMaxJobs=(navigator.deviceMemory>0&&navigator.deviceMemory<=4||navigator.hardwareConcurrency>0&&navigator.hardwareConcurrency<=4)?2:3;
-const qc15MeshStats={emptySectionsSkipped:0,verticalSections:0,sectionEvictions:0,budgetMs:0,mobileBoostFrames:0,workerPlans:0,workerBatches:0,fallbacks:0,slices:0,commits:0,maxSliceMs:0,interactiveCommits:0,lastInteractiveMs:0};
+const qc15MeshStats={emptySectionsSkipped:0,emptyColumnsSkipped:0,endRowsSkipped:0,verticalSections:0,sectionEvictions:0,budgetMs:0,mobileBoostFrames:0,workerPlans:0,workerBatches:0,fallbacks:0,slices:0,commits:0,maxSliceMs:0,interactiveCommits:0,lastInteractiveMs:0};
 const qc15MeshUrl=path=>new URL('src/render/'+path,document.baseURI);
 if(location.protocol!=='file:')import(qc15MeshUrl('mesher.mjs').href).then(api=>{
  qc15MeshApi=api;
@@ -219,21 +219,27 @@ function qc15WarmTallColumn(key){
   qc15PublishSection(key,section,qc15MeshRevisions.get(key)||0,iter.next().value,false);
  }finally{qcMeshLighting=null;qcLavaLightBuilding=false;qcLavaLightCache.clear()}
 }
-function qc15FaceSnapshot(cx,cz,minY=MIN_Y,maxY=H){
+function qc15FaceSnapshot(cx,cz,minY=MIN_Y,maxY=H,trim=false){
  const width=C+2,plane=width*width,height=maxY-minY,voxels=new Uint16Array(plane*(height+2));
  const x0=cx*C-1,z0=cz*C-1,fromX=Math.max(0,x0),toX=Math.min(N,x0+width),offsetX=fromX-x0;
- let occupied=false;
+ let occupied=false,first=maxY,last=minY-1;
  for(let y=Math.max(MIN_Y,minY-1);y<Math.min(H,maxY+1);y++)for(let dz=0;dz<width;dz++){
   const z=z0+dz;if(z<0||z>=N)continue;
   const base=idx(fromX,y,z),write=plane*(y-minY+1)+dz*width+offsetX;
   for(let dx=0;dx<toX-fromX;dx++)voxels[write+dx]=data[base+dx];
   // A neighbor-only halo is needed for culling but cannot create local geometry.
-  if(!occupied&&y>=minY&&y<maxY&&z>=cz*C&&z<(cz+1)*C){
+  if((trim?last!==y:!occupied)&&y>=minY&&y<maxY&&z>=cz*C&&z<(cz+1)*C){
    const start=write+cx*C-fromX;
-   for(let i=start;i<start+C;i++)if(voxels[i]){occupied=true;break}
+   for(let i=start;i<start+C;i++)if(voxels[i]){occupied=true;first=Math.min(first,y);last=y;break}
   }
  }
- return {voxels,flags:qc15OpaqueMeshFlags(),width:C,height,occupied};
+ // Ignore wholly empty layers in floating-island columns, but retain one
+ // neighboring layer on each side; shape and lighting still sample world data.
+ if(trim&&occupied){
+  const start=(first-minY)*plane,end=(last-minY+3)*plane;
+  return {voxels:voxels.subarray(start,end),flags:qc15OpaqueMeshFlags(),width:C,height:last-first+1,occupied,minY:first,maxY:last+1};
+ }
+ return {voxels,flags:qc15OpaqueMeshFlags(),width:C,height,occupied,minY,maxY};
 }
 // Refresh once per frame, after input. Nearby seams always beat directional prefetch.
 const qc15StreamFocus={x:0,z:0,lookX:0,lookZ:-1,aheadX:0,aheadZ:0,mobileFast:false,target:-1,player:-1,limit:0};
@@ -325,10 +331,16 @@ function qc15MeshPrepare(key){
  job.lights={sky:new Map(),faces:new Map(),ambient:new Map(),soft:new Map(),torches:new Map()};
  qc15MeshJobs.set(key,job);
  if(qc15MeshWorker&&!job.interactive){
-  const payload=qc15FaceSnapshot(cx,cz,job.minY,job.maxY);
-  if(job.section>=0&&!payload.occupied){
-   job.geometry=[];job.phase='publish';qc15MeshStats.emptySectionsSkipped++;
+  const trim=job.section<0&&qcDimName==='end';
+  const payload=qc15FaceSnapshot(cx,cz,job.minY,job.maxY,trim);
+  if((job.section>=0||trim)&&!payload.occupied){
+   job.geometry=[];job.phase='publish';
+   if(trim)qc15MeshStats.emptyColumnsSkipped++;else qc15MeshStats.emptySectionsSkipped++;
    return job;
+  }
+  if(trim){
+   qc15MeshStats.endRowsSkipped+=job.maxY-job.minY-payload.height;
+   job.minY=payload.minY;job.maxY=payload.maxY;
   }
   job.phase='visibility';
   job.request=qc15MeshWorker.submit('faces',payload,[payload.voxels.buffer],plan=>{

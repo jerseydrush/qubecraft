@@ -261,6 +261,42 @@ try {
  const cleared=await host("({height:[MIN_Y,H],enabled:qc15TallMeshWorld(),sections:qc15MeshSections.size,floor:qc15SectionFloor})");
  assert.deepEqual(cleared,{height:[-32,64],enabled:false,sections:0,floor:-1});
  console.log('PASS switching to a legacy world clears tall section state',cleared);
+ const end=await host(async()=>{
+  const config={type:'normal',biome:'Plains',structures:true,allowCheats:true};
+  if(!await qcEnterWorld([true,null,69,'creative',config],'overworld')||!await qcTravel('end',false,{command:true}))throw Error('open End failed');
+  show(false);panoramaMenu=false;cfg.smoothLighting=true;qc15ClearMeshJobs();
+  let empty=-1,work;
+  for(let z=0;z<CHUNKS;z++)for(let x=0;x<CHUNKS;x++){
+   const trimmed=qc15FaceSnapshot(x,z,MIN_Y,H,true);
+   if(!trimmed.occupied){empty=x+z*CHUNKS;continue}
+   if(!work&&trimmed.height<H-MIN_Y-8){
+    let stem=false;for(let a=x*C;a<(x+1)*C&&!stem;a++)for(let b=z*C;b<(z+1)*C&&!stem;b++)for(let y=trimmed.minY;y<trimmed.maxY;y++)if(get(a,y,b)===208){stem=true;break}
+    if(stem)work={x,z,trimmed};
+   }
+  }
+  if(empty<0||!work)throw Error('fixture needs both chorus and empty End columns');
+  const {x,z,trimmed}=work,full=qc15FaceSnapshot(x,z),plan=qc15MeshApi.buildFacePlan;
+  const rows=({voxels,height,minY,maxY})=>{
+   qcMeshLighting={sky:new Map(),faces:new Map(),ambient:new Map(),soft:new Map(),torches:new Map()};
+   try{return qcBuildMeshRows(x,z,plan({voxels,height,width:C,flags:qc15OpaqueMeshFlags()}),false,true,null,true,false,minY,maxY).next().value;}
+   finally{qcMeshLighting=null}
+  };
+  const before=rows(full),after=rows(trimmed),same=JSON.stringify(before)===JSON.stringify(after);
+  const count=batches=>batches.reduce((n,b)=>n+b.i.length,0);
+  const tile=T[208][1];let uncull;
+  qcPackTiles.set(tile,true);
+  try{uncull=rows(trimmed)}finally{qcPackTiles.delete(tile)}
+  const emptyJob=qc15MeshPrepare(empty),skip=emptyJob.phase==='publish'&&!emptyJob.geometry.length;
+  qc15MeshJobs.delete(empty);
+  const a=(empty%CHUNKS)*C+3,b=(empty/CHUNKS|0)*C+3;
+  qcSetTravelPoint([a+.5,35,b+.5]);P.fly=true;setBlock(a,30,b,207);
+  globalThis.qcEndStreamTest={a,b,empty};
+  show(true);
+  return {same,skip,fullRows:full.height,trimmedRows:trimmed.height,removedIndices:count(uncull)-count(after)};
+ });
+ assert(end.same&&end.skip&&end.trimmedRows<end.fullRows&&end.removedIndices>0,JSON.stringify(end));
+ await poll(()=>host("(()=>{const {a,b,empty}=qcEndStreamTest;return get(a,30,b)===207 && chunks[empty]?.some(m=>qc15OwnerSpan(m.userData.qcChunkOwners,qc15OverlayOwner(a,30,b))>=0)})()"));
+ console.log('PASS End trimmed Y and halo preserve smooth geometry, hidden chorus faces are skipped, and a formerly empty column renders new blocks',end);
  assert.deepEqual(log,[]);
 } finally {
  ws?.close();child.kill();await game.close();

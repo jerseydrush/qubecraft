@@ -68,6 +68,19 @@ try {
  const evalWith=(handle,fn,...args)=>handle('('+fn.toString()+')('+args.map(x=>JSON.stringify(x)).join(',')+')');
  await host(async()=>await start(true,null,59104,'survival',{type:'flat',biome:'Plains',difficulty:'peaceful',allowCheats:true,structures:false}));
  await host("cfg.captureMouse=false;show(true);$('worlds').classList.add('hide');$('world-create').classList.add('hide');$('qc-profile-screen').classList.add('hide');$('qc-language-screen').classList.add('hide');");
+ await host(()=>{
+  const bed=QC_BEDS.get(QC_MAGENTA_BED),group=qcCreativeInventoryGroups().find(g=>g[0]==='Beds');
+  if(!validItem(QC_MAGENTA_BED)||!group?.[3].includes(QC_MAGENTA_BED)||group[3].length!==16||
+     !['en','ru','uk','es'].every(l=>I18N[l].items[QC_MAGENTA_BED]&&!I18N[l].items[QC_MAGENTA_BED].includes('undefined'))||
+     !RECIPES.some(r=>r.out===QC_MAGENTA_BED&&r.req.some(([i,n])=>i===QC_MAGENTA_WOOL&&n===3))||
+     !qcBedVisualParts(QC_MAGENTA_BED,false).some(p=>p[6][0]===bed.tile)||
+     !qcBedVisualParts(QC_MAGENTA_BED,true).some(p=>p[6][0]===bed.headTile))throw Error('Missing magenta bed catalogue, recipe or model');
+  for(const i of [bed.tile,bed.headTile]){
+   const [r,g,b,a]=cx.getImageData(qcAtlasTileX(i)+4,qcAtlasPixelY(i)+6,1,1).data;
+   if(!(a===255&&r>g+30&&b>g+30))throw Error('Bed artwork is not magenta');
+  }
+ });
+ console.log('PASS Magenta Bed appears with all 16 beds and has a recipe, names and textured model');
  const [bed,other]=await host(()=>{
   const x=Math.floor(P.x),y=Math.floor(P.y),z=Math.floor(P.z);
   const put=(dx,dz,dir)=>{
@@ -102,15 +115,17 @@ try {
  console.log('PASS visible sleep progression, cancellation, and delayed solo sunrise');
  const enter=(h,dim)=>evalWith(h,async dim=>{if(!await qcTravel(dim))throw Error('Could not enter '+dim)},dim);
  const putBed=h=>h(()=>{
-  const x=Math.floor(P.x),y=Math.max(MIN_Y+3,Math.min(H-4,Math.floor(P.y))),z=Math.floor(P.z);
+  const x=Math.max(8,Math.min(N-9,Math.floor(P.x))),y=Math.max(MIN_Y+4,Math.min(H-4,Math.floor(P.y))),z=Math.max(8,Math.min(N-9,Math.floor(P.z)));
   const foot=[x,y,z],head=[x+1,y,z],spawn=[x+.5,y+1,z+.5];
-  for(let dx=-2;dx<=3;dx++)for(let dz=-2;dz<=2;dz++){
-   setBlock(x+dx,y-1,z+dz,3);
+  for(let dx=-5;dx<=6;dx++)for(let dz=-5;dz<=5;dz++){
+   setBlock(x+dx,y-3,z+dz,3);setBlock(x+dx,y-2,z+dz,3);setBlock(x+dx,y-1,z+dz,3);
    for(let dy=0;dy<=2;dy++)setBlock(x+dx,y+dy,z+dz,0);
   }
-  setBlock(...foot,48);setBlock(...head,116);
-  qc15BedDirs.set(idx(...foot),1);qc15BedDirs.set(idx(...head),1);
-  [P.x,P.y,P.z]=[x+.5,y,z-1.1];return {foot,head,spawn};
+  [P.x,P.y,P.z]=[x+.5,y,z-1.1];P.yaw=-Math.PI/2;
+  giveToHotbar(QC_MAGENTA_BED,1);
+  if(!qcPlaceBlock(QC_MAGENTA_BED,{c:[x,y-1,z],prev:foot,dy:-1,hitY:y},3)||!qc15BedComplete(foot)||
+   ![foot,head].every(p=>qcBedColors.get(idx(...p))===QC_MAGENTA_BED))throw Error('Could not place the magenta bed');
+  return {foot,head,spawn};
  });
  if(process.env.QC_BED_NET_ONLY!=='1'){
  const solo=await page();
@@ -133,12 +148,27 @@ try {
  },siftBed);
  await enter(solo,'nether');
  const blastIn=async (room,dim,siftSpawn)=>{
+  const safe=await putBed(room);
+  await evalWith(room,({foot,head},dim)=>{
+   const [x,y,z]=foot;setBlock(x,y,z-1,3);
+   const sample=()=>{const arr=[];for(let a=x-5;a<=x+6;a++)for(let b=y-3;b<=y+2;b++)for(let c=z-5;c<=z+5;c++)
+    if(!(b===y&&c===z&&(a===x||a===x+1)))arr.push(get(a,b,c));return arr.join(',');};
+   const blocks=sample();
+   gamerules.tntGriefing=false;
+   [P.x,P.y,P.z]=[x+.5,y,z+.75];qc15UseBed(foot,48);
+   if(P.hp!==0||qcDeathCause?.key!=='bed'||get(...foot)||get(...head)||sample()!==blocks)
+    throw Error(dim+' protected blast changed blocks or did not damage the player');
+   P.hp=20;qcDeathCause=null;show(true);
+   gamerules.tntGriefing=true;
+  },safe,dim);
   const placed=await putBed(room);
   await evalWith(room,({foot,head},dim,siftSpawn)=>{
    if(qcDimName!==dim)throw Error('Unexpected explosion dimension');
    const [x,y,z]=foot;setBlock(x,y,z-1,3);setBlock(x+2,y,z+1,OBSIDIAN_ID);
    if(dim==='end'){setBlock(...head,0);qc15UseBed(foot,48);if(get(...foot)!==48||P.hp!==20)throw Error('Incomplete bed exploded');setBlock(...head,116);qc15BedDirs.set(idx(...head),1)}
    P.x=x+.5;P.y=y;P.z=z+.75;qc15UseBed(head,116);
+   let fires=0;for(let a=x-5;a<=x+6;a++)for(let b=y-3;b<=y+2;b++)for(let c=z-5;c<=z+5;c++)if(qcIsFire(get(a,b,c)))fires++;
+   if(fires<1||fires>3)throw Error(dim+' bed blast did not leave a small amount of fire: '+fires);
    if(get(...foot)||get(...head)||get(x,y,z-1)||get(x+2,y,z+1)!==OBSIDIAN_ID||P.hp!==0||qcDeathCause?.key!=='bed'||qc15Sleeping||
       JSON.stringify(P.qcSiftSpawn)!==JSON.stringify(siftSpawn))throw Error(dim+' bed blast did not preserve protected blocks, damage player, and preserve spawn');
   },placed,dim,siftSpawn);
