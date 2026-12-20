@@ -225,7 +225,7 @@ function qc15MeshAdvance(job,deadline){
 }
 function flushChunks(){
  const profile=typeof qcQualityProfile!=='undefined'?qcQualityProfile?.name:null;
- const now=performance.now(),deadline=now+(profile==='low'?2:profile==='high'?4:3);
+ const now=performance.now(),deadline=now+(profile==='low'?10:profile==='high'?16:13);
  if(qc15MeshData!==data)qc15ClearMeshJobs();
  qc15MeshDirtyLight(now,deadline);
  qc15PaintConfirmedMeshes(Math.min(deadline,now+1.5));
@@ -241,9 +241,9 @@ function flushChunks(){
  qc15SetStreamFocus(target,player,maxDistance);
  // Keep one submitted Worker job ahead of emission. A ready edit is never
  // delayed by a second speculative snapshot, and spare frame time drains completed jobs.
- const firstReady=qc15MeshPick(false),stopAfter=qc15MeshStats.commits+(profile==='high'?2:1);
+ const firstReady=qc15MeshPick(false),stopAfter=qc15MeshStats.commits+(profile==='low'?4:6);
  if(firstReady<0||!qc15InteractiveKeys.has(firstReady))qc15MeshFillSlot(deadline);
- for(let n=0;n<3&&qc15MeshStats.commits<stopAfter&&performance.now()<deadline;n++){
+ for(let n=0;n<12&&qc15MeshStats.commits<stopAfter&&performance.now()<deadline;n++){
   const ready=qc15MeshPick(false);
   if(ready<0){if(n===0&&qc15MeshWorker)qc15MeshFillSlot(deadline);break;}
   qc15MeshAdvance(qc15MeshJobs.get(ready),deadline);
