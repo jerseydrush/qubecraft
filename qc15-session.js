@@ -625,6 +625,12 @@ function qc15RemoteAction(r,{id,action,data}){
  a.netId=id;
  if(action==='operator-command'){qc15RemoteOperatorCommand(r,id,a,data);return}
  if(qc15AccountMode(a,r)==='spectator'){
+  if(action==='use'&&data.spectatorStorage===true&&a.hp>0&&!a.bed){
+   const now=performance.now();if(now-(a.lastAction||0)<100)return;a.lastAction=now;
+   const snapshot=qc15WithPlayer(a,()=>qcStoragePeekSnapshot(qcStoragePeekTarget(ray()),a.ender??[]));
+   if(snapshot)qc15Send({type:'notice',to:id,data:{chestPeek:snapshot,dimension:qcDimName}},r);
+   return;
+  }
   if(action==='use'&&data.redstoneSpectator===true&&a.hp>0&&!a.bed){const now=performance.now();if(now-(a.lastAction||0)>=100){a.lastAction=now;qc15WithPlayer(a,()=>qcRSSpectatorUse(ray()));}}
   return;
  }
@@ -963,6 +969,7 @@ async function qc15Receive(r,m){
     if(qcPotionInfo(d.qc16Potion)?.key!=='healing')qcApplyPotion(d.qc16Potion);
    }
    if(d?.villagerCure==='weakness')addChat(qc13Text('Weaken the zombie villager first.','Сначала ослабьте зомби-жителя.','Спочатку ослабте зомбі-селянина.','Debilita primero al aldeano zombi.'));
+   if(d?.chestPeek&&d.dimension===qcDimName&&playing)qcOpenStoragePeek(d.chestPeek);
    if(d&&Object.hasOwn(d,'chest'))qc15ViewChest(d.chest);
    if(Array.isArray(d?.foodStart)&&d.foodStart.length===2)qcFoodAccept(...d.foodStart);
    if(qc15ValidSiftSpawn(d?.bedSpawn)){P.spawn=d.bedSpawn;P.qcSiftSpawn=qcDimName==='sift'?d.bedSpawn.slice():null;}
@@ -1260,6 +1267,7 @@ function qc15ChestAction(a,id,action,d){
  qc15ChestState(a,id);
 }
 function qc15ViewChest(d){
+ if(gameMode==='spectator')return;
  if(d===null){if(qcChestOpen)qcCloseChest();return}
  if(!d||!Array.isArray(d.keys)||!Array.isArray(d.slots))return;
  if(d.id===QC_CHEST_CART){

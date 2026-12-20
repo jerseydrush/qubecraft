@@ -471,8 +471,46 @@ function qcChestLidFree(k){
 const qcChestNeedsLid=id=>id===QC_TRAPPED_CHEST||!qcChestSingle(id);
 const qcChestSingle=id=>id===QC_BARREL||id===QC_TRAPPED_CHEST||qcRSContainer(id)||qcHopperId(id);
 const qcChestAccess=id=>id===QC_CHEST||id===QC_ENDER_CHEST||id===479||qcChestSingle(id);
+const qcStoragePeekId=id=>qcChestAccess(id)||qc15IsFurnace(id)||id===QC_BREWER||id===QC15_LECTERN||id===QC_CHEST_CART||id===QC_HOPPER_CART;
+function qcStoragePeekTarget(hit){
+ const cart=qcTransportAim(Math.min(5,hit?.dist??5));
+ if(cart)return [QC_CHEST_CART,QC_HOPPER_CART].includes(cart.id)?{id:cart.id,cart}:null;
+ const id=hit&&get(...hit.c);return qcStoragePeekId(id)?{id,pos:hit.c}:null;
+}
+function qcStoragePeekSnapshot(target,ender=qcEnderSlots){
+ if(!target)return null;
+ const {id,pos,cart}=target;
+ if(cart)return{id,slots:[qcChestArray(cart.slots,id===QC_HOPPER_CART?5:27)],pending:false};
+ const k=idx(...pos);let slots,pending=false;
+ if(id===QC_ENDER_CHEST)slots=[qcChestArray(ender)];
+ else if(qcChestAccess(id)){
+  const keys=qcChestSingle(id)?[k]:qcChestPair(k);
+  slots=keys.map(key=>{
+   if(qcHopperId(id))return qcChestArray(qcTransportHoppers.get(key)?.slots,5);
+   if(qcGeneratedLoot.has(key)&&!qcWorldChests.has(key))pending=true;
+   return qcChestArray(qcWorldChests.get(key),qcRSContainer(id)?9:27);
+  });
+ }else if(id===QC_BREWER){
+  const state=qcProgress.brewers?.[qcBrewKey(pos)];
+  slots=[[state?.bottle?[state.bottle,1]:null,state?.ingredient?[state.ingredient,1]:null]];
+ }else if(id===QC15_LECTERN){
+  const book=qc15Lecterns.get(k);slots=[[book?[book.id,1,book.wear?[book.wear]:undefined]:null]];
+ }else{
+  const job=qc15Furnaces.get(k)?.job;
+  slots=[[...(job?.spent||[]).map(([item,n])=>[item,n]),...(job?.spent?.length?[]:[job?.input?[job.input,1]:null])]];
+ }
+ return{id,slots,pending};
+}
+function qcOpenStoragePeek(snapshot){
+ if(gameMode!=='spectator'||P.hp<=0||!snapshot||!qcStoragePeekId(snapshot.id)||!Array.isArray(snapshot.slots)||!snapshot.slots.length)return false;
+ if(!$('chat-box').classList.contains('hide'))toggleChat(false,false);
+ const resume=qcChestOpen?.resume??playing;playing=false;resetControls();qc14ReleaseMouse();
+ const slots=snapshot.slots.slice(0,2).map(rows=>qcChestArray(rows,Math.max(1,Math.min(27,rows?.length||0))));
+ qcChestOpen={id:snapshot.id,keys:[],peek:true,slots,resume,pending:snapshot.pending===true};
+ $('qc-chest-panel').classList.remove('hide');qcRenderChest();$('qc-chest-close').focus({preventScroll:true});return true;
+}
 function qcOpenChest(pos){
- if(typeof qc15Remote==='function'&&qc15Remote())return false;
+ if(gameMode==='spectator'||typeof qc15Remote==='function'&&qc15Remote())return false;
  const id=get(...pos);if(!qcChestAccess(id))return false;
  const k=idx(...pos),keys=id!==QC_ENDER_CHEST&&!qcChestSingle(id)?qcChestPair(k):[k];
  if(qcChestNeedsLid(id)&&keys.some(x=>!qcChestLidFree(x))){showItemToast(qcChestLang('The lid is blocked','Крышка заблокирована','Кришка заблокована','La tapa está bloqueada'));return true}
@@ -487,7 +525,7 @@ function qcOpenChest(pos){
  return true;
 }
 function qcOpenCartChest(cart,mirror=false){
- if(cart?.id!==QC_CHEST_CART||!mirror&&qc15Remote())return false;
+ if(gameMode==='spectator'||cart?.id!==QC_CHEST_CART||!mirror&&qc15Remote())return false;
  if(!$("chat-box").classList.contains("hide"))toggleChat(false,false);
  const resume=qcChestOpen?.resume??playing;playing=false;resetControls();qc14ReleaseMouse();
  qcChestOpen={id:QC_CHEST_CART,keys:[],cartKey:cart.key,resume};
@@ -496,11 +534,13 @@ function qcOpenCartChest(cart,mirror=false){
 }
 function qcChestSlotRefs(){
  if(!qcChestOpen)return [];
+ if(qcChestOpen.peek)return qcChestOpen.slots.flatMap(slots=>slots.map((_,i)=>[slots,i]));
  if(qcChestOpen.id===QC_CHEST_CART){const slots=qcTransportCarts.get(qcChestOpen.cartKey)?.slots;return slots?slots.map((_,i)=>[slots,i]):[];}
  const source=qcChestOpen.id===QC_ENDER_CHEST?[qcEnderSlots]:qcChestOpen.keys.map(qcChestAt);
  return source.flatMap(slots=>slots.map((_,i)=>[slots,i]));
 }
 function qcDepositChest(id,full,index=qcHeldStack(id)){
+ if(gameMode==='spectator'||qcChestOpen?.peek)return false;
  if(typeof qc15Action==='function'&&qc15Action('chest-deposit',{id,index,full}))return true;
  if(!qcChestOpen||!validItem(id)||!(P.inv[id]>0))return false;
  const slots=qcChestSlotRefs();
@@ -527,6 +567,7 @@ function qcDepositChest(id,full,index=qcHeldStack(id)){
  return true;
 }
 function qcTakeChest(slot,full){
+ if(gameMode==='spectator'||qcChestOpen?.peek)return false;
  const ref=qcChestSlotRefs()[slot];if(!ref)return false;
  const [rows,i]=ref,stack=rows[i];if(!stack)return false;
  if(typeof qc15Action==='function'&&qc15Action('chest-take',{id:stack[0],index:slot,full}))return true;
@@ -545,9 +586,10 @@ function qcFinishChestMove(){
 }
 function qcCloseChest(){
  if(!qcChestOpen)return;
- if(typeof qc15Action==='function')qc15Action('chest-close');
- const go=qcChestOpen.resume;qcChestOpen=null;$('qc-chest-panel').classList.add('hide');
- if(go){playing=true;lock()}save();
+ const {resume,peek}=qcChestOpen;
+ if(!peek&&typeof qc15Action==='function')qc15Action('chest-close');
+ qcChestOpen=null;$('qc-chest-panel').classList.add('hide');
+ if(resume){playing=true;lock()}if(!peek)save();
 }
 function qcChestButton(container,id,n,action,wear){
  const b=document.createElement('button');b.type='button';b.className='qc-chest-slot';
@@ -555,15 +597,24 @@ function qcChestButton(container,id,n,action,wear){
   b.title=(tr().items[id]||String(id))+' ×'+n;
   drawIcon(b,id,false,wear);if(qcGearMax(id))qcDurabilityIndicator(b,id,wear);b.setAttribute('aria-label',b.title);
   if(n>1){const count=document.createElement('span');count.className='cnt';count.textContent=n;b.append(count)}
-  bindTapHold(b,action);
-  const tap=b.onclick;b.onclick=e=>{if(e.shiftKey){e.preventDefault();action(true)}else tap(e)};
+  if(action){bindTapHold(b,action);
+   const tap=b.onclick;b.onclick=e=>{if(e.shiftKey){e.preventDefault();action(true)}else tap(e)};
+  }else b.setAttribute('aria-disabled','true');
  }else {b.disabled=true;b.setAttribute('aria-label',qcChestLang('Empty','Пусто','Порожньо','Vacío'))}
  container.append(b);
 }
 function qcRenderChest(){
  if(!qcChestOpen)return;
- const combined=qcChestOpen.keys.length>1,p=$('qc-chest-panel'),chest=$('qc-slot-chest'),player=$('qc-slot-player');
+ const peek=qcChestOpen.peek,combined=(peek?qcChestOpen.slots:qcChestOpen.keys).length>1,p=$('qc-chest-panel'),chest=$('qc-slot-chest'),player=$('qc-slot-player');
+ player.parentElement.hidden=!!peek;
  $('qc-chest-title').textContent=(qcChestSingle(qcChestOpen.id)||qcChestOpen.id===QC_CHEST_CART)?tr().items[canonical(qcChestOpen.id)]:qcChestOpen.id===QC_ENDER_CHEST?qcChestLang('Ender Chest','Сундук Края','Скриня Енду','Cofre de Ender'):qcChestOpen.id===479?(combined?qcChestLang('Large Copper Chest','Большой медный сундук','Велика мідна скриня','Cofre grande de cobre'):qcChestLang('Copper Chest','Медный сундук','Мідна скриня','Cofre de cobre')):combined?qcChestLang('Large Chest','Большой сундук','Велика скриня','Cofre grande'):qcChestLang('Chest','Сундук','Скриня','Cofre');
+ if(peek){
+  if(!qcChestAccess(qcChestOpen.id))$('qc-chest-title').textContent=tr().items[canonical(qcChestOpen.id)]||tr().items[qcChestOpen.id];
+  qcCloseLabel($('qc-chest-close'));chest.innerHTML='';player.innerHTML='';
+  $('qc-chest-tip').textContent=qcChestOpen.pending?qcChestLang('Loot has not been generated yet.','Лут ещё не сгенерирован.','Лут ще не згенеровано.','El botín aún no se ha generado.'):qcChestLang('Spectator: view only','Наблюдатель: только просмотр','Спостерігач: лише перегляд','Espectador: solo lectura');
+  for(const [slots,n] of qcChestSlotRefs())qcChestButton(chest,slots[n]?.[0],slots[n]?.[1],null,slots[n]?.[2]?.[0]);
+  p.setAttribute('aria-label',$('qc-chest-title').textContent);return;
+ }
  $('qc-chest-inventory-title').textContent=qcChestLang('Your inventory','Твой инвентарь','Твій інвентар','Tu inventario');
  qcCloseLabel($('qc-chest-close'));
  $('qc-chest-tip').textContent=qcChestLang('Tap to move one item. Shift-click or hold to move a stack.','Нажми, чтобы переместить один предмет. Shift + клик или удержание — чтобы перенести стак.','Натисни, щоб перемістити один предмет. Shift + клік або утримання переносить стак.','Toca para mover un objeto. Mayús + clic o mantén pulsado para mover una pila.');

@@ -815,7 +815,15 @@ function qcRSSpectatorUse(hit){
 }
 function qcRSSpectatorClick(){
  if(P.hp<=0)return false;
- const hit=ray();if(!hit)return false;
+ const hit=ray(),storage=qcStoragePeekTarget(hit);
+ if(storage){
+  if(qc15Guest()){
+   if(qc15Room?.ready)qc15Send({type:'pose',p:[P.x,P.y,P.z,P.yaw,P.pitch],held:hotbar[activeSlot]},qc15Room);
+   return qc15Action('use',{spectatorStorage:true});
+  }
+  return qcOpenStoragePeek(qcStoragePeekSnapshot(storage));
+ }
+ if(!hit)return false;
  const id=get(...hit.c),kind=qcRSForm(id)?.kind;
  if(kind!=='lever'&&kind!=='button'&&(qcRSIron(id)||!DOOR.has(id)&&!QC_PANEL_FORMS.has(id)))return false;
  if(typeof qc15Action==='function'&&qc15Action('use',{redstoneSpectator:true}))return true;

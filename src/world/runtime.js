@@ -10806,6 +10806,11 @@ function qcMoveMob(m,tx,tz,s,dt){
  const avoid=(a,b,c)=>!qcMobIsAquatic(m)&&!wet&&qcMobWaterEdge(a,b,c,depth);
  const blocked=(a,b,c)=>avoid(a,b,c)||(shy&&!!qcPortalAt(a,b,c,d.h))||(!d.fly&&qcFenceStopsMob(a,m.y,c))||(['enderman','wither_skeleton'].includes(m.qcType)?!qcTallMobSpace(m.qcType,a,b,c):Array.from({length:Math.ceil(d.h)},(_,i)=>i).some(i=>qcSolid(get(a|0,b+i,c|0))));
  if(!blocked(x,y,z)){m.x=x;m.z=z}
+ else if(m.qcType==='wither_skeleton'&&m.vy<=0&&!blocked(x,y+1,z)&&
+   !qcFenceStopsMob(x,m.y,z)&&qcTallMobSpace(m.qcType,m.x,y+1,m.z)){
+  // The tall hitbox reaches a ledge before the center enters the block.
+  qcJumpLedge(m,x,z,d.h,17,dt);
+ }
  else if(!d.fly&&!qcFenceStopsMob(x,m.y,z)&&!blocked(x,y+1,z)&&qcSolid(get(x|0,y,z|0))){
   if(m.qcType==='slime'||m.qcType==='magma_cube'){
    if(m.vy>0&&m.y-y<.05&&qcSolid(get(m.x|0,y-1,m.z|0)))m.vy=Math.max(m.vy,6.4);
