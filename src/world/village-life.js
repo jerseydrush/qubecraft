@@ -194,11 +194,36 @@ function qcVillageFarmFor(m){
  return qcVillageSites.find(site=>site.farm&&qcVillageSameCell(site.farm.composter,m.qcVillageJob))?.farm||
   {composter:m.qcVillageJob,approach:m.work.map(Math.floor),plots:[]};
 }
+const QC_VILLAGE_REPLANT_DELAY=1.15;
+function qcVillageReplantState(raw){
+ const cell=p=>Array.isArray(p)&&p.length===3&&p.every(Number.isInteger)&&inside(...p);
+ const {pos,approach,id,wait}=raw||{};
+ if(!cell(pos)||!cell(approach)||pos[1]!==approach[1]||Math.abs(pos[0]-approach[0])+Math.abs(pos[2]-approach[2])!==1||
+    qcCropInfo(id)?.stage!==0||!Number.isFinite(wait))return null;
+ return {pos:pos.slice(),approach:approach.slice(),id,wait:Math.max(0,Math.min(QC_VILLAGE_REPLANT_DELAY,wait))};
+}
+function qcVillagePlantCrop(x,y,z,id){
+ if(get(x,y,z)||get(x,y-1,z)!==52)return false;
+ setBlock(x,y,z,id,true);
+ const plot=qcFarmPlots.get(idx(x,y-1,z));if(plot)plot.grow=12+Math.random()*6;
+ if(playing)qc15QueueConfirmedMesh(x,y,z);
+ return true;
+}
 function qcVillageFarmGoal(m,start,dt){
  if(qc15Guest()||gamerules.mobGriefing===false||m.qcProfession!=='farmer'||m.qcBaby>0)return null;
  const farm=qcVillageFarmFor(m);if(!farm)return null;
  qcVillagePickCrops(m,dt);
- const stock=m.qcVillageCropStock;
+ const stock=m.qcVillageCropStock,replant=m.qcVillageReplant;
+ if(replant){
+  const [x,y,z]=replant.pos;
+  if(get(x,y-1,z)!==52||get(x,y,z)||!qcVillageFeet(...replant.approach))m.qcVillageReplant=null;
+  else{
+   replant.wait=Math.max(0,replant.wait-dt);
+   if(replant.wait>0||!qcVillageSameCell(start,replant.approach))return replant.approach;
+   qcVillagePlantCrop(x,y,z,replant.id);m.qcVillageReplant=null;m.qcVillageFarmWait=.65;
+   return replant.approach;
+  }
+ }
  m.qcVillageFarmWait=(m.qcVillageFarmWait??0)-dt;
  if(m.qcVillageFarmWait>0)return m.qcVillageFarmTask?.approach||null;
  m.qcVillageFarmWait=1.05;
@@ -233,14 +258,14 @@ function qcVillageFarmGoal(m,start,dt){
   spawnParticles(x+.5,y+.7,z+.5,'#879548',3);
  }else if(task.planting){
   const seed=task.planting,family=qcCropByPlant.get(seed);
-  if(family&&stock[seed]>0&&get(x,y-1,z)===52&&!get(x,y,z)){
-   setBlock(x,y,z,family[2],true);qcVillageUseCrop(stock,seed);
-  }
+  if(family&&stock[seed]>0&&qcVillagePlantCrop(x,y,z,family[2]))qcVillageUseCrop(stock,seed);
  }else{
   const crop=qcCropInfo(get(x,y,z));
   if(crop?.stage===3&&get(x,y-1,z)===52&&crop.family[1]){
    const [seed,produce,startId]=crop.family;
-   setBlock(x,y,z,startId,true);
+   setBlock(x,y,z,0,true);
+   if(playing)qc15QueueConfirmedMesh(x,y,z);
+   m.qcVillageReplant={pos:task.pos.slice(),approach:task.approach.slice(),id:startId,wait:QC_VILLAGE_REPLANT_DELAY};
    spawnDrop(x+.5,y+.2,z+.5,produce,0,1.05,0,.15,1);
    if(seed!==produce){
     if(qcCompostBlock(get(...farm.composter))&&m.qcVillageSurplus<16)m.qcVillageSurplus++;

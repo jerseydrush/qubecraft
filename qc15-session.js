@@ -274,17 +274,22 @@ function qc15Snapshot(r,id){
  qc15Send({type:'snapshot',to:id,data:snapshot},r);
 }
 function qc15GuestTrampleCandidate(r,a,q,mode){
- // Use only the host-accepted pose stream. Teleports/respawns replace a.p
- // independently and invalidate the previous airborne sequence.
- const peak=a.qcTramplePose===a.p?a.qcTramplePeak:null;
- a.qcTramplePose=q;a.qcTramplePeak=null;
- if(!r.ready||r.lastData!==data||a.hp<=0||a.bed||!['survival','adventure'].includes(mode))return null;
+ // Use only host-accepted poses; server teleports, seats and corrections
+ // invalidate earlier fall traces. Creative guests need a grounded takeoff
+ // before any qualifying descent.
+ const continuous=a.qcTramplePose===a.p;
+ const peak=continuous?a.qcTramplePeak:null;
+ const fromGround=continuous&&(a.qcTrampleGrounded||a.qcTrampleFromGround);
+ a.qcTramplePose=q;a.qcTramplePeak=null;a.qcTrampleGrounded=a.qcTrampleFromGround=false;
+ if(!r.ready||r.lastData!==data||a.hp<=0||a.bed||!['survival','adventure','creative'].includes(mode))return null;
  const [x,y,z]=q,liquid=get(Math.floor(x),Math.floor(y+.08),Math.floor(z));
  if(isWater(liquid)||isLava(liquid)||qcPlayerClimbable(x,y,z,CROUCH_HEIGHT)||qcPlayerInCobweb(x,y,z,CROUCH_HEIGHT))return null;
  if(qcBoatDeckBetween(x,z,y+.025,y-.11))return null;
- const support=collides(x,y-.13,z,CROUCH_HEIGHT);
- if(!support){a.qcTramplePeak=Math.max(y,peak??y);return null}
- return peak!==null&&peak-y>=QC_FARM_TRAMPLE_FALL&&a.p[1]-y>.025?qcTrampleFarmland(x,y,z):null;
+ const support=collides(x,y-.035,z,CROUCH_HEIGHT);
+ if(!support){a.qcTramplePeak=Math.max(y,peak??y);a.qcTrampleFromGround=fromGround;return null}
+ a.qcTrampleGrounded=true;
+ return peak!==null&&peak-y>=QC_FARM_TRAMPLE_FALL&&a.p[1]>=y-.015&&(mode!=='creative'||fromGround)?
+  qcTrampleFarmland(x,y,z,mode!=='creative'):null;
 }
 function qc15TrackMeleeJump(r,a,id,q,mode,seat,corrected,now){
  const [x,y,z]=q,factor=Math.max(1,qcTickRate/QC_TICK_DEFAULT),prev=a.qcMeleeMotion;
@@ -327,7 +332,8 @@ function qc15PoseRequest(r,id,p){
  else if(d>maxSpeed*dt+.55||mode!=='spectator'&&collides(...q.slice(0,3),CROUCH_HEIGHT)){
   corrected=true;q=[...a.p.slice(0,3),...q.slice(3)];qc15Send({type:'move',to:id,data:q});
  }
- const top=seat||qcTickFrozen?null:qc15GuestTrampleCandidate(r,a,q,mode);
+ const top=seat||corrected||qcTickFrozen?null:qc15GuestTrampleCandidate(r,a,q,mode);
+ if(seat||corrected||qcTickFrozen)a.qcTramplePose=null;
  if(top!==null&&q[1]<top){q[1]=top;qc15Send({type:'move',to:id,data:q},r);}
  if(!qcTickFrozen&&r.host&&r.ready&&r.dim===qcDimension()&&r.lastData===data){
   qcTransportGuestPush(a,q,mode);

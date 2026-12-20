@@ -97,7 +97,20 @@ try {
   return qcFarmUse(hoe)&&get(x,y,z)===52;
  },plot));
  console.log('PASS solo walking leaves plots intact, a real jump tramples the crop, hoe restores the plot');
- await evalWith(host,([x,y,z])=>{setBlock(x,y+1,z,QC_WHEAT_RIPE)},plot);
+ const creativeDrops=await host('qcTrampleDrops.length');
+ await evalWith(host,([x,y,z])=>{
+  gameMode='creative';setBlock(x,y+1,z,QC_WHEAT_RIPE);P.x=x+.5;P.y=y+1;P.z=z+.5;P.vx=P.vy=P.vz=0;P.fly=false;
+ },plot);
+ await poll(()=>host('P.ground'));await key(host,'Space',' ',32,130);
+ await poll(()=>evalWith(host,p=>get(...p)===2,plot));
+ assert.equal(await host('qcTrampleDrops.length'),creativeDrops,'Creative must not generate crop loot');
+ await evalWith(host,([x,y,z])=>{
+  gameMode='survival';setBlock(x,y,z,52);setBlock(x,y+1,z,QC_WHEAT_RIPE);
+  setBlock(x+1,y,z,0);P.x=x+1.12;P.y=y+3;P.z=z+.5;P.vx=P.vy=P.vz=0;
+ },plot);
+ await poll(()=>evalWith(host,p=>get(...p)===2,plot));
+ console.log('PASS Creative grounded jump and edge-footprint fall trample the plot');
+ await evalWith(host,([x,y,z])=>{setBlock(x+1,y,z,1);setBlock(x,y,z,52);setBlock(x,y+1,z,QC_WHEAT_RIPE)},plot);
  const guest=await page();
  const open=(handle,nick,create,code='')=>evalWith(handle,(nick,create,code)=>{
   qc15ShowNet();qc15SetMode('private');qc15Nick.value=nick;qc15Code.value=code;
@@ -106,7 +119,12 @@ try {
  await open(host,'FarmHost',true);await poll(()=>host('worldLoaded&&qc15Room?.ready'),90000);
  await open(guest,'FarmGuest',false,await host('qc15Room.code'));await poll(()=>guest('worldLoaded&&qc15Room?.ready'),90000);
  await poll(()=>host("qc15Roster.some(p=>p.nick==='FarmGuest'&&p.ready)"));
- await evalWith(guest,([x,y,z])=>{cfg.captureMouse=false;P.x=x+.5;P.y=y+1;P.z=z+.5},plot);
+ await guest("cfg.captureMouse=false;qc15Room.poseAt=Date.now()+1250");
+ for(let i=0;i<3;i++){
+  await evalWith(host,([x,y,z])=>{const [id,a]=[...qc15Room.accounts][0];a.p=[x+.5,y+1,z+.5,0,0];qc15Send({type:'move',to:id,data:a.p})},plot);
+  await pause(95);
+ }
+ await guest('qc15Room.poseAt=0');
  await poll(()=>evalWith(host,([x,y,z])=>Array.from(qc15Room.accounts.values()).some(a=>Math.abs(x+.5-a.p[0])+Math.abs(z+.5-a.p[2])<.25),plot));
  await poll(()=>guest('P.ground'));
  assert.equal(await evalWith(host,p=>get(...p),plot),52);
@@ -114,6 +132,24 @@ try {
  await poll(()=>evalWith(host,p=>get(...p)===2,plot));
  await poll(()=>evalWith(guest,p=>get(...p)===2,plot));
  console.log('PASS actual LAN guest jump validated on host and synced back to guest');
+ const harvest=await evalWith(host,([x,y,z])=>{
+  qcTickFrozen=true;
+  const [a,b,c]=[x+7,y+1,z+2],pos=[a,b,c],approach=[a-1,b,c];
+  setBlock(a,b-1,c,52);setBlock(...pos,QC_WHEAT_RIPE);setBlock(a-1,b-1,c,3);
+  const farm={plots:[{pos,seed:QC_WHEAT_SEEDS,approach}],composter:[a-2,b,c],approach};
+  qcVillageSites.push({id:'harvest-fixture',farm});
+  const m=qcAddVillager({qcVillageId:'harvest-fixture-0',qcProfession:'farmer',p:[a-.5,b,c+.5]});
+  if(!m)throw Error('Farmer unavailable');
+  window.qcFarmHarvestFixture={m,pos,approach};
+  return pos;
+ },plot);
+ await poll(()=>evalWith(guest,p=>get(...p)===QC_WHEAT_RIPE,harvest));
+ await host("(()=>{const {m,approach}=qcFarmHarvestFixture;qcVillageFarmGoal(m,approach,.05);if(!m.qcVillageReplant||!qcVillageSave().some(r=>r.qcVillageId===m.qcVillageId&&r.qcVillageReplant?.id===QC_WHEAT_START))throw Error('Replant not queued/saved');})()");
+ await poll(()=>evalWith(guest,p=>get(...p)===0,harvest));
+ await host("(()=>{const {m,pos,approach}=qcFarmHarvestFixture;qcVillageFarmGoal(m,approach,.6);if(get(...pos))throw Error('Harvest gap too short');qcVillageFarmGoal(m,approach,.6);if(get(...pos)!==QC_WHEAT_START)throw Error('Did not replant');})()");
+ await poll(()=>evalWith(guest,p=>get(...p)===QC_WHEAT_START,harvest));
+ await host("(()=>{const {m,pos,approach}=qcFarmHarvestFixture;setBlock(...pos,QC_WHEAT_RIPE);m.qcVillageFarmWait=0;qcVillageFarmGoal(m,approach,.05);setBlock(pos[0],pos[1]-1,pos[2],2);qcVillageFarmGoal(m,approach,1.5);if(get(...pos)||m.qcVillageReplant)throw Error('Damaged plot replanted');})()");
+ console.log('PASS farmer harvest, visibly bare soil, fresh seedlings synced in LAN, saved pending replant and no replant on damaged soil');
  assert.deepEqual(log,[]);
 
 } finally {

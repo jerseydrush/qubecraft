@@ -3124,10 +3124,10 @@ function qcPlayerClimbable(x,y,z,h){
    const jump=qcHeld('jump')||jumping;
    P.vy+=(4.75-P.vy)*(1-Math.exp(-(jump?13:24)*dt/4));
   }
-  const track=gameMode==='survival'&&!P.fly;
+  const landingTrack=gameMode!=='spectator'&&!P.fly,track=gameMode==='survival'&&landingTrack;
    const web=gameMode!=='spectator'&&qcPlayerInCobweb(P.x,P.y,P.z,bodyHeight),drag=web?.34:1;
    if(P.fly||water||lava||web||climbing||qc15Sleeping)P.qcMeleeJump=false;
-   if(!track||water||web||climbing)P.fallPeak=null;
+   if(!landingTrack||water||lava||web||climbing)P.fallPeak=null;
    else P.fallPeak=Math.max(P.fallPeak??P.y,P.y);
    move('x',P.vx*dt/4*drag);move('z',P.vz*dt/4*drag);qcStepPlayerImpact(dt/4*drag);
    if(web||gameMode!=='spectator'&&qcPlayerInCobweb(P.x,P.y+Math.min(0,P.vy*dt/4),P.z,bodyHeight)){
@@ -3140,8 +3140,8 @@ function qcPlayerClimbable(x,y,z,h){
    const impact=P.vy,wasWet=isWater(get(P.x|0,Math.floor(P.y+.12),P.z|0));P.ground=false;qcStandingBoat=null;move('y',P.vy*dt/4);
    const boatGround=qcStandingBoat!==null;
    if(boatGround){qcSwimming=qcResumeSwim=false;}
-   if(!worldFrozen&&P.ground&&!boatGround&&track&&!qc15Guest()&&!water&&!lava&&!web&&!climbing&&impact<-4.2&&(P.fallPeak??P.y)-P.y>=QC_FARM_TRAMPLE_FALL){
-    const top=qcTrampleFarmland(P.x,P.y,P.z);
+   if(!worldFrozen&&P.ground&&!boatGround&&landingTrack&&!qc15Guest()&&!water&&!lava&&!web&&!climbing&&impact<0&&(P.fallPeak??P.y)-P.y>=QC_FARM_TRAMPLE_FALL){
+    const top=qcTrampleFarmland(P.x,P.y,P.z,gameMode==='survival');
     if(top!==null)P.y=Math.max(P.y,top);
    }
    if(P.ground&&!boatGround&&!P.fly&&!crouch&&impact<-2.0&&qcPlayerOnBlock(QC_SLIME_BLOCK)){
@@ -3273,13 +3273,25 @@ function qcDropCrop(x,y,z,id,fortune=0,dropItems=gameMode==='survival'){
  if(produce&&stage===3)spawnDrop(x+.45,y+.25,z+.55,produce,0,1.4,0,.15,(seed===produce?2+Math.floor(Math.random()*3):1)+qcFortuneExtra(fortune));
 }
 const QC_FARM_TRAMPLE_FALL=.36;
-function qcTrampleFarmland(x,feet,z){
- const col=Math.floor(x),row=Math.floor(z),y=Math.floor(feet-.15),top=y+1;
- if(Math.abs(feet-(y+15/16))>.15||get(col,y,row)!==52)return null;
- const crop=get(col,top,row);
- // Guest survival drops are based on the guest's validated mode, not the host's.
- if(qcCrop(crop)){setBlock(col,top,row,0,true);qcDropCrop(col,top,row,crop,0,true);}
- setBlock(col,y,row,2);return top;
+function qcTrampleFarmland(x,feet,z,dropItems=gameMode==='survival'){
+ const y=Math.floor(feet-.035),top=y+1;
+ // Farmland is 15/16 tall: a jump landing on a full block beside it must not
+ // count as a landing on the plot. Check the actual footprint, not just its center.
+ if(Math.abs(feet-(y+15/16))>.036)return null;
+ let plot=null,nearest=Infinity;
+ for(let a=Math.floor(x-.299);a<=Math.floor(x+.299);a++)
+ for(let b=Math.floor(z-.299);b<=Math.floor(z+.299);b++){
+  if(get(a,y,b)!==52)continue;
+  const distance=(x-a-.5)**2+(z-b-.5)**2;if(distance>=nearest)continue;
+  nearest=distance;plot=[a,b];
+ }
+ if(!plot)return null;
+ const [col,row]=plot,crop=get(col,top,row);
+ // Guest drops are based on the guest's validated mode, not the host's.
+ if(qcCrop(crop)){setBlock(col,top,row,0,true);qcDropCrop(col,top,row,crop,0,dropItems);}
+ setBlock(col,y,row,2);
+ if(playing&&!qc15Remote())qc15QueueConfirmedMesh(col,y,row);
+ return top;
 }
 function qcStepFarm(dt){
  if(!dt||!qcFarmPlots.size)return;

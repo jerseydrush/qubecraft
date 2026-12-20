@@ -118,7 +118,11 @@ try {
   const workersBefore=drops.length;
   isNight=false;let farmTicks=0;
   for(;farmTicks<1800&&drops.length===workersBefore;farmTicks++)qcUpdateVillager(node,.05);
-  const replanted=qcCropInfo(get(...soil.pos))?.stage===0&&drops.slice(workersBefore).some(d=>d.id===QC_WHEAT);
+  const harvested=!get(...soil.pos)&&!!node.qcVillageReplant&&drops.slice(workersBefore).some(d=>d.id===QC_WHEAT);
+  for(let i=0;i<10;i++)qcUpdateVillager(node,.05);
+  const visiblyEmpty=!get(...soil.pos);
+  for(let i=0;i<80&&node.qcVillageReplant;i++)qcUpdateVillager(node,.05);
+  const replanted=harvested&&visiblyEmpty&&qcCropInfo(get(...soil.pos))?.stage===0;
   let compostTicks=0;
   for(;compostTicks<1800&&get(...farm.composter)===QC_COMPOSTER;compostTicks++)qcUpdateVillager(node,.05);
   const composted=get(...farm.composter)===QC_COMPOSTER+1&&node.qcVillageSurplus===0;

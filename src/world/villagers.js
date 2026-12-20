@@ -154,6 +154,7 @@ function qcAddVillager(row,zombified=false){
   qcCured:row.qcCured===true,qcCureAt:zombified&&Number.isFinite(row.qcCureAt)?clamp(row.qcCureAt,0,Date.now()+QC_VILLAGER_CURE_MS,0):0,
   qcVillageFedUntil:zombified?0:clamp(row.qcVillageFedUntil,0,Date.now()+60000,0),qcVillageBreedUntil:zombified?0:clamp(row.qcVillageBreedUntil,0,Date.now()+60000,0),
   qcVillageCropStock:qcVillageReadCropStock(!zombified&&row.qcVillageCropStock),
+  qcVillageReplant:!zombified&&row.qcProfession==='farmer'?qcVillageReplantState(row.qcVillageReplant):null,
   qcVillageSurplus:zombified?0:Math.min(16,Math.max(0,Number(row.qcVillageSurplus)||0))|0,
   qcVillagerJobWait:.7+Math.random()*.4,cd:0,pet:0,anger:0,wander:0};
  qcRestoreBreedState(m,row);
@@ -167,7 +168,7 @@ function qcVillageSave(){
   kind:m.kind,qcVillageId:m.qcVillageId,qcProfession:m.qcProfession,qcTradeStocks:m.qcTradeStocks.slice(),qcVillageJob:m.qcVillageJob,
   p:m.qcVillageSleeping&&m.qcVillageBerth?[m.qcVillageBerth.approach[0]+.5,m.qcVillageBerth.approach[1],m.qcVillageBerth.approach[2]+.5]:[m.x,m.y,m.z],home:m.home,work:m.work,hp:m.hp,yaw:m.qcVillageSleeping?m.qcVillageAwakeYaw:m.yaw,qcCured:m.qcCured||undefined,qcCureAt:m.qcCureAt||undefined,
   qcBabyUntil:m.qcBabyUntil||undefined,qcVillageFedUntil:m.qcVillageFedUntil||undefined,qcVillageBreedUntil:m.qcVillageBreedUntil||undefined,qcVillageSurplus:m.qcVillageSurplus||undefined,
-  qcVillageCropStock:Object.keys(m.qcVillageCropStock).length?m.qcVillageCropStock:undefined,
+  qcVillageCropStock:Object.keys(m.qcVillageCropStock).length?m.qcVillageCropStock:undefined,qcVillageReplant:m.qcVillageReplant||undefined,
   elixirs:m.kind==='zombie-villager'?qcElixirState(m,QC_MOB_ELIXIRS):undefined
  }));
 }
