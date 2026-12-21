@@ -406,11 +406,10 @@ function qc15CraftRecipe(i,fuel){
   try{return qc15QueueSmelt(r,hit.c)}finally{qc15FuelChoice=old}
  }
  if(gameMode==='creative'){giveToHotbar(r.out,r.n);return}
- if(r.req.reduce((n,[,count])=>n+count,0)>4&&target!==29)return;
- const anyPlanks=new Set([...qc16Stations,QC_BARREL,QC_SHIELD,QC_BOOKSHELF,29,57,...QC_WOOD_ARMOR,220,221,QC_CHARCOAL,...Object.values(QC_TOOL_IDS).map(ids=>ids[0])]);
+ if(qcCraftNeedsTable(r)&&target!==29)return;
  const have={...P.inv},spent=[];
  for(const [id,n] of r.req){
-  const options=qcNameTagNuggets(r,id)??qcCampfireRecipeOptions(r,id)??(((r.out===QC_COMPOSTER||r.out===QC15_LECTERN||r.out===QC_BARREL)&&id===175)?QC_COMPOST_SLABS:r.out===QC15_SMOKER&&id===8?qc15Logs:r.out===QC_STRING&&id===38?QC_BED_WOOL:id===4&&anyPlanks.has(r.out)?qcPlanks:[id]);
+  const options=qcCraftIngredientOptions(r,id);
   let count=n;for(const j of options){const amount=Math.min(count,have[j]||0);if(amount){spent.push([j,amount]);have[j]-=amount;count-=amount}}
   if(count)return;
  }

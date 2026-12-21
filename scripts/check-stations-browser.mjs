@@ -64,6 +64,46 @@ try {
 
 
 
+ const runCraft=await page();
+ const craftReport=await runCraft(async()=>{
+  if(!await qcEnterWorld([true,null,20262,'survival',{type:'flat',structures:false,allowCheats:true}],'overworld'))throw Error('world load failed');
+  show(true);hasStarted=true;cfg.lang='ru';
+  const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
+  const find=id=>document.querySelector('#craft-grid [data-qc-craft-output="'+id+'"]');
+  const search=query=>{const field=$('craft-search');field.value=query;field.dispatchEvent(new Event('input'))};
+  const kinds=['pick','axe','shovel','sword','hoe'];
+  const ids=kinds.flatMap(kind=>[...QC_TOOL_IDS[kind].slice(0,5),QC_COPPER_TOOLS[kind],QC_PEARL_TOOLS[kind]]);
+  openInv(false,false);$('tab-craft').click();
+  for(const id of ids)assert(find(id)?.getClientRects().length,'missing visible recipe: '+id);
+  for(const kind of kinds)assert(!find(QC_TOOL_IDS[kind][5]),'netherite still requires smithing');
+  const pick=QC_TOOL_IDS.pick[0],axe=QC_TOOL_IDS.axe[0],shovel=QC_TOOL_IDS.shovel[0];
+  for(const id of [pick,axe,shovel]){
+   search(tr().items[id]);
+   assert(!find(id).classList.contains('hide'),'search misses '+id);
+   assert(find(id).textContent.includes(tr().items[id]),'no recipe label '+id);
+  }
+  search('');giveToHotbar(20,6);giveToHotbar(57,6);openInv(true);
+  assert(find(pick).disabled&&find(axe).disabled&&!find(shovel).disabled,'station restriction for in-inventory recipes');
+  assert(find(pick).textContent.includes('\u041d\u0443\u0436\u0435\u043d \u0432\u0435\u0440\u0441\u0442\u0430\u043a'),'no localized crafting-table hint');
+  const count=id=>P.inv[id]||0;
+  const before=[count(20),count(57),count(pick)];
+  find(pick).click();assert(before.every((n,i)=>n===count([20,57,pick][i])),'inventory crafts a table-only tool');
+  const x=32,y=MIN_Y+30,z=32;
+  for(let dz=0;dz<4;dz++)setBlock(x,y,z+dz,0,true);
+  setBlock(x,y,z,29,true);
+  qcCloseInventory(false);
+  Object.assign(P,{x:x+.5,y:y+.5-eyeOffset,z:z+2.7,yaw:0,pitch:0});
+  assert(ray()?.c.join(',')===[x,y,z].join(','),'ray reaches crafting table');
+  assert(act(true,false)&&!$('inv').classList.contains('hide'),'right-click opens table');
+  assert(!find(pick).disabled&&!find(axe).disabled&&!find(pick).textContent.includes('\u041d\u0443\u0436\u0435\u043d \u0432\u0435\u0440\u0441\u0442\u0430\u043a'),'table unlocks recipes');
+  find(pick).click();
+  assert(count(pick)===before[2]+1&&count(20)===before[0]-3&&count(57)===before[1]-2,'crafting consumes three alternative planks and two sticks');
+  qc15CraftRecipe(RECIPES.findIndex(r=>r.out===axe));
+  assert(count(axe)===1&&count(20)===before[0]-6&&count(57)===before[1]-4,'network crafting uses the same ingredients');
+  return ids.length;
+ });
+ assert.equal(craftReport,35);
+ console.log('PASS all 35 crafting tool recipes appear without a table, search finds them, and table-only tools require a workbench');
  const run=await page();
  const report=await run(async()=>{
   if(!await qcEnterWorld([true,null,20261,'survival',{type:'flat',structures:false,allowCheats:true}],'overworld'))throw Error('world load failed');

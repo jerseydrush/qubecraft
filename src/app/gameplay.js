@@ -6846,6 +6846,15 @@ function qcCloseInventory(resume=true){
  if(resume){playing=true;lock();}
 }
 const qcCraftRecipesByButton=new WeakMap();
+const qcCraftPlanks=[4,20,22,101,251,252,253,QC_BAMBOO_PLANKS,QC_END_PLANKS];
+const qcCraftAnyPlanks=new Set([...qc16Stations,QC_BARREL,QC_SHIELD,QC_BOOKSHELF,29,57,...QC_WOOD_ARMOR,220,221,QC_CHARCOAL,...Object.values(QC_TOOL_IDS).map(ids=>ids[0])]);
+const qcCraftNeedsTable=r=>r.req.reduce((n,[,count])=>n+count,0)>4;
+function qcCraftIngredientOptions(r,id){
+ return qcNameTagNuggets(r,id)??qcCampfireRecipeOptions(r,id)??(
+  (r.out===QC_COMPOSTER||r.out===QC15_LECTERN||r.out===QC_BARREL)&&id===175?QC_COMPOST_SLABS:
+  r.out===QC15_SMOKER&&id===8?qc15Logs:r.out===QC_STRING&&id===38?QC_BED_WOOL:
+  r.furnace&&id===33?[33,QC_CHARCOAL]:id===4&&qcCraftAnyPlanks.has(r.out)?qcCraftPlanks:[id]);
+}
 function qcFilterCraft(){
  const input=$('craft-search'),grid=$('craft-grid'),query=input.value.trim();
  if(input.classList.contains('hide'))return;
@@ -6985,22 +6994,22 @@ function openInv(craftTab,table,pos){
    if(qcCutPos){qcRenderStonecutter();return}
    if(typeof QC_LOOM!=='undefined'&&qcLoomPos){qcRenderLoom();return}
    g.classList.remove('qc-brew-grid');qcBrewLive=null;
-  const qcPlanks=[4,20,22,101,251,252,253,QC_BAMBOO_PLANKS,QC_END_PLANKS];
-  const qcAnyPlanks=new Set([...qc16Stations,QC_BARREL,QC_SHIELD,QC_BOOKSHELF,29,57,...QC_WOOD_ARMOR,220,221,QC_CHARCOAL,...Object.values(QC_TOOL_IDS).map(ids=>ids[0])]);
-  const substitute=(r,i)=>qcNameTagNuggets(r,i)??qcCampfireRecipeOptions(r,i)??(((r.out===QC_COMPOSTER||r.out===QC15_LECTERN||r.out===QC_BARREL)&&i===175)?QC_COMPOST_SLABS:r.out===QC15_SMOKER&&i===8?qc15Logs:r.out===QC_STRING&&i===38?QC_BED_WOOL:r.furnace&&i===33?[33,QC_CHARCOAL]:i===4&&qcAnyPlanks.has(r.out)?qcPlanks:[i]);
+  const substitute=qcCraftIngredientOptions;
   const amount=(r,i)=>substitute(r,i).reduce((n,j)=>n+have(j),0);
-  const label=(r,i)=>qcNameTagNuggets(r,i)?.map(id=>names[id]).join(' / ')??qcCampfireRecipeLabel(r,i)??(r.out===QC15_SMOKER&&i===8?qc13Text('Logs (any)','Брёвна (любые)','Колоди (будь-які)','Troncos (cualquiera)'):(r.out===QC_COMPOSTER||r.out===QC15_LECTERN||r.out===QC_BARREL)&&i===175?qc13Text("Any wooden slabs","Любые деревянные плиты","Будь-які дерев’яні плити","Losas de madera (cualquiera)"):r.out===QC_STRING&&i===38?qc13Text('Any wool','Любая шерсть','Будь-яка вовна','Cualquier lana'):r.furnace&&i===33?names[33]+' / '+names[QC_CHARCOAL]:i===4&&qcAnyPlanks.has(r.out)?({en:'Planks (any)',ru:'Доски (любые)',uk:'Дошки (будь-які)',es:'Tablones (cualquiera)'})[cfg.lang]:names[i]);
-  const can=r=>r.furnace?(!qc15Furnaces.get(qc15FurnaceKey(furnacePos))?.job&&(!surv||qc15FuelFor(qc15Furnaces.get(qc15FurnaceKey(furnacePos))||{fuel:0})>=0&&qc15KitchenInputs(r).every(([i,n])=>have(i)>=n))):!surv||r.req.every(([i,q])=>amount(r,i)>=q),
-    near=r=>r.furnace?atFurnace&&qc15KitchenRecipe(r,furnacePos):atFurnace?false:!surv||atTable||r.req.reduce((n,a)=>n+a[1],0)<=4;
+  const label=(r,i)=>qcNameTagNuggets(r,i)?.map(id=>names[id]).join(' / ')??qcCampfireRecipeLabel(r,i)??(r.out===QC15_SMOKER&&i===8?qc13Text('Logs (any)','Брёвна (любые)','Колоди (будь-які)','Troncos (cualquiera)'):(r.out===QC_COMPOSTER||r.out===QC15_LECTERN||r.out===QC_BARREL)&&i===175?qc13Text("Any wooden slabs","Любые деревянные плиты","Будь-які дерев’яні плити","Losas de madera (cualquiera)"):r.out===QC_STRING&&i===38?qc13Text('Any wool','Любая шерсть','Будь-яка вовна','Cualquier lana'):r.furnace&&i===33?names[33]+' / '+names[QC_CHARCOAL]:i===4&&qcCraftAnyPlanks.has(r.out)?({en:'Planks (any)',ru:'Доски (любые)',uk:'Дошки (будь-які)',es:'Tablones (cualquiera)'})[cfg.lang]:names[i]);
+  const tableLocked=r=>surv&&!atTable&&!r.furnace&&qcCraftNeedsTable(r);
+  const can=r=>r.furnace?(!qc15Furnaces.get(qc15FurnaceKey(furnacePos))?.job&&(!surv||qc15FuelFor(qc15Furnaces.get(qc15FurnaceKey(furnacePos))||{fuel:0})>=0&&qc15KitchenInputs(r).every(([i,n])=>have(i)>=n))):!surv||(!tableLocked(r)&&r.req.every(([i,q])=>amount(r,i)>=q)),
+    inStation=r=>r.furnace?atFurnace&&qc15KitchenRecipe(r,furnacePos):!atFurnace;
    if(atFurnace)qc15KitchenHeader(g,names);
-  if(surv&&!atTable&&!atFurnace){const d=document.createElement('div');d.textContent={en:'More recipes at a crafting table',es:'Hay más recetas en la mesa de trabajo',uk:'Більше рецептів біля верстака',ru:'Больше рецептов у верстака'}[cfg.lang];g.append(d)}
-  for(const r of RECIPES.filter(r=>!r.loom&&near(r)).sort((a,b)=>can(b)-can(a))){
+  for(const r of RECIPES.filter(r=>!r.loom&&inStation(r)).sort((a,b)=>can(b)-can(a))){
    const b=document.createElement('button');b.className='craft-btn';b.style.cssText=`display:flex;gap:10px;align-items:center;text-align:left;opacity:${can(r)?1:.45}`;
+   b.disabled=tableLocked(r);
    g.classList.add('qc-craft-recipes');b.dataset.qcCraftOutput=r.out;qcCraftRecipesByButton.set(b,[r.out,...r.req.flatMap(([id])=>substitute(r,id))]);
    const ic=document.createElement('i');ic.style.cssText='width:32px;height:32px;flex:none;font:24px/32px sans-serif;font-style:normal';
    const itemIcon=qcCloneIcon(r.out);itemIcon.style.cssText='width:32px;height:32px;image-rendering:pixelated';ic.append(itemIcon);
    const t=document.createElement('span');t.innerText=`${names[r.out]} ×${r.n}\n`+(r.furnace?qc15KitchenInputs(r):r.req).map(([i,q])=>`${label(r,i)} ${surv?amount(r,i)+'/':''}${q}`).join(', ');
-   b.append(ic,t);b.onclick=()=>{if(typeof qc15Action==='function'&&qc15Action('craft',{recipe:RECIPES.indexOf(r),fuel:qc15FuelChoice}))return;if(!can(r))return;if(r.furnace){qc15QueueSmelt(r,furnacePos);return}if(surv)for(const [i,q] of r.req){
+   if(b.disabled){const hint=document.createElement('small');hint.style.display='block';hint.textContent=qc13Text('Requires a crafting table','Нужен верстак','Потрібен верстак','Requiere una mesa de trabajo');t.append(hint)}
+   b.append(ic,t);b.onclick=()=>{if(tableLocked(r))return;if(typeof qc15Action==='function'&&qc15Action('craft',{recipe:RECIPES.indexOf(r),fuel:qc15FuelChoice}))return;if(!can(r))return;if(r.furnace){qc15QueueSmelt(r,furnacePos);return}if(surv)for(const [i,q] of r.req){
     let left=q;
     for(const j of substitute(r,i)){const use=Math.min(left,have(j));if(use){let rest=use;while(rest>0){const part=Math.min(rest,qcStackList(j)[0]||0);if(!part)break;qcTakeInvStack(j,0,part);rest-=part}}left-=use;if(left<=0)break}
    }if(surv&&r.returns)giveToHotbar(...r.returns);giveToHotbar(r.out,r.n);qcRememberInventoryItem(r.out);sfx('craft');dirty=true;renderBar();openInv(true);save()};
