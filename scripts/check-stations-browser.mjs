@@ -72,7 +72,7 @@ try {
   const find=id=>document.querySelector('#craft-grid [data-qc-craft-output="'+id+'"]');
   const search=query=>{const field=$('craft-search');field.value=query;field.dispatchEvent(new Event('input'))};
   const kinds=['pick','axe','shovel','sword','hoe'];
-  const ids=kinds.flatMap(kind=>[...QC_TOOL_IDS[kind].slice(0,5),QC_COPPER_TOOLS[kind],QC_PEARL_TOOLS[kind]]);
+  const ids=kinds.flatMap(kind=>[...QC_TOOL_IDS[kind].slice(0,5),QC_COPPER_TOOLS[kind],QC_PEARL_TOOLS[kind]]).concat(QC_ROD,92);
   openInv(false,false);$('tab-craft').click();
   for(const id of ids)assert(find(id)?.getClientRects().length,'missing visible recipe: '+id);
   for(const kind of kinds)assert(!find(QC_TOOL_IDS[kind][5]),'netherite still requires smithing');
@@ -83,9 +83,17 @@ try {
    assert(find(id).textContent.includes(tr().items[id]),'no recipe label '+id);
   }
   search('');giveToHotbar(20,6);giveToHotbar(57,6);openInv(true);
-  assert(find(pick).disabled&&find(axe).disabled&&!find(shovel).disabled,'station restriction for in-inventory recipes');
-  assert(find(pick).textContent.includes('\u041d\u0443\u0436\u0435\u043d \u0432\u0435\u0440\u0441\u0442\u0430\u043a'),'no localized crafting-table hint');
+  for(const id of ids)assert(find(id).disabled,'inventory must require workbench for '+id);
+  giveToHotbar(31,3);giveToHotbar(95,1);openInv(true);
+  assert(!find(37).disabled&&!find(79).disabled,'shears and flint and steel are hand recipes');
+  const recipe=id=>RECIPES.findIndex(r=>r.out===id);
   const count=id=>P.inv[id]||0;
+  const handBefore=[count(37),count(79),count(31),count(95)];
+  find(37).click();qc15CraftRecipe(recipe(79));
+  assert(count(37)===handBefore[0]+1&&count(79)===handBefore[1]+1&&count(31)===handBefore[2]-3&&count(95)===handBefore[3]-1,'both hand recipes craft and spend their ingredients');
+  const stock=JSON.stringify(P.inv);qc15CraftRecipe(recipe(shovel));
+  assert(JSON.stringify(P.inv)===stock,'host rejects a three-ingredient shovel without a workbench');
+  assert(find(pick).textContent.includes('\u041d\u0443\u0436\u0435\u043d \u0432\u0435\u0440\u0441\u0442\u0430\u043a'),'no localized crafting-table hint');
   const before=[count(20),count(57),count(pick)];
   find(pick).click();assert(before.every((n,i)=>n===count([20,57,pick][i])),'inventory crafts a table-only tool');
   const x=32,y=MIN_Y+30,z=32;
@@ -100,10 +108,19 @@ try {
   assert(count(pick)===before[2]+1&&count(20)===before[0]-3&&count(57)===before[1]-2,'crafting consumes three alternative planks and two sticks');
   qc15CraftRecipe(RECIPES.findIndex(r=>r.out===axe));
   assert(count(axe)===1&&count(20)===before[0]-6&&count(57)===before[1]-4,'network crafting uses the same ingredients');
+  for(const id of [shovel,QC_TOOL_IDS.sword[0],QC_TOOL_IDS.hoe[0],QC_ROD,92]){
+   for(const [ingredient,n] of RECIPES[recipe(id)].req){
+    const material=ingredient===4?20:ingredient;
+    if(count(material)<n)giveToHotbar(material,n-count(material));
+   }
+   openInv(true);const n=count(id);
+   assert(!find(id).disabled,'workbench must unlock '+id);
+   find(id).click();assert(count(id)===n+1,'workbench craft failed for '+id);
+  }
   return ids.length;
  });
- assert.equal(craftReport,35);
- console.log('PASS all 35 crafting tool recipes appear without a table, search finds them, and table-only tools require a workbench');
+ assert.equal(craftReport,37);
+ console.log('PASS 37 workbench recipes stay visible; shears and flint and steel craft in the inventory');
  const run=await page();
  const report=await run(async()=>{
   if(!await qcEnterWorld([true,null,20261,'survival',{type:'flat',structures:false,allowCheats:true}],'overworld'))throw Error('world load failed');

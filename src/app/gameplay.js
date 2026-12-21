@@ -6848,7 +6848,8 @@ function qcCloseInventory(resume=true){
 const qcCraftRecipesByButton=new WeakMap();
 const qcCraftPlanks=[4,20,22,101,251,252,253,QC_BAMBOO_PLANKS,QC_END_PLANKS];
 const qcCraftAnyPlanks=new Set([...qc16Stations,QC_BARREL,QC_SHIELD,QC_BOOKSHELF,29,57,...QC_WOOD_ARMOR,220,221,QC_CHARCOAL,...Object.values(QC_TOOL_IDS).map(ids=>ids[0])]);
-const qcCraftNeedsTable=r=>r.req.reduce((n,[,count])=>n+count,0)>4;
+// Shaped tools require a workbench even if they use four ingredients or fewer.
+const qcCraftNeedsTable=r=>QC_TOOL_BY_ID.has(r.out)||r.out===QC_ROD||r.out===92||r.req.reduce((n,[,count])=>n+count,0)>4;
 function qcCraftIngredientOptions(r,id){
  return qcNameTagNuggets(r,id)??qcCampfireRecipeOptions(r,id)??(
   (r.out===QC_COMPOSTER||r.out===QC15_LECTERN||r.out===QC_BARREL)&&id===175?QC_COMPOST_SLABS:
