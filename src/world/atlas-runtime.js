@@ -217,7 +217,7 @@ for(const [l,n] of [
 ])n.forEach((v,i)=>I18N[l].items[65+i]=v);
 for(const l of ['en','uk','ru']){const it=I18N[l].items;it[71]=it[54];for(let i=72;i<75;i++)it[i]=it[i-14]}
 T[75]=[42,42,42];T[76]=[43,43,43];
-for(const [l,a,b] of [['en','Oak sapling','Birch sapling'],['uk','Саджанець дуба','Саджанець берези'],['ru','Саженец дуба','Саженец берёзы']])Object.assign(I18N[l].items,{75:a,76:b,87:'Lava',88:{en:'Diamond Ore',ru:'Алмазная руда',uk:'Діамантова руда'}[l],89:{en:'Diamond',ru:'Алмаз',uk:'Діамант'}[l],90:'Iron Pickaxe',91:'Blue Flower',92:'Bow',93:'Arrow',94:'Feather',95:'Flint',96:'String',98:'Gunpowder',99:'Bone Block'});
+for(const [l,a,b] of [['en','Oak sapling','Birch sapling'],['uk','Саджанець дуба','Саджанець берези'],['ru','Саженец дуба','Саженец берёзы']])Object.assign(I18N[l].items,{75:a,76:b,87:'Lava',88:{en:'Diamond Ore',ru:'Алмазная руда',uk:'Діамантова руда'}[l],89:{en:'Diamond',ru:'Алмаз',uk:'Діамант'}[l],90:'Iron Pickaxe',91:{en:'Blue Flower',ru:'Синий цветок',uk:'Синя квітка'}[l],92:{en:'Bow',ru:'Лук',uk:'Лук'}[l],93:{en:'Arrow',ru:'Стрела',uk:'Стріла'}[l],94:'Feather',95:{en:'Flint',ru:'Кремень',uk:'Кремінь'}[l],96:'String',98:'Gunpowder',99:{en:'Bone Block',ru:'Костный блок',uk:'Кістковий блок'}[l]});
 Object.assign(T,{29:[44,45,4],30:[47,94,47],77:[50,50,50],78:[49,48,49]});ITEM_EMOJI[79]='🔥';
 for(const [l,a,b,c] of [['en','Sugar cane','TNT','Flint and steel'],['uk','Цукрова тростина','Динаміт','Запальничка'],['ru','Сахарный тростник','Динамит','Зажигалка']])Object.assign(I18N[l].items,{77:a,78:b,79:c});
 Object.assign(T,{80:[52,52,52],81:[51,51,51],83:[36,36,36]});Object.assign(ITEM_EMOJI,{82:'✨',84:'⚪',85:'🧊',86:'🦴'});

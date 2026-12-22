@@ -73,7 +73,7 @@ function qcCBExecute(input,origin){
  // Save their last result immediately, but avoid dispatching repeat-clock spam
  // into the chat renderer and sessionStorage at twenty messages per second.
  if(result.output&&gamerules.commandBlockOutput!==false&&qcRSTime-qcCBLastChat>=.25){
-  qcCBLastChat=qcRSTime;addChat('[Command Block] '+result.output);
+  qcCBLastChat=qcRSTime;addChat('['+qc13Text('Command Block','Командный блок','Командний блок','Bloque de comandos')+'] '+result.output);
  }
  return result;
 }

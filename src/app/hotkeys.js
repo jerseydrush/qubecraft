@@ -24,6 +24,7 @@ const qcMenuText={
  uk:['Кут огляду (FOV)','Положення сенсорного керування','Джойстик: до центру','Джойстик: вгору','Кнопки: до центру','Кнопки: вгору','Гарячі клавіші','Скинути','Натисніть клавішу (Esc — скасувати)','Цю клавішу зарезервовано.'],
  es:['Campo de visión','Posición de los controles táctiles','Joystick: hacia el centro','Joystick: hacia arriba','Botones: hacia el centro','Botones: hacia arriba','Atajos de teclado','Restablecer','Pulsa una tecla (Esc para cancelar)','Esta tecla está reservada.']
 };
+const qcKeyLabel=code=>({Space:qc13Text('Space','Пробел','Пробіл','Espacio'),Escape:'Esc',Enter:qc13Text('Enter','Ввод','Введення','Intro'),ArrowUp:'\u2191',ArrowDown:'\u2193',ArrowLeft:'\u2190',ArrowRight:'\u2192',ControlLeft:'Ctrl'})[code]||code.replace(/^(Key|Digit)/,'').replace(/Left$/,'');
 const qcActionLabels={
  en:['Forward','Back','Left','Right','Jump / Fly','Crouch','Sprint','Inventory','Drop','Chat','Debug','Pause','Mouse capture','Slot'],
  ru:['Вперёд','Назад','Влево','Вправо','Прыжок / Полёт','Присесть','Бег','Инвентарь','Выбросить','Чат','Отладка','Пауза','Захват мыши','Слот'],
@@ -35,7 +36,7 @@ function qcRenderKeys(){
  const names=qcActionLabels[cfg.lang],list=$('qc-key-list');list.replaceChildren();
  Object.keys(qcBaseKeys).forEach((k,i)=>{
   const b=document.createElement('button');b.type='button';b.dataset.action=k;
-  b.textContent=(i<13?names[i]:names[13]+' '+(i-12))+': '+cfg.hotkeys[k].replace(/^(Key|Digit)/,'').replace(/Left$/,'');
+  b.textContent=(i<13?names[i]:names[13]+' '+(i-12))+': '+qcKeyLabel(cfg.hotkeys[k]);
   if(k==='pause'&&cfg.hotkeys[k]!=='Escape')b.textContent+=' / Esc';
   b.classList.toggle('main',qcListening===k);
   b.onclick=()=>{qcListening=k;$('qc-key-status').textContent=qcMenuText[cfg.lang][8];qcRenderKeys()};
@@ -133,7 +134,7 @@ function qcUpdateTouchButtonStyle(){
    for(const el of [button,preview]){el.classList.add('qc-touch-glyph');el.style.setProperty('--qc-touch-glyph',image)}
   }
   button.setAttribute('aria-label',names[i]);preview.textContent=names[i];
-  if(id==='sprint-btn')button.textContent=cfg.touchButtonText?'\u00bb '+names[i]:'';
+  button.textContent=id==='sprint-btn'?(cfg.touchButtonText?'\u00bb '+names[i]:''):names[i];
  });
 }
 function qcSetupTouchButtonStyle(){

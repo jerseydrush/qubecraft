@@ -299,7 +299,7 @@ function qcGameFrame(t){
   const nowWeather=!isRaining?'Clear':bm==='Winter'||bm==='Mountains'&&P.y>=39+qcOverworldReliefShift()?(isThunder?'Thunder snow':'Snow'):bm==='Desert'?(isThunder?'Thunder sandstorm':'Sandstorm'):isThunder?'Thunderstorm':'Rain';
   const changed=Object.entries(gamerules).filter(([k,v])=>DEFAULT_RULES[k]!==v).map(([k,v])=>k+'='+v);
   const layer=MIN_Y<0&&P.y<0?qc13Text('Deepslate','Глубинный сланец','Глибинний сланець','Pizarra profunda')+' · ':'';
-  $('f3').textContent=`Qubecraft v1.6.2 | FPS: ${fps}\nBiome: ${getBiome(P.x|0,P.z|0)}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\nLayer: ${layer}Y ${MIN_Y}…${H-1}\nSeed: ${seed}\nWeather: ${nowWeather}\nTime: ${qcWorldTick()} / 24000\nGamerules changed: ${changed.join(', ')||'None'}\nMode: ${gameMode} | UA: ${navigator.userAgent.slice(0,35)}\nErrors: ${jsErrors.length?jsErrors.slice(-2).join('; '):'None'}`;
+  $('f3').textContent=`Qubecraft v1.6.2 | FPS: ${fps}\n${qcDebugText("Biome")}: ${qcDebugText(qcDimensionBiome(P.x|0,P.z|0))}\nXYZ: ${P.x.toFixed(1)} / ${P.y.toFixed(1)} / ${P.z.toFixed(1)}\n${qcDebugText("Layer")}: ${layer}Y ${MIN_Y}…${H-1}\n${qcDebugText("Seed")}: ${seed}\n${qcDebugText("Weather")}: ${qcDebugText(nowWeather)}\n${qcDebugText("Time")}: ${qcWorldTick()} / 24000\n${qcDebugText("Gamerules changed")}: ${changed.join(', ')||qcDebugText('None')}\n${qcDebugText("Mode")}: ${({survival:tr().surv,creative:tr().crea,spectator:tr().spec,adventure:qcWorldT("adventure")})[gameMode]||gameMode} | UA: ${navigator.userAgent.slice(0,35)}\n${qcDebugText("Errors")}: ${jsErrors.length?jsErrors.slice(-2).join('; ') :qcDebugText('None')}`;
  }
  const waterMedium=qcCameraWater();qcWaterViewSide(waterMedium);
  qcLeadRender(inMenu,t);

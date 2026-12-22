@@ -1,7 +1,7 @@
 'use strict';
 /* Survival stats, hunger & respawn */
 let qcHardcore=false,qcHardcoreDead=false;
-const qc13Text=(en,ru,uk,es)=>qcPackLocalizedText?.[cfg.lang]?.get(en)||({en,ru,uk,es})[cfg.lang]||en;
+const qc13Text=(en,ru,uk,es)=>qcPackLocalizedText?.[cfg.lang]?.get(en)||({en,ru,uk:uk??QC_EXTRA_TRANSLATIONS[en]?.[0],es:es??QC_EXTRA_TRANSLATIONS[en]?.[1]})[cfg.lang]||en;
 const QC_DEATH_TEXT={
  unknown:['Unknown cause','Неизвестная причина','Невідома причина','Causa desconocida'],
  attack:['Mob attack','Атака моба','Атака істоти','Ataque de criatura'],
@@ -4797,7 +4797,7 @@ function qcEggImpact(o){if(Math.random()>=.125)return;const spot=qcMobSpot(o.x,o
 /* Hotbar, Inventory & Crafting/Smelting */
 let hotbar=Array(9).fill(0),activeSlot=0,playing=false,toastTimer=0;
 function showItemToast(text){const el=$('item-toast');el.textContent=text;el.classList.toggle('show',!!text);toastTimer=1.5;}
-function showItemName(id){const el=$('item-toast');el.textContent=id?tr().items[id]||`Block ${id}`:'';el.classList.toggle('show',!!id);toastTimer=1.5;}
+function showItemName(id){const el=$('item-toast');el.textContent=id?tr().items[id]||qc13Text('Block','Блок','Блок','Bloque')+' '+id:'';el.classList.toggle('show',!!id);toastTimer=1.5;}
 /* Shared pixel art for the inventory, crafting, hands and loose items. */
 const qcItemArt=new Map(),qcDropTextures=new Map(),qcDropIconGeo=new THREE.PlaneGeometry(.40,.40);
 function qcMakeItemIcon(id){
@@ -6979,7 +6979,7 @@ function openInv(craftTab,table,pos){
    const [id,index]=records[row];
    shown++;
    const group=groupFor.get(id);
-   if(!surv&&group!==previousGroup&&group){const h=document.createElement('h4');h.className='inv-heading';h.textContent=cfg.lang==='es'?({'Weapons':'Armas','Tools':'Herramientas','Armor':'Armadura','Buckets':'Cubos','Food':'Comida','Terrain & ores':'Terreno y minerales','Glass & panes':'Cristales y paneles','Stonework':'Cantería','Concrete':'Hormigón','Building':'Construcción','Doors & trapdoors':'Puertas y trampillas','Spawn eggs':'Huevos generadores','Creative tools':'Herramientas creativas','Plants':'Plantas','Wool & dyes':'Lana y tintes','Materials':'Materiales','Dimensions':'Dimensiones','Torches':'Antorchas','Workstations':'Bloques de trabajo','Transport':'Transporte','Chests':'Cofres','Banners & heads':'Estandartes y cabezas','Music':'Música','Music & lighting':'Música e iluminación','Fishing':'Pesca','Beds':'Camas','Springy & sticky':'Elásticos y pegajosos','Carpets':'Alfombras'}[group[0]]||group[0]):group[{en:0,ru:1,uk:2}[cfg.lang]];g.append(h);previousGroup=group}
+   if(!surv&&group!==previousGroup&&group){const h=document.createElement('h4');h.className='inv-heading';h.textContent=cfg.lang==='es'?({'Weapons':'Armas','Tools':'Herramientas','Armor':'Armadura','Buckets':'Cubos','Food':'Comida','Terrain & ores':'Terreno y minerales','Glass & panes':'Cristales y paneles','Stonework':'Cantería','Concrete':'Hormigón','Building':'Construcción','Doors & trapdoors':'Puertas y trampillas','Spawn eggs':'Huevos generadores','Creative tools':'Herramientas creativas','Plants':'Plantas','Wool & dyes':'Lana y tintes','Materials':'Materiales','Dimensions':'Dimensiones','Torches':'Antorchas','Workstations':'Bloques de trabajo','Transport':'Transporte','Chests':'Cofres','Banners & heads':'Estandartes y cabezas','Music':'Música','Music & lighting':'Música e iluminación','Fishing':'Pesca','Beds':'Camas','Springy & sticky':'Elásticos y pegajosos','Carpets':'Alfombras','Redstone':'Redstone','Copper':'Cobre','Books & frames':'Libros y marcos','Ladders':'Escaleras de mano','Vines':'Enredaderas','Wood':'Madera','Brewing':'Alquimia','Anvil & tags':'Yunque y etiquetas'}[group[0]]||group[0]):group[{en:0,ru:1,uk:2}[cfg.lang]];g.append(h);previousGroup=group}
    item(g,id,names[id],stack=>{
     if(spectate)return;
     if(QC_GEAR_ARMOR.has(id)&&(surv||gameMode==='creative'&&ownedOnly)){qcInvSelection=0;if(qcArmorEquip(id,true,index??0)){save();sfx('craft')}openInv(false);return}
@@ -9678,7 +9678,7 @@ function qcCommandEntityTeleport(entry,issuer=null){
  // Keep the existing id-to-self command's specially searched mob landing.
  const direct=id&&(tokens.length===4||tokens.length===2&&!['@s','player'].includes(tokens[1].toLowerCase()));
  if(!direct&&!/^@[en](?:\[|$)/iu.test(tokens[0]||''))return false;
- const say=(a,b)=>qcCommandSay(a,b);
+ const say=(...words)=>qcCommandSay(...words);
  if(qcHardcore||(issuer?qc15AccountMode(issuer):gameMode)==='spectator'||!worldLoaded||(issuer?.hp??P.hp)<=0){
   say('Command unavailable in this mode.','Команда недоступна в этом режиме.');return true;
  }
@@ -9710,7 +9710,7 @@ function qcCommandEntityTeleport(entry,issuer=null){
   }
   if(ok)moved++;
  }
- if(moved){dirty=true;save();qcCBReport(true);say('Entities teleported: '+moved+' / '+rows.length,'Телепортировано сущностей: '+moved+' / '+rows.length);}
+ if(moved){dirty=true;save();qcCBReport(true);say('Entities teleported: '+moved+' / '+rows.length,'Телепортировано сущностей: '+moved+' / '+rows.length,'Телепортовано сутностей: '+moved+' / '+rows.length,'Entidades teletransportadas: '+moved+' / '+rows.length);}
  else say('No safe space at the destination. Minecarts need a free rail.','В точке назначения нет безопасного места. Вагонеткам нужен свободный рельс.');
  return true;
 }
@@ -9745,7 +9745,7 @@ function qcKillCurrentPlayer(){
  return P.hp<=0?1:0;
 }
 function qc15KillCommand(args,issuer=null){
- const usage=()=>addChat('Usage: /kill [player selector | nickname | @e[type=<type>] | @n[type=<type>] | entity ID]');
+ const usage=()=>addChat(qc13Text('Usage: ','Использование: ','Використання: ','Uso: ')+'/kill [player selector | nickname | @e[type=<type>] | @n[type=<type>] | entity ID]');
  const target=(args.join(' ')||'@s').trim().toLowerCase(),selector=qcEntitySelector(target);
  const exactName=qc15Roster.some(p=>p.ready&&p.nick.toLowerCase()===target)||String(qcProfileName()).toLowerCase()===target;
  if(!selector&&(args.length>1&&!exactName&&!qcPlayerTargetRef(target)?.selector||target.startsWith('@')&&!qcPlayerTargetRef(target)))return usage();
@@ -9771,7 +9771,7 @@ function qc15KillCommand(args,issuer=null){
 function qcWeatherCommand(args){
  const [mode,count]=args,n=count===undefined?null:/^\d+$/u.test(count)?Number(count):NaN;
  if(args.length>2||!['clear','rain','thunder'].includes(mode)||n!==null&&(!Number.isSafeInteger(n)||n<=0)){
-  addChat('Usage: /weather clear|rain|thunder [ticks]');return;
+  addChat(qc13Text('Usage: ','Использование: ','Використання: ','Uso: ')+'/weather clear|rain|thunder [ticks]');return;
  }
  isRaining=mode!=='clear';isThunder=mode==='thunder';weatherTimer=n===null?40:n/QC_WEATHER_TICKS_PER_SECOND;
  updateRainSound();dirty=true;save();
@@ -9807,28 +9807,28 @@ function qcDispatchGameCommand(entry,playerScope=false){
  if(p[0]==='gamemode'){
   const m=QCCommandSyntax.modes[p[1]];
   if(m){qcCBReport(qcSetMode13(m,true))}
-  else addChat('Usage: /gamemode survival|creative|adventure|spectator');
+  else addChat(qc13Text('Usage: ','Использование: ','Використання: ','Uso: ')+'/gamemode survival|creative|adventure|spectator');
  }else if(p[0]==='gamerule'){
   const key=({keepinventory:'keepInventory',randomtickspeed:'randomTickSpeed',dofiretick:'doFireTick',dodaylightcycle:'doDaylightCycle',doweathercycle:'doWeatherCycle',mobgriefing:'mobGriefing',tntgriefing:'tntGriefing',pvp:'pvp',commandblockoutput:'commandBlockOutput'})[p[1]];
   if(!key&&p.length===1){addChat(Object.entries(gamerules).map(([k,v])=>k+'='+v).join(', '));return}
-  if(!key){addChat('Usage: /gamerule keepInventory true|false | randomTickSpeed 0-5 | doFireTick true|false | doDaylightCycle true|false | doWeatherCycle true|false | mobGriefing true|false | tntGriefing true|false');return}
+  if(!key){addChat(qc13Text('Usage: ','Использование: ','Використання: ','Uso: ')+'/gamerule keepInventory true|false | randomTickSpeed 0-5 | doFireTick true|false | doDaylightCycle true|false | doWeatherCycle true|false | mobGriefing true|false | tntGriefing true|false');return}
   const val=p[2];
   if(val===undefined){addChat(key+' = '+gamerules[key]);return}
-  if(key==='randomTickSpeed'){if(!Number.isFinite(Number(val))||Number(val)<0||Number(val)>5){addChat('Value must be 0-5');return}gamerules[key]=Number(val)}
+  if(key==='randomTickSpeed'){if(!Number.isFinite(Number(val))||Number(val)<0||Number(val)>5){addChat(qc13Text('Value must be 0-5','Значение должно быть от 0 до 5','Значення має бути від 0 до 5','El valor debe estar entre 0 y 5'));return}gamerules[key]=Number(val)}
   else if(qcHardcore&&key==='keepInventory'&&val==='true'){addChat(qc13Text('Keep inventory is unavailable in Hardcore.','Сохранение инвентаря недоступно в хардкоре.','Збереження інвентарю недоступне в хардкорі.','Conservar el inventario no está disponible en modo extremo.'));return}
   else if(val==='true'||val==='false'){gamerules[key]=val==='true';qcCBReport(true)}
-  else {addChat('Value must be true or false');return}
+  else {addChat(qc13Text('Value must be true or false','Значение должно быть true или false','Значення має бути true або false','El valor debe ser true o false'));return}
   dirty=true;save();addChat(`${key} = ${gamerules[key]}`);
  }else if(p[0]==='seed'){
-  addChat(`Seed: ${seed}`);
+  addChat(qcDebugText('Seed')+': '+seed);
  }else if(p[0]==='help'){
-  addChat('Commands: /enchant <enchantment> [level], /effect [mob-id] <effect> [level [seconds [hideParticles]]], /effect clear [mob-id] [effect], /tp [dimension] [x y z], /tp <mob-id> @s | /tp mob name <name> | /tp mob nearest <type>, /summon <entity> [x y z] [variant=name], /time set morning|day|noon|evening|night|midnight|0-23999, /weather clear|rain|thunder [ticks], /gamemode s|c|sp, /difficulty [peaceful|easy|normal|hard], /gamerule, /give <id> [n], /clear [item] [count|all], /kill [@s|@e[type=item]|mob-id], /seed');
+  addChat(qc13Text('Commands: ','Команды: ','Команди: ','Comandos: ')+'/enchant <enchantment> [level], /effect [mob-id] <effect> [level [seconds [hideParticles]]], /effect clear [mob-id] [effect], /tp [dimension] [x y z], /tp <mob-id> @s | /tp mob name <name> | /tp mob nearest <type>, /summon <entity> [x y z] [variant=name], /time set morning|day|noon|evening|night|midnight|0-23999, /weather clear|rain|thunder [ticks], /gamemode s|c|sp, /difficulty [peaceful|easy|normal|hard], /gamerule, /give <id> [n], /clear [item] [count|all], /kill [@s|@e[type=item]|mob-id], /seed');
  }else if(p[0]==='give'){
   if(qcHardcore||gameMode==='spectator'){addChat(qc13Text('Command unavailable in this mode.','Команда недоступна в этом режиме.','Команда недоступна в цьому режимі.','Comando no disponible en este modo.'));return}
   const gid=+p[1],gn=Math.max(1,+p[2]||1);
-  if(validItem(gid)&&Number.isFinite(gn)&&(!qcCreativeOnly(gid)||gameMode==='creative')){const n=giveToHotbar(gid,gn,undefined,false);addChat(n?'Gave '+n+'x #'+gid:qc13Text('Inventory full','Инвентарь заполнен','Інвентар заповнено','Inventario lleno'))}
-  else addChat('Usage: /give <id> [count]');
- }else addChat('Unknown command (try /help)');
+  if(validItem(gid)&&Number.isFinite(gn)&&(!qcCreativeOnly(gid)||gameMode==='creative')){const n=giveToHotbar(gid,gn,undefined,false);addChat(n?qc13Text('Gave ','Выдано ','Видано ','Entregado ')+n+'x #'+gid:qc13Text('Inventory full','Инвентарь заполнен','Інвентар заповнено','Inventario lleno'))}
+  else addChat(qc13Text('Usage: ','Использование: ','Використання: ','Uso: ')+'/give <id> [count]');
+ }else addChat(qc13Text('Unknown command. Try /help.','Неизвестная команда. Попробуй /help.'));
 }
 function qc15ExecuteOperatorCommand(entry,account){
  if(!entry||!account||!qc15Room?.host||worldConfig.allowCheats===false||
@@ -9843,14 +9843,14 @@ function qc15ExecuteOperatorCommand(entry,account){
    }
    const dim=entry.tokens[0]?.toLowerCase();
    if(entry.tokens.length===1&&QC_DIMENSIONS.includes(dim))void qcTravel(dim);
-   else addChat('Usage: /dimension <dimension>');
+   else addChat(qc13Text('Usage: ','Использование: ','Використання: ','Uso: ')+'/dimension <dimension>');
    return output;
   }
   qc15WithPlayer(account,()=>{
    if(entry.head==='gamemode'){
     const mode=QCCommandSyntax.modes[entry.tokens[0]?.toLowerCase()];
     if(entry.tokens.length===1&&mode&&qcSetMode13(mode,true))account.mode=mode;
-    else addChat('Usage: /gamemode survival|creative|adventure|spectator');
+    else addChat(qc13Text('Usage: ','Использование: ','Використання: ','Uso: ')+'/gamemode survival|creative|adventure|spectator');
     return;
    }
    qcDispatchGameCommand(entry);
@@ -10555,6 +10555,11 @@ function applyLang(){
  qcShotLanguage();
  qcHudButtonLanguage();
  qcRefreshDeathLabels();
+ qcShowChatLog();qcCloseLabel($('qc-chest-close'));
+ $('qc-command-suggestions').setAttribute('aria-label',qc13Text('Command suggestions','Подсказки команд','Підказки команд','Sugerencias de comandos'));
+ $('qc-horse-jump').querySelector('progress').setAttribute('aria-label',qc13Text('Horse jump','Прыжок лошади','Стрибок коня','Salto del caballo'));
+ qcFoodMeter.setAttribute('aria-label',qc13Text('Eating','Приём пищи','Споживання їжі','Comiendo'));
+ qcBowMeter.setAttribute('aria-label',qc13Text('Bow draw','Натяжение лука','Натягування лука','Tensión del arco'));
  $('qc-difficulty-label').textContent=qc13Text('Difficulty','Сложность','Складність','Dificultad');
  for(const op of $('qc-difficulty').options){const labels=QC15_DIFFICULTIES[op.value];op.textContent=labels[cfg.lang]||labels.en;}
  $('lbl-menu-music').textContent={en:'Menu music',ru:'Музыка в меню',uk:'Музика в меню',es:'Música del menú'}[cfg.lang]||'Menu music';
@@ -10573,7 +10578,7 @@ function applyLang(){
  $('lbl-seed').textContent=t.seed;$('seed-in').placeholder=t.seedPh;
  $('dead-title').textContent=t.dead;$('respawn').textContent=t.respawn;
  const extra={es:['Seleccionar','Agacharse','Tipo de mundo','Bioma','Reglas de juego','Conservar inventario','Velocidad del juego','Ciclo día/noche','Ciclo del clima','Normal','Plano','Un solo bioma','Llanuras','Jungla','Pantano','Invierno','Desierto','Océano','Montañas'],en:['Pick','Crouch','World type','Biome','Game rules','Keep inventory','Game speed','Day/night cycle','Weather cycle','Normal','Flat','Single biome','Plains','Jungle','Swamp','Winter','Desert','Ocean'],ru:['Выбор','Присесть','Тип мира','Биом','Правила игры','Сохранять инвентарь','Скорость игры','Смена дня и ночи','Смена погоды','Обычный','Плоский','Один биом','Равнины','Джунгли','Болото','Зима','Пустыня','Океан'],uk:['Вибір','Присісти','Тип світу','Біом','Правила гри','Зберігати інвентар','Швидкість гри','Зміна дня й ночі','Зміна погоди','Звичайний','Плаский','Один біом','Рівнини','Джунглі','Болото','Зима','Пустеля','Океан']}[cfg.lang];
- $('pick-btn').textContent=extra[0];$('crouch-btn').textContent=extra[1];
+ $('pick-btn').textContent=qc13Text('Pick block','Выбрать блок','Вибрати блок','Seleccionar bloque');$('crouch-btn').textContent=extra[1];
  $('structures-label').textContent=qc13Text('Generate structures','Генерировать структуры','Генерувати споруди','Generar estructuras');
  qcStructuresHint();
  $('world-type').previousElementSibling.textContent=extra[2];$('world-biome').previousElementSibling.textContent=extra[3];

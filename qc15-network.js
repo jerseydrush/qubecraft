@@ -7,7 +7,7 @@ let qc15Slots=(Array.isArray(qc15SlotDirectory)?qc15SlotDirectory:[]).filter(r=>
 if(load('qc_world')&&!qc15Slots.some(r=>r.id==='legacy'))qc15Slots.unshift({id:'legacy',name:'',open:false});
 let qc15Slot=qc15Slots.find(r=>r.id===load('qc_world_current_v1'))?.id||qc15Slots[0]?.id||null,qc15LoadedSlot=null;
 const qc15NewId=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
-const qc15Text=(en,ru,uk=en,es=en)=>qc13Text(en,ru,uk,es);
+const qc15Text=(en,ru,uk,es)=>qc13Text(en,ru,uk,es);
 const qc15WorldName=r=>r?.name||qc15Text('Saved world','Сохранённый мир','Збережений світ','Mundo guardado');
 const qc15SlotRow=()=>qc15Slots.find(r=>r.id===qc15Slot);
 function qc15PersistSlots(){if(!store(QC15_SLOTS,qc15Slots))return false;store('qc_world_current_v1',qc15Slot);return true}

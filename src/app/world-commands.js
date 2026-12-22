@@ -5,7 +5,7 @@ const qcCommandJobs=[];
 const qcCommandAudit=[];
 const QC_COMMAND_FILL_MAX=4096;
 const qcCurrentMode=()=>qcAdventure?'adventure':gameMode;
-function qcCommandSay(en,ru){addChat(qc13Text(en,ru,en,en))}
+function qcCommandSay(en,ru,uk,es){addChat(qc13Text(en,ru,uk,es))}
 function qcCommandAuditEntry(entry,status){
  // Local, bounded, session-only history. Do not copy message bodies or command arguments into either audit.
  const head=entry.head;
@@ -92,7 +92,7 @@ function qcCommandFlush(){
    setBlock(x,y,z,task.id);task.changed++;
   }
  }while(task.index<task.length&&++count<48&&performance.now()<deadline);
- if(task.index>=task.length){qcCommandJobs.shift();save();if(!task.fromBlock||gamerules.commandBlockOutput!==false)qcCommandSay('Blocks changed: '+task.changed,'Изменено блоков: '+task.changed)}
+ if(task.index>=task.length){qcCommandJobs.shift();save();if(!task.fromBlock||gamerules.commandBlockOutput!==false)qcCommandSay('Blocks changed: '+task.changed,'Изменено блоков: '+task.changed,'Змінено блоків: '+task.changed,'Bloques modificados: '+task.changed)}
 }
 function qcCommandBlock(entry){
  const fill=entry.head==='fill',tokens=entry.tokens,a=qcCommandPosition(tokens.slice(0,3)),b=fill?qcCommandPosition(tokens.slice(3,6)):a;
@@ -103,7 +103,7 @@ function qcCommandBlock(entry){
  const filter=mode==='keep'?0:fill&&tokens.length===9?qcCommandItem(tokens[8],true):undefined;
  if(filter===null||mode==='keep'&&tokens.length>8){addChat(usage);return}
  const area=QCCommandSyntax.cuboid(a,b,QC_COMMAND_FILL_MAX);
- if(!area){qcCommandSay('Fill size limit: '+QC_COMMAND_FILL_MAX,'Лимит /fill: '+QC_COMMAND_FILL_MAX+' блоков');return}
+ if(!area){qcCommandSay('Fill size limit: '+QC_COMMAND_FILL_MAX,'Лимит /fill: '+QC_COMMAND_FILL_MAX+' блоков','Ліміт /fill: '+QC_COMMAND_FILL_MAX+' блоків','Límite de /fill: '+QC_COMMAND_FILL_MAX+' bloques');return}
  if(!fill){if(mode==='keep'&&get(...a))return;if(qcCBExec&&get(...a)===id)return;setBlock(...a,id);save();qcCBReport(true);qcCommandSay('Block updated.','Блок обновлён.');return}
  if(qcCommandJobs.length>=2){qcCommandSay('Wait for the current fill to finish.','Подожди завершения предыдущего /fill.');return}
  qcCommandJobs.push({...area,id,filter,index:0,changed:0,world:data,fromBlock:!!qcCBExec});qcCBReport(true);
@@ -213,12 +213,12 @@ function qcLocateCompletions(raw){
 function qcLocateCommand(args){
  const kind=qcLocateKey(args[0]),name=(kind==='structure'||kind==='biome'?args.slice(1):args).join(' ').trim();
  const say=(...lines)=>addChat(qc13Text(...lines));
- if(!name){addChat('Usage: /locate structure <name> | /locate biome <name>');return}
+ if(!name){addChat(qc13Text('Usage: ','Использование: ','Використання: ','Uso: ')+'/locate structure <name> | /locate biome <name>');return}
  if(kind==='biome'){
   const point=qcLocateTerrainBiome(name);
   if(!point){say('No matching biome in this dimension.','В этом измерении такого биома нет.','У цьому вимірі такого біому немає.','No hay un bioma coincidente en esta dimensión.');return}
   const coords=point.length===3?'X '+point[0]+', Y '+point[1]+', Z '+point[2]:'X '+point[0]+', Z '+point[1];
-  addChat(qc13Text('Biome','Биом','Біом','Bioma')+' '+name+': '+coords);return;
+  addChat(qc13Text('Biome','Биом','Біом','Bioma')+' '+qcDebugText(name)+': '+coords);return;
  }
  const id=qcLocateStructureId(name);
  if(!id){say('Unknown structure. Try /locate structure <name>.','Неизвестная структура. Используйте /locate structure <название>.','Невідома споруда. Використайте /locate structure <назва>.','Estructura desconocida. Usa /locate structure <nombre>.');return}
@@ -361,7 +361,7 @@ function qcDispatchPlayerCommand(entry,issuer=null){
   const safe=[qcCommandEdge(point[0]),point[1],qcCommandEdge(point[2])];
   if(collides(...safe,STAND_HEIGHT)){qcCommandSay('That destination is blocked.','В месте назначения нет места.');return true}
   for(const row of rows)move(row,safe);
-  dirty=true;save();qcCBReport(true);qcCommandSay('Players teleported: '+rows.length,'Игроков телепортировано: '+rows.length);return true;
+  dirty=true;save();qcCBReport(true);qcCommandSay('Players teleported: '+rows.length,'Игроков телепортировано: '+rows.length,'Телепортовано гравців: '+rows.length,'Jugadores teletransportados: '+rows.length);return true;
  }
  if(head==='spawnpoint'){
   if(qcDimName!=='overworld'){qcCommandSay('Set spawn in the Overworld.','Точку возрождения можно задать только в обычном мире.');return true}
@@ -376,7 +376,7 @@ function qcDispatchPlayerCommand(entry,issuer=null){
    else{P.spawn=point;P.qcSiftSpawn=null;qcCommandPlayerSpawn=point.slice()}
    done++;
   }
-  dirty=true;save();qcCBReport(done>0);qcCommandSay('Spawn points set: '+done,'Точек возрождения задано: '+done);return true;
+  dirty=true;save();qcCBReport(done>0);qcCommandSay('Spawn points set: '+done,'Точек возрождения задано: '+done,'Задано точок відродження: '+done,'Puntos de aparición establecidos: '+done);return true;
  }
  if(head==='gamemode'){
   const mode=tail.length===1&&QCCommandSyntax.modes[tail[0].toLowerCase()];if(!mode){addChat('/gamemode <mode> [player]');return true}
@@ -438,7 +438,7 @@ function qcModernCommand(entry){
  if(head==='op'||head==='unop'){
   if(tokens.length!==1){addChat('/'+head+' <nickname>');return true;}
   const grant=head==='op',result=qc15SetOperator(tokens[0],grant);
-  if(result===true||result==='ok'||result?.ok)qcCommandSay((grant?'Operator granted: ':'Operator removed: ')+tokens[0],(grant?'Права оператора выданы: ':'Права оператора отозваны: ')+tokens[0]);
+  if(result===true||result==='ok'||result?.ok)qcCommandSay((grant?'Operator granted: ':'Operator removed: ')+tokens[0],(grant?'Права оператора выданы: ':'Права оператора отозваны: ')+tokens[0],(grant?'Права оператора надано: ':'Права оператора відкликано: ')+tokens[0],(grant?'Permisos de operador concedidos: ':'Permisos de operador retirados: ')+tokens[0]);
   else if(result==='host'||result?.reason==='host')qcCommandSay('Only the room host can manage operators.','Только хост может управлять операторами.');
   else if(result==='disabled'||result?.reason==='disabled')qcCommandSay('Enable cheats in the Multiplayer menu first.','Сначала включи читы в меню мультиплеера.');
   else qcCommandSay('No unique online guest with that nickname.','Гость с таким ником не найден или ник неоднозначен.');
@@ -556,5 +556,5 @@ function qcTimeCommandNext(args){
  else if(n>=QC_DAY_TICKS)qcCommandDay=Math.floor(n/QC_DAY_TICKS);
  worldTime=(absolute%QC_DAY_TICKS)*QC_DAY_TIME/QC_DAY_TICKS;
  if(qcDimName==='overworld'){isNight=qcWorldIsNight(worldTime);weatherVisualReady=false;updateEnvironment(0);}
- dirty=true;save();qcCBReport(true);addChat('Time: '+qcWorldTick());
+ dirty=true;save();qcCBReport(true);addChat(qcDebugText('Time')+': '+qcWorldTick());
 }

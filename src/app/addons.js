@@ -129,7 +129,7 @@ function qcAddonMount(container,selection,onChange){
    list.append(label);
   }
   for(const entry of chosen)if(!qcAddonInstalled.has(QCAddonSchema.key(entry))){
-   const need=document.createElement('p');need.className='note';need.textContent='Missing addon: '+entry.id+' @ '+entry.version;list.append(need);
+   const need=document.createElement('p');need.className='note';need.textContent=qc13Text('Missing addon: ','Отсутствует дополнение: ','Відсутнє доповнення: ','Falta el complemento: ')+entry.id+' @ '+entry.version;list.append(need);
   }
   if(!list.children.length)list.textContent=qc13Text('No data addons installed. Import a manifest below.','Дата-моды не установлены. Импортируй JSON-манифест ниже.');
  }

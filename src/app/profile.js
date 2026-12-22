@@ -22,7 +22,7 @@ function qcProfileTranslate(){
  for(const [el,words] of qcProfileRows)el.textContent=qc13Text(...words);
  if(qcProfileMenuButton)qcProfileMenuButton.textContent=qc13Text('Profile','Профиль','Профіль','Perfil')+' · '+qcProfileName();
  if(typeof qc15ProfileButton!=='undefined')qc15ProfileButton.textContent=qc13Text('Player','Игрок','Гравець','Jugador')+': '+qcProfileName();
- if(qcProfileField&&!qcProfileScreen.classList.contains('hide'))qcProfileField.setAttribute('aria-label',qc13Text('Nickname','Ник','Нік','Apodo'));
+ if(qcProfileField){qcProfileField.placeholder=qc13Text('Player','Игрок','Гравець','Jugador');qcProfileField.setAttribute('aria-label',qc13Text('Nickname','Ник','Нік','Apodo'));}
  if(qcLanguageScreen){const select=qcLanguageScreen.querySelector('select');if(select)select.value=cfg.lang;}
 }
 function qcProfileOpen(from=$('menu'),next=null){
